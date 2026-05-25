@@ -1,0 +1,22 @@
+# Rust
+target/
+
+# Environment
+.env
+.env.local
+.env.*.local
+server/.env
+frontend/.env.local
+
+# Node
+node_modules/
+dist/
+frontend/node_modules/
+tauri-app/node_modules/
+
+# Tauri
+tauri-app/src-tauri/target/
+
+# OS
+.DS_Store
+Thumbs.db

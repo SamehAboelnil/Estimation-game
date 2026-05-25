@@ -1,0 +1,147 @@
+// Typed fetch wrappers for all REST endpoints.
+// Components must never call fetch() directly — use these instead.
+
+const BASE = import.meta.env.VITE_SERVER_URL ?? ''
+
+async function request<T>(
+  path: string,
+  init?: RequestInit,
+  token?: string,
+): Promise<T> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  if (token) headers['Authorization'] = `Bearer ${token}`
+
+  const res = await fetch(BASE + path, {
+    headers: { ...headers, ...(init?.headers as Record<string, string>) },
+    ...init,
+  })
+  const text = await res.text()
+  if (!text)
+    throw new Error(
+      `Server returned an empty response (HTTP ${res.status}) — is the server running?`,
+    )
+  let json: { data: unknown; error: { message: string } | null }
+  try {
+    json = JSON.parse(text)
+  } catch {
+    throw new Error(
+      `Unexpected server response (HTTP ${res.status}): ${text.slice(0, 120)}`,
+    )
+  }
+  if (json.error) throw new Error(json.error.message)
+  return json.data as T
+}
+
+export interface TokenPair {
+  access_token: string
+  refresh_token: string
+}
+
+export interface UserProfile {
+  id: string
+  username: string
+  xp: number
+  level: number
+  coins: number
+  avatar_config: Record<string, unknown>
+}
+
+export interface LeaderboardEntry {
+  rank: number
+  id: string
+  username: string
+  xp: number
+  level: number
+  avatar_config: Record<string, unknown>
+}
+
+export interface RoomSummary {
+  id: string
+  name: string
+  player_count: number
+  private: boolean
+  status: string
+  invite_code: string | null
+  turn_seconds: number
+}
+
+export interface CreateRoomResult {
+  room_id: string
+  invite_code: string | null
+  is_private: boolean
+  turn_seconds: number
+  status: string
+  slot: number
+}
+
+export interface QuickJoinResult {
+  room_id: string
+  slot: number
+  invite_code: string | null
+}
+
+export const api = {
+  auth: {
+    register: (body: { username: string; email: string; password: string }) =>
+      request<TokenPair>('/auth/register', { method: 'POST', body: JSON.stringify(body) }),
+    login: (body: { email: string; password: string }) =>
+      request<TokenPair>('/auth/login', { method: 'POST', body: JSON.stringify(body) }),
+    refresh: (body: { refresh_token: string }) =>
+      request<TokenPair>('/auth/refresh', { method: 'POST', body: JSON.stringify(body) }),
+  },
+
+  users: {
+    get: (id: string) => request<UserProfile>(`/api/users/${id}`),
+    update: (
+      id: string,
+      body: { username?: string; avatar_config?: Record<string, unknown> },
+      token: string,
+    ) =>
+      request<UserProfile>(`/api/users/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      }, token),
+  },
+
+  leaderboard: {
+    get: (limit = 50) => request<LeaderboardEntry[]>(`/api/leaderboard?limit=${limit}`),
+  },
+
+  rooms: {
+    list: () => request<RoomSummary[]>('/api/rooms'),
+    get: (roomId: string) => request<RoomSummary>(`/api/rooms/${roomId}`),
+    create: (body: { is_private: boolean; turn_seconds: number; username?: string; chat_enabled?: boolean; user_id?: string }) =>
+      request<CreateRoomResult>('/api/rooms', { method: 'POST', body: JSON.stringify(body) }),
+    quickJoin: (body: { username: string; user_id?: string }) =>
+      request<QuickJoinResult>('/api/rooms/quick-join', { method: 'POST', body: JSON.stringify(body) }),
+    joinByCode: (roomId: string, body: { invite_code: string; username: string; user_id?: string }) =>
+      request<{ room_id: string; slot: number }>(`/api/rooms/${roomId}/join-by-code`, { method: 'POST', body: JSON.stringify(body) }),
+    joinByInviteCode: (code: string, body: { username: string; user_id?: string }) =>
+      request<{ room_id: string; slot: number; invite_code: string | null; turn_seconds: number }>(
+        '/api/rooms/join-by-code',
+        { method: 'POST', body: JSON.stringify({ invite_code: code, ...body }) }
+      ),
+    joinByRoomId: (roomId: string, body: { username: string; user_id?: string }) =>
+      request<{ room_id: string; slot: number; turn_seconds: number; status: string }>(
+        `/api/rooms/${roomId}/join`,
+        { method: 'POST', body: JSON.stringify(body) }
+      ),
+    leave: (roomId: string, body: { username: string; user_id?: string }) =>
+      request<{ left: boolean }>(`/api/rooms/${roomId}/leave`, { method: 'DELETE', body: JSON.stringify(body) }),
+  },
+
+  store: {
+    items: () => request<StoreItem[]>('/api/store/items'),
+    purchase: (body: { item_id: string; receipt: string }, token: string) =>
+      request('/api/store/purchase', { method: 'POST', body: JSON.stringify(body) }, token),
+  },
+}
+
+export interface StoreItem {
+  id: string
+  name: string
+  type: 'card_deck' | 'background' | 'avatar_item' | 'coins'
+  price_coins: number | null
+  price_usd: number | null
+  metadata: Record<string, unknown>
+}

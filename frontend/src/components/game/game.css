@@ -1,0 +1,513 @@
+/* Shared styles for the game table UI — mirrors the prototype CSS exactly. */
+
+/* ── CSS custom properties ──────────────────────────────────────────────────── */
+:root {
+  --gold: #c9a84c;
+  --gold-light: #e8c96a;
+  --red: #c0392b;
+  --dark: #1a1a2e;
+}
+
+/* ── Table ────────────────────────────────────────────────────────────────────  */
+.game-table {
+  background: radial-gradient(ellipse at 50% 40%, #1e5535 0%, #0f2a1a 100%);
+  border-radius: 16px;
+  width: 100%;
+  max-width: 820px;
+  min-height: 660px;
+  position: relative;
+  overflow: hidden;
+  font-family: 'Crimson Pro', serif;
+  border: 2px solid rgba(201, 168, 76, 0.3);
+}
+
+/* ── Score bar ───────────────────────────────────────────────────────────────  */
+.score-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  background: rgba(8, 20, 12, 0.93);
+  border-bottom: 1px solid rgba(201, 168, 76, 0.2);
+  padding: 7px 14px;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+
+.score-bar .si { display: flex; align-items: center; gap: 5px; }
+.score-bar .sn { font-family: 'Cinzel', serif; font-size: 10px; color: rgba(255, 255, 255, 0.4); letter-spacing: 0.5px; }
+.score-bar .sv { font-family: 'Cinzel', serif; font-size: 13px; color: var(--gold); font-weight: 600; }
+.score-bar .trick-label { margin-left: auto; font-family: 'Cinzel', serif; font-size: 10px; color: rgba(255, 255, 255, 0.28); letter-spacing: 2px; }
+
+/* ── Round box ───────────────────────────────────────────────────────────────  */
+.round-box {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 25;
+  background: #c0392b;
+  border-radius: 6px;
+  padding: 2px 12px 4px;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  text-align: center;
+}
+.round-box .rn { font-family: 'Cinzel', serif; font-size: 20px; font-weight: 700; color: #fff; line-height: 1; }
+.round-box .rl { font-size: 9px; color: rgba(255, 255, 255, 0.6); letter-spacing: 1px; font-family: 'Cinzel', serif; }
+
+/* ── Last-played tracker ─────────────────────────────────────────────────────  */
+.last4-box {
+  position: absolute;
+  top: 44px;
+  right: 12px;
+  z-index: 20;
+  background: rgba(0, 0, 0, 0.5);
+  border: 1px solid rgba(201, 168, 76, 0.2);
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+.last4-title { font-family: 'Cinzel', serif; font-size: 8px; color: rgba(255, 255, 255, 0.3); letter-spacing: 1px; margin-bottom: 4px; text-align: center; }
+.last4-cards { display: flex; gap: 3px; }
+
+/* ── Phase label ─────────────────────────────────────────────────────────────  */
+.phase-lbl {
+  position: absolute;
+  top: 44px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 15;
+  font-family: 'Cinzel', serif;
+  font-size: 9px;
+  color: rgba(201, 168, 76, 0.45);
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* ── Player areas ────────────────────────────────────────────────────────────  */
+.player-area { position: absolute; }
+.player-area.bottom { bottom: 0; left: 0; right: 0; padding: 10px 16px 16px; }
+.player-area.top { top: 32px; left: 0; right: 0; padding: 8px 16px; display: flex; justify-content: center; }
+.player-area.left { left: 0; top: 50%; transform: translateY(-50%); padding: 10px; }
+.player-area.right { right: 0; top: 50%; transform: translateY(-50%); padding: 10px; }
+
+/* ── Avatar ──────────────────────────────────────────────────────────────────  */
+.av {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: linear-gradient(135deg, var(--gold), #8B6914);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Cinzel', serif;
+  font-size: 12px;
+  font-weight: 700;
+  color: #1a1a2e;
+  border: 2px solid rgba(201, 168, 76, 0.35);
+  transition: box-shadow 0.3s;
+}
+.av.act {
+  border-color: var(--gold-light);
+  box-shadow: 0 0 14px rgba(201, 168, 76, 0.7);
+}
+
+/* ── Player info ─────────────────────────────────────────────────────────────  */
+.pinfo { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.pinfo.c { justify-content: center; }
+.pname { font-family: 'Cinzel', serif; font-size: 12px; color: var(--gold); font-weight: 600; }
+.psub { font-size: 11px; color: rgba(255, 255, 255, 0.4); margin-top: 2px; min-height: 16px; }
+
+/* ── Bid tags ────────────────────────────────────────────────────────────────  */
+.pass-tag {
+  display: inline-block;
+  background: #c9a84c;
+  border-radius: 4px;
+  padding: 1px 7px;
+  font-family: 'Cinzel', serif;
+  font-size: 10px;
+  color: #1a1a2e;
+  font-weight: 700;
+}
+.call-tag {
+  display: inline-block;
+  background: rgba(192, 57, 43, 0.18);
+  border: 1px solid rgba(192, 57, 43, 0.45);
+  border-radius: 4px;
+  padding: 1px 7px;
+  font-family: 'Cinzel', serif;
+  font-size: 10px;
+  color: #e07060;
+}
+.dash-tag {
+  display: inline-block;
+  background: rgba(140, 80, 200, 0.18);
+  border: 1px solid rgba(140, 80, 200, 0.4);
+  border-radius: 4px;
+  padding: 1px 7px;
+  font-family: 'Cinzel', serif;
+  font-size: 10px;
+  color: #c090f0;
+}
+
+/* ── Fan wrap ────────────────────────────────────────────────────────────────  */
+.fan-wrap { display: flex; align-items: flex-end; justify-content: center; height: 115px; position: relative; }
+
+/* ── Pot area ────────────────────────────────────────────────────────────────  */
+.pot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 180px;
+  height: 120px;
+  z-index: 10;
+}
+.pot-lbl {
+  position: absolute;
+  bottom: -22px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: 'Cinzel', serif;
+  font-size: 9px;
+  color: rgba(201, 168, 76, 0.4);
+  letter-spacing: 2px;
+  white-space: nowrap;
+}
+
+/* ── Modal backdrop ──────────────────────────────────────────────────────────  */
+.modal-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 80;
+  background: rgba(0, 0, 0, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(2px);
+  border-radius: 14px;
+}
+
+/* ── Modal box ───────────────────────────────────────────────────────────────  */
+.modal-box {
+  background: #1a2a1e;
+  border: 1px solid rgba(201, 168, 76, 0.35);
+  border-radius: 12px;
+  padding: 20px 24px;
+  width: min(440px, 94%);
+}
+.modal-title {
+  font-family: 'Cinzel', serif;
+  font-size: 12px;
+  color: var(--gold);
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  margin-bottom: 16px;
+  text-align: center;
+  opacity: 0.8;
+}
+
+/* ── Number grid ─────────────────────────────────────────────────────────────  */
+.num-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 7px; margin-bottom: 14px; }
+.nb {
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 6px;
+  padding: 10px 4px;
+  font-family: 'Cinzel', serif;
+  font-size: 15px;
+  color: rgba(255, 255, 255, 0.75);
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.12s;
+}
+.nb:hover { background: rgba(201, 168, 76, 0.15); border-color: var(--gold); color: var(--gold); }
+.nb.sel { background: rgba(201, 168, 76, 0.25); border-color: var(--gold-light); color: var(--gold-light); }
+.nb.dis { opacity: 0.25; cursor: not-allowed; pointer-events: none; }
+
+/* ── Suit row ────────────────────────────────────────────────────────────────  */
+.suit-row { display: flex; gap: 8px; margin-bottom: 14px; justify-content: center; }
+.sb {
+  flex: 1;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 8px;
+  padding: 10px 6px;
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.12s;
+  user-select: none;
+}
+.sb:hover { background: rgba(201, 168, 76, 0.12); border-color: rgba(201, 168, 76, 0.35); }
+.sb.sel { background: rgba(201, 168, 76, 0.2); border-color: var(--gold-light); box-shadow: 0 0 10px rgba(201, 168, 76, 0.25); }
+.sb .si2 { font-size: 22px; line-height: 1; }
+.sb .sl { font-family: 'Cinzel', serif; font-size: 8px; color: rgba(255, 255, 255, 0.38); margin-top: 4px; letter-spacing: 1px; }
+
+/* ── Bid action row ──────────────────────────────────────────────────────────  */
+.action-row { display: flex; gap: 8px; }
+.btn-pass {
+  flex: 1;
+  background: #c9a84c;
+  border: none;
+  border-radius: 8px;
+  padding: 13px;
+  font-family: 'Cinzel', serif;
+  font-size: 15px;
+  font-weight: 700;
+  color: #1a1a2e;
+  cursor: pointer;
+  letter-spacing: 2px;
+  transition: opacity 0.12s;
+}
+.btn-pass:hover { opacity: 0.85; }
+.btn-call {
+  flex: 1;
+  background: #c0392b;
+  border: none;
+  border-radius: 8px;
+  padding: 13px;
+  font-family: 'Cinzel', serif;
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+  cursor: pointer;
+  letter-spacing: 2px;
+  transition: opacity 0.12s;
+}
+.btn-call:hover { opacity: 0.85; }
+.btn-call:disabled { opacity: 0.28; cursor: not-allowed; }
+
+/* ── Countdown pulse ─────────────────────────────────────────────────────────  */
+@keyframes countdown-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+.countdown-pulse {
+  animation: countdown-pulse 0.8s ease-in-out infinite;
+}
+
+/* ── Avoid badge ─────────────────────────────────────────────────────────────  */
+@keyframes avoidPulse {
+  from { opacity: 0.8; transform: scale(1); }
+  to   { opacity: 1;   transform: scale(1.05); }
+}
+.avoid-badge {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  background: rgba(192, 57, 43, 0.92);
+  border: 1px solid #e07060;
+  border-radius: 4px;
+  padding: 2px 5px;
+  font-family: 'Cinzel', serif;
+  font-size: 8px;
+  font-weight: 700;
+  color: #fff;
+  letter-spacing: 1px;
+  white-space: nowrap;
+  animation: avoidPulse 0.6s ease-in-out infinite alternate;
+  pointer-events: none;
+  z-index: 30;
+}
+
+/* ── Timer bar (used in DashOverlay + BidOverlay) ────────────────────────────  */
+.timer-bar-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+.timer-bar {
+  flex: 1;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.t-fill {
+  height: 100%;
+  background: var(--gold);
+  border-radius: 2px;
+  transition: width 0.9s linear, background 0.3s;
+}
+.t-fill.warn { background: var(--red); }
+.t-secs {
+  font-family: 'Cinzel', serif;
+  font-size: 11px;
+  color: rgba(201, 168, 76, 0.6);
+  min-width: 18px;
+  text-align: right;
+  transition: color 0.3s;
+}
+.t-secs.warn { color: var(--red); }
+
+/* ── Preview countdown (on-table, before dash overlay) ───────────────────────  */
+.preview-countdown {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 15;
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(201, 168, 76, 0.3);
+  border-radius: 10px;
+  padding: 10px 18px 12px;
+  text-align: center;
+  pointer-events: none;
+  min-width: 160px;
+}
+.pc-label {
+  font-family: 'Cinzel', serif;
+  font-size: 8px;
+  color: rgba(201, 168, 76, 0.55);
+  letter-spacing: 2px;
+  margin-bottom: 4px;
+}
+.pc-num {
+  font-family: 'Cinzel', serif;
+  font-size: 32px;
+  font-weight: 700;
+  color: var(--gold);
+  line-height: 1;
+  margin-bottom: 8px;
+  transition: color 0.3s;
+}
+.pc-num.warn { color: var(--red); }
+.pc-bar {
+  height: 3px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.pc-fill {
+  height: 100%;
+  background: var(--gold);
+  border-radius: 2px;
+  transition: width 0.9s linear, background 0.3s;
+}
+.pc-fill.warn { background: var(--red); }
+
+/* ── Score widget (always-visible bottom-left panel) ─────────────────────────  */
+.score-widget {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  z-index: 20;
+  background: rgba(0, 0, 0, 0.58);
+  border: 1px solid rgba(201, 168, 76, 0.2);
+  border-radius: 8px;
+  padding: 8px 10px;
+  min-width: 170px;
+}
+.sw-header {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  margin-bottom: 6px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.sw-header span {
+  font-family: 'Cinzel', serif;
+  font-size: 8px;
+  color: rgba(255, 255, 255, 0.3);
+  letter-spacing: 1px;
+}
+.sw-col-name { flex: 1; }
+.sw-col { width: 28px; text-align: center; }
+.sw-pill {
+  font-family: 'Cinzel', serif;
+  font-size: 7px;
+  font-weight: 700;
+  border-radius: 3px;
+  padding: 1px 5px;
+  letter-spacing: 0.5px;
+}
+.sw-pill.over  { background: rgba(192, 57, 43, 0.8);  color: #fff; }
+.sw-pill.under { background: rgba(24, 95, 165, 0.8);  color: #fff; }
+.sw-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 0;
+}
+.sw-name {
+  flex: 1;
+  font-family: 'Cinzel', serif;
+  font-size: 9px;
+  color: var(--gold);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sw-row .sw-col {
+  font-family: 'Cinzel', serif;
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.65);
+  text-align: center;
+}
+
+/* ── Opponent player card (no face-down stacks) ──────────────────────────── */
+.opp-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  padding: 8px 10px;
+  min-width: 70px;
+}
+
+.opp-av {
+  width: 62px !important;
+  height: 72px !important;
+  border-radius: 10px !important;
+  font-size: 26px !important;
+}
+
+.opp-name {
+  font-family: 'Cinzel', serif;
+  font-size: 10px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.75);
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.opp-score-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.opp-score {
+  font-family: 'Cinzel', serif;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--gold);
+  background: rgba(0, 0, 0, 0.4);
+  border-radius: 6px;
+  padding: 2px 8px;
+  min-width: 32px;
+  text-align: center;
+}
+
+/* ── Repositioned player areas for compact opp-card style ───────────────── */
+.player-area.top  { top: 36px; }
+.player-area.left { left: 8px; }
+.player-area.right { right: 8px; }
+
+/* ── Splash screen load bar ──────────────────────────────────────────────── */
+@keyframes splashLoad {
+  from { width: 0 }
+  to   { width: 100% }
+}

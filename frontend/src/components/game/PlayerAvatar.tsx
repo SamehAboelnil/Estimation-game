@@ -1,0 +1,243 @@
+import { ImageWithFallback } from "./figma/ImageWithFallback";
+import { X } from "lucide-react";
+
+type Suit = "hearts" | "diamonds" | "spades" | "clubs" | "notrump";
+type BidState = "waiting" | "passed" | "bid" | "winner";
+
+interface PlayerAvatarProps {
+  name: string;
+  score: number;
+  tricks?: number;
+  isCurrentPlayer?: boolean;
+  hasDash?: boolean;
+  avatarUrl?: string;
+  isWaiting?: boolean;
+
+  // Bid system - use bidState to control which badge shows
+  bidState?: BidState;
+  bidAmount?: number;
+  bidSuit?: Suit;
+}
+
+export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, avatarUrl, isWaiting, bidState, bidAmount, bidSuit }: PlayerAvatarProps) {
+  // Helper function to get suit symbol
+  const getSuitSymbol = (suit?: Suit) => {
+    if (!suit) return null;
+    switch (suit) {
+      case "hearts": return "♥";
+      case "diamonds": return "♦";
+      case "spades": return "♠";
+      case "clubs": return "♣";
+      case "notrump": return "☀️";
+      default: return null;
+    }
+  };
+
+  // Helper function to get suit color
+  const getSuitColor = (suit?: Suit) => {
+    if (!suit) return "#fff";
+    switch (suit) {
+      case "hearts":
+      case "diamonds":
+        return "#ef4444";
+      case "spades":
+      case "clubs":
+        return "#e4e4e7";
+      case "notrump":
+        return "#d4af37";
+      default:
+        return "#fff";
+    }
+  };
+
+  if (isWaiting) {
+    return (
+      <div className="flex flex-col items-center gap-1 relative">
+        <div className="relative">
+          <div
+            className="w-16 h-16 sm:w-20 sm:h-20 md:w-24 md:h-24 lg:w-28 lg:h-28 rounded-xl lg:rounded-2xl flex items-center justify-center"
+            style={{
+              border: "3px dashed #555",
+              background: "rgba(26,26,26,0.6)",
+              backdropFilter: "blur(4px)",
+            }}
+          >
+            <span className="text-[9px] sm:text-[10px] md:text-xs lg:text-sm" style={{ color: "#666", letterSpacing: 2, fontFamily: "'Cinzel', serif" }}>WAITING</span>
+          </div>
+        </div>
+        <span className="text-xs sm:text-sm" style={{ color: "#555" }}>---</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col items-center gap-1 relative">
+      {/* DASH label */}
+      {hasDash && (
+        <div
+          className="absolute -top-5 sm:-top-6 md:-top-7 left-1/2 -translate-x-1/2 px-2 sm:px-3 md:px-4 py-0.5 rounded-md z-10"
+          style={{
+            background: "linear-gradient(135deg, #b45309, #78350f)",
+            color: "#fbbf24",
+            letterSpacing: 3,
+            border: "1px solid #d97706",
+            fontFamily: "'Cinzel', serif",
+          }}
+        >
+          <span className="text-[8px] sm:text-[10px] md:text-xs">DASH</span>
+        </div>
+      )}
+
+      <div className="relative">
+        {/* STATE 2: PASS badge - top left */}
+        {bidState === "passed" && (
+          <div
+            className="absolute -top-2 -left-2 sm:-top-3 sm:-left-3 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-md md:rounded-lg flex items-center gap-1 z-10"
+            style={{
+              background: "linear-gradient(180deg, #444, #2a2a2a)",
+              border: "2px solid #555",
+              boxShadow: "0 2px 8px rgba(0,0,0,0.5)",
+            }}
+          >
+            <X className="w-3 h-3 sm:w-3.5 sm:h-3.5 md:w-4 md:h-4" style={{ color: "#888" }} />
+            <span
+              className="text-[10px] sm:text-xs md:text-sm"
+              style={{
+                color: "#888",
+                fontFamily: "'Cinzel', serif",
+                letterSpacing: 1,
+              }}
+            >
+              PASS
+            </span>
+          </div>
+        )}
+
+        {/* STATE 3: Regular bid badge - top left */}
+        {bidState === "bid" && bidAmount !== undefined && bidAmount !== null && bidSuit && (
+          <div
+            className="absolute -top-2 -left-2 sm:-top-3 sm:-left-3 px-1.5 py-1 sm:px-2 sm:py-1.5 rounded-md md:rounded-lg flex items-center gap-0.5 sm:gap-1 z-10"
+            style={{
+              background: "linear-gradient(180deg, #333, #1a1a1a)",
+              border: "2px solid #555",
+              boxShadow: "0 2px 8px rgba(0,0,0,0.5)",
+            }}
+          >
+            <span
+              className="text-xs sm:text-sm md:text-base lg:text-lg"
+              style={{
+                color: "#fff",
+                fontWeight: 400,
+              }}
+            >
+              {bidAmount}
+            </span>
+            <span
+              className="text-xs sm:text-sm md:text-base lg:text-lg"
+              style={{ color: getSuitColor(bidSuit) }}
+            >
+              {getSuitSymbol(bidSuit)}
+            </span>
+          </div>
+        )}
+
+        {/* STATE 4: Winner badge - top left (premium gold styling) */}
+        {bidState === "winner" && bidAmount !== undefined && bidAmount !== null && bidSuit && (
+          <div
+            className="absolute -top-2 -left-2 sm:-top-3 sm:-left-3 px-1.5 py-1 sm:px-2 sm:py-1.5 rounded-md md:rounded-lg flex items-center gap-0.5 sm:gap-1 z-10"
+            style={{
+              background: "linear-gradient(135deg, #d4af37, #b8941f)",
+              border: "2px solid #f4d361",
+              boxShadow: "0 0 12px rgba(212,175,55,0.6), 0 2px 8px rgba(0,0,0,0.5)",
+            }}
+          >
+            <span
+              className="text-xs sm:text-sm md:text-base lg:text-lg"
+              style={{
+                color: "#000",
+                fontWeight: 700,
+                fontFamily: "'Cinzel', serif",
+              }}
+            >
+              {bidAmount}
+            </span>
+            <span
+              className="text-xs sm:text-sm md:text-base lg:text-lg"
+              style={{ color: getSuitColor(bidSuit) }}
+            >
+              {getSuitSymbol(bidSuit)}
+            </span>
+          </div>
+        )}
+
+        {/* Tricks won badge - bottom left */}
+        {tricks !== undefined && (
+          <div
+            className="absolute -bottom-1.5 -left-1.5 sm:-bottom-2 sm:-left-2 px-1 sm:px-1.5 h-5 sm:h-6 md:h-7 lg:h-8 rounded-full flex items-center justify-center z-10"
+            style={{
+              background: "linear-gradient(180deg, #d97706, #92400e)",
+              color: "#fef3c7",
+              border: "2px solid #f59e0b",
+              boxShadow: "0 2px 6px rgba(0,0,0,0.4)",
+              minWidth: "1.25rem",
+            }}
+          >
+            <span className="text-[10px] sm:text-xs md:text-sm leading-none">
+              {bidAmount !== undefined && bidAmount !== null
+                ? `${tricks}/${bidAmount}`
+                : tricks}
+            </span>
+          </div>
+        )}
+
+        {/* Score badge - top right */}
+        <div
+          className="absolute -top-2 -right-2 sm:-top-3 sm:-right-3 w-7 h-7 sm:w-8 sm:h-8 md:w-10 md:h-10 lg:w-11 lg:h-11 rounded-md md:rounded-lg flex items-center justify-center z-10"
+          style={{
+            background: "linear-gradient(180deg, #16a34a, #14532d)",
+            color: "#fff",
+            border: "2px solid #22c55e",
+            boxShadow: "0 2px 8px rgba(0,0,0,0.5)",
+          }}
+        >
+          <span className="text-xs sm:text-sm md:text-base lg:text-lg">{score}</span>
+        </div>
+
+        {/* Avatar image */}
+        <div
+          className="w-16 h-16 sm:w-20 sm:h-20 md:w-24 md:h-24 lg:w-28 lg:h-28 rounded-xl lg:rounded-2xl overflow-hidden"
+          style={{
+            border: bidState === "winner"
+              ? "3px solid #d4af37"
+              : isCurrentPlayer
+                ? "3px solid #eab308"
+                : "3px solid rgba(255,255,255,0.3)",
+            boxShadow: bidState === "winner"
+              ? "0 0 20px rgba(212,175,55,0.8), 0 0 40px rgba(212,175,55,0.4)"
+              : isCurrentPlayer
+                ? "0 0 15px rgba(234,179,8,0.4)"
+                : "0 4px 12px rgba(0,0,0,0.5)",
+            animation: isCurrentPlayer ? "pulse-border 1.5s ease-in-out infinite" : undefined,
+          }}
+        >
+          <ImageWithFallback
+            src={avatarUrl || ""}
+            alt={name}
+            className="w-full h-full object-cover"
+          />
+        </div>
+      </div>
+
+      {/* Name */}
+      <span
+        className="max-w-[70px] sm:max-w-[90px] md:max-w-[110px] lg:max-w-[130px] truncate text-[11px] sm:text-xs md:text-sm lg:text-base"
+        style={{
+          color: "#e4e4e7",
+          textShadow: "0 2px 4px rgba(0,0,0,0.9)",
+        }}
+      >
+        {name}
+      </span>
+    </div>
+  );
+}

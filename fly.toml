@@ -1,0 +1,37 @@
+# fly.io deployment config for the Estimation game server.
+# Deploy with: fly deploy
+# First-time setup: fly launch --no-deploy
+
+app = "estimation-game"
+primary_region = "sin"  # Singapore — close to Middle East + Asia player base
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "8080"
+  JWT_EXPIRY_SECONDS = "900"
+  REFRESH_TOKEN_EXPIRY_DAYS = "30"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = true
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [http_service.concurrency]
+    type = "connections"
+    hard_limit = 500
+    soft_limit = 400
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"
+
+# Secrets (set via: fly secrets set DATABASE_URL=... REDIS_URL=... JWT_SECRET=...)
+# DATABASE_URL
+# REDIS_URL
+# JWT_SECRET
+# REVENUECAT_API_KEY
+# FCM_SERVER_KEY

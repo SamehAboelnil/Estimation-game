@@ -1,0 +1,48 @@
+use std::{collections::HashMap, net::SocketAddr, sync::Arc};
+use tokio::sync::RwLock;
+use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
+use server::{config, db, state::AppState, create_app};
+
+#[tokio::main]
+async fn main() {
+    let _ = dotenvy::dotenv();
+
+    tracing_subscriber::registry()
+        .with(tracing_subscriber::EnvFilter::try_from_default_env()
+            .unwrap_or_else(|_| "server=debug,tower_http=debug".into()))
+        .with(tracing_subscriber::fmt::layer())
+        .init();
+
+    let cfg = config::Config::from_env();
+
+    let pool = db::connect(&cfg.database_url)
+        .await
+        .expect("Failed to connect to PostgreSQL");
+    tracing::info!("Connected to PostgreSQL");
+
+    let redis = redis::Client::open(cfg.redis_url.as_str())
+        .expect("Invalid Redis URL");
+    let mut con = redis
+        .get_multiplexed_async_connection()
+        .await
+        .expect("Failed to connect to Redis");
+    redis::cmd("PING")
+        .query_async::<String>(&mut con)
+        .await
+        .expect("Redis PING failed");
+    tracing::info!("Connected to Redis");
+
+    let state = AppState {
+        pool,
+        redis,
+        rooms: Arc::new(RwLock::new(HashMap::new())),
+        cfg: cfg.clone(),
+    };
+
+    let app = create_app(state);
+
+    let addr = SocketAddr::from(([0, 0, 0, 0], cfg.port));
+    tracing::info!("Listening on {addr}");
+    let listener = tokio::net::TcpListener::bind(addr).await.unwrap();
+    axum::serve(listener, app).await.unwrap();
+}

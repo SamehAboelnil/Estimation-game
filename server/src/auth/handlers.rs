@@ -1,0 +1,555 @@
+use axum::{extract::State, Json};
+use base64::Engine as _;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use uuid::Uuid;
+use crate::{auth::AuthUser, error::AppError, state::AppState};
+
+// ── JWT helpers ───────────────────────────────────────────────────────────────
+
+/// Decode the payload section of a JWT (without signature verification) and
+/// return the parsed JSON claims.  Returns `None` if the token is malformed.
+fn decode_jwt_payload(token: &str) -> Option<Value> {
+    let payload_b64 = token.split('.').nth(1)?;
+    // base64url (no padding) → bytes
+    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(payload_b64)
+        .ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+
+// ── Request/response types ────────────────────────────────────────────────────
+
+#[derive(Deserialize)]
+pub struct RegisterBody {
+    pub username: String,
+    pub email: String,
+    pub password: String,
+    /// Optional avatar URL chosen during sign-up.
+    pub avatar_url: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct LoginBody {
+    pub email: String,
+    pub password: String,
+}
+
+#[derive(Deserialize)]
+pub struct RefreshBody {
+    pub refresh_token: String,
+}
+
+#[derive(Deserialize)]
+pub struct LogoutBody {
+    pub refresh_token: String,
+}
+
+#[derive(Deserialize)]
+pub struct ChangePasswordBody {
+    pub current_password: String,
+    pub new_password: String,
+}
+
+#[derive(Deserialize)]
+pub struct UpdateProfileBody {
+    pub username: Option<String>,
+    pub avatar_url: Option<String>,
+    pub online_status: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct OAuthBody {
+    /// Raw ID token from Google / Apple SDK.
+    pub id_token: String,
+    pub provider: String,      // "google" | "apple"
+    pub nickname: Option<String>,
+    pub avatar_url: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct LinkProviderBody {
+    pub id_token: String,
+    pub provider: String,
+}
+
+#[derive(Serialize)]
+pub struct TokenResponse {
+    pub access_token: String,
+    pub refresh_token: String,
+}
+
+/// Full user payload returned after auth operations.
+#[derive(Serialize)]
+pub struct UserPayload {
+    pub id: String,
+    pub username: String,
+    pub email: String,
+    pub avatar_url: Option<String>,
+    pub tier: String,
+    pub online_status: String,
+    pub xp: i32,
+    pub level: i32,
+    pub coins: i32,
+    pub games_played: i32,
+    pub win_lose_ratio: f64,
+    pub best_streak: i32,
+    pub linked_providers: Vec<String>,
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+/// Stores a refresh token in Redis with the configured TTL.
+async fn store_refresh_token(
+    client: &redis::Client,
+    token: &str,
+    user_id: Uuid,
+    expiry_days: u64,
+) -> Result<(), AppError> {
+    let mut con = client
+        .get_multiplexed_async_connection()
+        .await
+        .map_err(|e| AppError::Internal(anyhow::anyhow!("Redis: {e}")))?;
+    let key = format!("refresh:{token}");
+    let ttl = (expiry_days * 86_400) as i64;
+    redis::cmd("SET")
+        .arg(&key)
+        .arg(user_id.to_string())
+        .arg("EX")
+        .arg(ttl)
+        .query_async::<()>(&mut con)
+        .await
+        .map_err(|e| AppError::Internal(anyhow::anyhow!("Redis SET: {e}")))?;
+    Ok(())
+}
+
+/// Deletes a refresh token from Redis.
+async fn delete_refresh_token(client: &redis::Client, token: &str) -> Result<(), AppError> {
+    let mut con = client
+        .get_multiplexed_async_connection()
+        .await
+        .map_err(|e| AppError::Internal(anyhow::anyhow!("Redis: {e}")))?;
+    redis::cmd("DEL")
+        .arg(format!("refresh:{token}"))
+        .query_async::<()>(&mut con)
+        .await
+        .map_err(|e| AppError::Internal(anyhow::anyhow!("Redis DEL: {e}")))?;
+    Ok(())
+}
+
+/// Issues both tokens and stores the refresh token in Redis.
+async fn issue_tokens(state: &AppState, user_id: Uuid) -> Result<TokenResponse, AppError> {
+    let access_token = crate::auth::jwt::issue(
+        user_id,
+        state.cfg.jwt_expiry_seconds,
+        &state.cfg.jwt_secret,
+    )
+    .map_err(|e| AppError::Internal(anyhow::anyhow!("JWT issue: {e}")))?;
+
+    let refresh_token = Uuid::new_v4().to_string();
+    store_refresh_token(
+        &state.redis,
+        &refresh_token,
+        user_id,
+        state.cfg.refresh_token_expiry_days,
+    )
+    .await?;
+
+    Ok(TokenResponse { access_token, refresh_token })
+}
+
+/// Loads the linked OAuth providers for a user.
+async fn linked_providers(pool: &sqlx::PgPool, user_id: Uuid) -> Vec<String> {
+    sqlx::query_scalar!(
+        "SELECT provider FROM user_oauth_providers WHERE user_id = $1",
+        user_id
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap_or_default()
+}
+
+/// Builds the UserPayload for a given user row.
+async fn build_user_payload(pool: &sqlx::PgPool, user_id: Uuid) -> Result<UserPayload, AppError> {
+    let row = sqlx::query!(
+        r#"SELECT id, username, email, avatar_url, tier, online_status,
+                  xp, level, coins, games_played, games_won, best_streak
+           FROM users WHERE id = $1 AND deleted_at IS NULL"#,
+        user_id
+    )
+    .fetch_optional(pool)
+    .await
+    .map_err(AppError::Db)?
+    .ok_or(AppError::Unauthorized)?;
+
+    let providers = linked_providers(pool, user_id).await;
+    let win_lose_ratio = if row.games_played == 0 {
+        0.0
+    } else {
+        row.games_won as f64 / row.games_played as f64
+    };
+
+    Ok(UserPayload {
+        id: row.id.to_string(),
+        username: row.username,
+        email: row.email,
+        avatar_url: row.avatar_url,
+        tier: row.tier,
+        online_status: row.online_status,
+        xp: row.xp,
+        level: row.level,
+        coins: row.coins,
+        games_played: row.games_played,
+        win_lose_ratio,
+        best_streak: row.best_streak,
+        linked_providers: providers,
+    })
+}
+
+// ── Handlers ──────────────────────────────────────────────────────────────────
+
+/// `POST /auth/register` — creates a new user account and returns tokens + user.
+pub async fn register(
+    State(state): State<AppState>,
+    Json(body): Json<RegisterBody>,
+) -> Result<Json<Value>, AppError> {
+    let hash = bcrypt::hash(&body.password, 12)
+        .map_err(|e| AppError::Internal(anyhow::anyhow!("bcrypt: {e}")))?;
+
+    let id: Uuid = sqlx::query_scalar!(
+        "INSERT INTO users (username, email, password_hash, avatar_url)
+         VALUES ($1, $2, $3, $4) RETURNING id",
+        body.username,
+        body.email,
+        hash,
+        body.avatar_url,
+    )
+    .fetch_one(&state.pool)
+    .await
+    .map_err(|e| match &e {
+        sqlx::Error::Database(db) if db.constraint() == Some("users_email_key") => {
+            AppError::BadRequest("Email already registered".into())
+        }
+        sqlx::Error::Database(db) if db.constraint() == Some("users_username_key") => {
+            AppError::BadRequest("Username already taken".into())
+        }
+        _ => AppError::Db(e),
+    })?;
+
+    let tokens = issue_tokens(&state, id).await?;
+    let user = build_user_payload(&state.pool, id).await?;
+    Ok(Json(json!({ "data": { "tokens": tokens, "user": user }, "error": null })))
+}
+
+/// `POST /auth/login` — verifies credentials and returns tokens + user.
+pub async fn login(
+    State(state): State<AppState>,
+    Json(body): Json<LoginBody>,
+) -> Result<Json<Value>, AppError> {
+    let user = crate::db::users::get_by_email(&state.pool, &body.email)
+        .await?
+        .ok_or(AppError::Unauthorized)?;
+
+    // Reject soft-deleted accounts.
+    let deleted: Option<chrono::DateTime<chrono::Utc>> = sqlx::query_scalar!(
+        "SELECT deleted_at FROM users WHERE id = $1",
+        user.id
+    )
+    .fetch_one(&state.pool)
+    .await
+    .map_err(AppError::Db)?;
+    if deleted.is_some() {
+        return Err(AppError::Unauthorized);
+    }
+
+    let valid = bcrypt::verify(&body.password, &user.password_hash)
+        .map_err(|e| AppError::Internal(anyhow::anyhow!("bcrypt verify: {e}")))?;
+    if !valid {
+        return Err(AppError::Unauthorized);
+    }
+
+    let tokens = issue_tokens(&state, user.id).await?;
+    let payload = build_user_payload(&state.pool, user.id).await?;
+    Ok(Json(json!({ "data": { "tokens": tokens, "user": payload }, "error": null })))
+}
+
+/// `POST /auth/logout` — revokes the refresh token.
+pub async fn logout(
+    State(state): State<AppState>,
+    Json(body): Json<LogoutBody>,
+) -> Result<Json<Value>, AppError> {
+    delete_refresh_token(&state.redis, &body.refresh_token).await?;
+    Ok(Json(json!({ "data": null, "error": null })))
+}
+
+/// `POST /auth/refresh` — exchanges a refresh token for a new JWT pair.
+pub async fn refresh(
+    State(state): State<AppState>,
+    Json(body): Json<RefreshBody>,
+) -> Result<Json<Value>, AppError> {
+    let mut con = state
+        .redis
+        .get_multiplexed_async_connection()
+        .await
+        .map_err(|e| AppError::Internal(anyhow::anyhow!("Redis: {e}")))?;
+
+    let key = format!("refresh:{}", body.refresh_token);
+
+    let user_id_str: Option<String> = redis::cmd("GET")
+        .arg(&key)
+        .query_async(&mut con)
+        .await
+        .map_err(|e| AppError::Internal(anyhow::anyhow!("Redis GET: {e}")))?;
+
+    let user_id_str = user_id_str.ok_or(AppError::Unauthorized)?;
+    let user_id: Uuid = user_id_str.parse().map_err(|_| AppError::Unauthorized)?;
+
+    // Rotate: delete old token.
+    redis::cmd("DEL")
+        .arg(&key)
+        .query_async::<()>(&mut con)
+        .await
+        .map_err(|e| AppError::Internal(anyhow::anyhow!("Redis DEL: {e}")))?;
+
+    let tokens = issue_tokens(&state, user_id).await?;
+    Ok(Json(json!({ "data": tokens, "error": null })))
+}
+
+/// `DELETE /auth/account` — soft-deletes the authenticated user's account.
+pub async fn delete_account(
+    State(state): State<AppState>,
+    AuthUser(user_id): AuthUser,
+    Json(body): Json<LogoutBody>,
+) -> Result<Json<Value>, AppError> {
+    sqlx::query!(
+        "UPDATE users SET deleted_at = now() WHERE id = $1",
+        user_id
+    )
+    .execute(&state.pool)
+    .await
+    .map_err(AppError::Db)?;
+
+    // Revoke token best-effort.
+    let _ = delete_refresh_token(&state.redis, &body.refresh_token).await;
+    Ok(Json(json!({ "data": null, "error": null })))
+}
+
+/// `POST /auth/change-password` — changes the authenticated user's password.
+pub async fn change_password(
+    State(state): State<AppState>,
+    AuthUser(user_id): AuthUser,
+    Json(body): Json<ChangePasswordBody>,
+) -> Result<Json<Value>, AppError> {
+    let row = sqlx::query!(
+        "SELECT password_hash FROM users WHERE id = $1 AND deleted_at IS NULL",
+        user_id
+    )
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(AppError::Db)?
+    .ok_or(AppError::Unauthorized)?;
+
+    let valid = bcrypt::verify(&body.current_password, &row.password_hash)
+        .map_err(|e| AppError::Internal(anyhow::anyhow!("bcrypt: {e}")))?;
+    if !valid {
+        return Err(AppError::BadRequest("Current password is incorrect".into()));
+    }
+
+    let new_hash = bcrypt::hash(&body.new_password, 12)
+        .map_err(|e| AppError::Internal(anyhow::anyhow!("bcrypt: {e}")))?;
+
+    sqlx::query!(
+        "UPDATE users SET password_hash = $2 WHERE id = $1",
+        user_id,
+        new_hash
+    )
+    .execute(&state.pool)
+    .await
+    .map_err(AppError::Db)?;
+
+    Ok(Json(json!({ "data": null, "error": null })))
+}
+
+/// `PATCH /auth/profile` — updates username, avatar_url, or online_status.
+pub async fn update_profile(
+    State(state): State<AppState>,
+    AuthUser(user_id): AuthUser,
+    Json(body): Json<UpdateProfileBody>,
+) -> Result<Json<Value>, AppError> {
+    sqlx::query!(
+        r#"UPDATE users
+           SET username      = COALESCE($2, username),
+               avatar_url    = COALESCE($3, avatar_url),
+               online_status = COALESCE($4, online_status)
+           WHERE id = $1 AND deleted_at IS NULL"#,
+        user_id,
+        body.username,
+        body.avatar_url,
+        body.online_status,
+    )
+    .execute(&state.pool)
+    .await
+    .map_err(AppError::Db)?;
+
+    let payload = build_user_payload(&state.pool, user_id).await?;
+    Ok(Json(json!({ "data": payload, "error": null })))
+}
+
+/// `GET /auth/me` — returns the authenticated user's profile.
+pub async fn me(
+    State(state): State<AppState>,
+    AuthUser(user_id): AuthUser,
+) -> Result<Json<Value>, AppError> {
+    let payload = build_user_payload(&state.pool, user_id).await?;
+    Ok(Json(json!({ "data": payload, "error": null })))
+}
+
+/// `POST /auth/oauth` — sign-in or sign-up via Google / Apple ID token.
+///
+/// Decodes the JWT payload to extract the stable `sub` (subject) claim, which
+/// is used as the durable `provider_id`.  Signature verification is skipped for
+/// now; a production deployment should verify against the provider's JWKS.
+pub async fn oauth(
+    State(state): State<AppState>,
+    Json(body): Json<OAuthBody>,
+) -> Result<Json<Value>, AppError> {
+    if body.provider != "google" && body.provider != "apple" {
+        return Err(AppError::BadRequest("Unsupported OAuth provider".into()));
+    }
+
+    // Extract the stable `sub` claim from the JWT.  Fall back to the raw token
+    // only if the token is not a valid JWT (e.g. in test scenarios).
+    let claims = decode_jwt_payload(&body.id_token);
+    let provider_id = claims
+        .as_ref()
+        .and_then(|c| c["sub"].as_str())
+        .unwrap_or(body.id_token.as_str())
+        .to_string();
+
+    // Extract display info from the JWT claims (used for new-user registration).
+    let jwt_name    = claims.as_ref().and_then(|c| c["name"].as_str()).map(|s| s.to_string());
+    let jwt_email   = claims.as_ref().and_then(|c| c["email"].as_str()).map(|s| s.to_string());
+    let jwt_picture = claims.as_ref().and_then(|c| c["picture"].as_str()).map(|s| s.to_string());
+
+    // Look up existing link.
+    let existing_user_id: Option<Uuid> = sqlx::query_scalar!(
+        "SELECT user_id FROM user_oauth_providers WHERE provider = $1 AND provider_id = $2",
+        body.provider,
+        provider_id
+    )
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(AppError::Db)?;
+
+    let user_id = if let Some(uid) = existing_user_id {
+        uid
+    } else {
+        // Create a new user inside a transaction so both INSERTs are atomic.
+        // Prefer the name from the JWT, then the body field, then "Player".
+        let raw_nickname = jwt_name
+            .as_deref()
+            .or(body.nickname.as_deref())
+            .unwrap_or("Player");
+        // Replace spaces with underscores so the username is a single word.
+        let base_nickname = raw_nickname.replace(' ', "_");
+
+        let nickname = {
+            let taken: bool = sqlx::query_scalar!(
+                "SELECT EXISTS(SELECT 1 FROM users WHERE username = $1)",
+                base_nickname
+            )
+            .fetch_one(&state.pool)
+            .await
+            .map_err(AppError::Db)?
+            .unwrap_or(false);
+
+            if taken {
+                format!("{}_{}", base_nickname, &Uuid::new_v4().to_string()[..6])
+            } else {
+                base_nickname.to_string()
+            }
+        };
+
+        // Prefer: body.avatar_url → JWT picture → None
+        let avatar = body.avatar_url.as_deref().or(jwt_picture.as_deref());
+        // Prefer: JWT email (real address) → synthetic address
+        let email = jwt_email
+            .unwrap_or_else(|| format!("{}@oauth.local", Uuid::new_v4()));
+
+        let mut tx = state.pool.begin().await.map_err(AppError::Db)?;
+
+        let uid: Uuid = sqlx::query_scalar!(
+            "INSERT INTO users (username, email, password_hash, avatar_url)
+             VALUES ($1, $2, '', $3) RETURNING id",
+            nickname,
+            email,
+            avatar,
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(AppError::Db)?;
+
+        sqlx::query!(
+            "INSERT INTO user_oauth_providers (user_id, provider, provider_id)
+             VALUES ($1, $2, $3)",
+            uid,
+            body.provider,
+            provider_id
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(AppError::Db)?;
+
+        tx.commit().await.map_err(AppError::Db)?;
+        uid
+    };
+
+    let tokens = issue_tokens(&state, user_id).await?;
+    let user = build_user_payload(&state.pool, user_id).await?;
+    Ok(Json(json!({ "data": { "tokens": tokens, "user": user }, "error": null })))
+}
+
+/// `POST /auth/link-provider` — links an OAuth provider to the authenticated user.
+pub async fn link_provider(
+    State(state): State<AppState>,
+    AuthUser(user_id): AuthUser,
+    Json(body): Json<LinkProviderBody>,
+) -> Result<Json<Value>, AppError> {
+    if body.provider != "google" && body.provider != "apple" {
+        return Err(AppError::BadRequest("Unsupported OAuth provider".into()));
+    }
+
+    sqlx::query!(
+        "INSERT INTO user_oauth_providers (user_id, provider, provider_id)
+         VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+        user_id,
+        body.provider,
+        body.id_token
+    )
+    .execute(&state.pool)
+    .await
+    .map_err(AppError::Db)?;
+
+    let payload = build_user_payload(&state.pool, user_id).await?;
+    Ok(Json(json!({ "data": payload, "error": null })))
+}
+
+/// `DELETE /auth/unlink-provider` — removes an OAuth provider link.
+pub async fn unlink_provider(
+    State(state): State<AppState>,
+    AuthUser(user_id): AuthUser,
+    Json(body): Json<LinkProviderBody>,
+) -> Result<Json<Value>, AppError> {
+    sqlx::query!(
+        "DELETE FROM user_oauth_providers WHERE user_id = $1 AND provider = $2",
+        user_id,
+        body.provider
+    )
+    .execute(&state.pool)
+    .await
+    .map_err(AppError::Db)?;
+
+    let payload = build_user_payload(&state.pool, user_id).await?;
+    Ok(Json(json!({ "data": payload, "error": null })))
+}

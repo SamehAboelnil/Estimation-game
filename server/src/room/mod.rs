@@ -198,6 +198,46 @@ impl Default for RoomTimings {
 }
 
 impl RoomTimings {
+    /// Short pacing for E2E and soak runs (`ROOM_TIMINGS=fast`).
+    pub fn fast() -> Self {
+        RoomTimings {
+            bot_fill: Duration::from_secs(1),
+            start_countdown: Duration::from_millis(500),
+            bot_move: Duration::from_millis(20),
+            after_trick: Duration::from_millis(100),
+            next_round: Duration::from_millis(500),
+            takeover: Duration::from_secs(60),
+            deal_preview: Duration::ZERO,
+            heartbeat: Duration::from_secs(15),
+        }
+    }
+
+    /// Parses the `ROOM_TIMINGS` value: `fast` gives [`RoomTimings::fast`]; anything
+    /// else (or unset) gives the default. The flag is true when the value was
+    /// present but unrecognised.
+    pub fn from_env_value(value: Option<&str>) -> (Self, bool) {
+        match value {
+            None => (Self::default(), false),
+            Some(v) if v.trim().eq_ignore_ascii_case("fast") => (Self::fast(), false),
+            Some(v) if v.trim().eq_ignore_ascii_case("default") || v.trim().is_empty() => {
+                (Self::default(), false)
+            }
+            Some(_) => (Self::default(), true),
+        }
+    }
+
+    /// Reads `ROOM_TIMINGS` from the environment, logging warnings as specified.
+    pub fn from_env() -> Self {
+        let raw = std::env::var("ROOM_TIMINGS").ok();
+        let (t, unknown) = Self::from_env_value(raw.as_deref());
+        if unknown {
+            tracing::warn!("unknown ROOM_TIMINGS value; using default timings");
+        } else if raw.as_deref().is_some_and(|v| v.trim().eq_ignore_ascii_case("fast")) {
+            tracing::warn!("ROOM_TIMINGS=fast: accelerated room timings, not for production");
+        }
+        t
+    }
+
     /// All zero except `bot_fill` (one hour), for tests.
     pub fn instant() -> Self {
         RoomTimings {
@@ -308,4 +348,35 @@ pub async fn spawn_room(cfg: RoomConfig, deps: RoomDeps) -> RoomHandle {
     deps.registry.write().await.insert(actor.id(), handle.clone());
     tokio::spawn(actor.run());
     handle
+}
+
+#[cfg(test)]
+mod timings_env_tests {
+    use super::*;
+
+    #[test]
+    fn fast_values_match_spec() {
+        let (t, unknown) = RoomTimings::from_env_value(Some("fast"));
+        assert!(!unknown);
+        assert_eq!(t.bot_fill, Duration::from_secs(1));
+        assert_eq!(t.start_countdown, Duration::from_millis(500));
+        assert_eq!(t.bot_move, Duration::from_millis(20));
+        assert_eq!(t.after_trick, Duration::from_millis(100));
+        assert_eq!(t.next_round, Duration::from_millis(500));
+        assert_eq!(t.deal_preview, Duration::ZERO);
+        assert_eq!(t.takeover, Duration::from_secs(60));
+        assert_eq!(t.heartbeat, Duration::from_secs(15));
+    }
+
+    #[test]
+    fn unset_is_default_and_unknown_warns() {
+        let d = RoomTimings::default();
+        let (t, unknown) = RoomTimings::from_env_value(None);
+        assert!(!unknown);
+        assert_eq!(t.bot_fill, d.bot_fill);
+        let (t, unknown) = RoomTimings::from_env_value(Some("turbo"));
+        assert!(unknown);
+        assert_eq!(t.bot_move, d.bot_move);
+        assert_eq!(t.deal_preview, d.deal_preview);
+    }
 }

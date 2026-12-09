@@ -42,7 +42,7 @@ async fn main() {
         pool,
         redis,
         rooms: Default::default(),
-        timings: RoomTimings::default(),
+        timings: RoomTimings::from_env(),
         recorder,
         log,
         cfg: cfg.clone(),

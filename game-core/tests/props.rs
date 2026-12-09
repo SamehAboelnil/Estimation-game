@@ -1,8 +1,9 @@
 //! Property tests (M1 invariants 1-8). Case count: `PROPTEST_CASES` if set, else
 //! `LOCAL_CASES` (AD15, AD25). CI runs these in a separate `--release` step.
 use game_core::{
-    Action, Call, Card, Event, Game, GameConfig, Phase, Rank, Seat, Suit, Trump,
+    Action, Call, Card, CompletedTrick, Event, Game, GameConfig, Phase, Rank, Seat, Suit, Trump,
 };
+use game_core::fairness::{audit_deal, commitment, seed_from_hex, to_hex};
 use proptest::prelude::*;
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha20Rng;
@@ -75,11 +76,15 @@ fn play_game(seed: [u8; 32], pick_seed: u64, checks: bool) -> Played {
     let mut actions = 0usize;
     let mut tricks_in_round = 0usize;
     let mut score_sum = [0i32; 4];
+    let mut dealt = dealt_hands(&g);
+    let mut round_tricks: Vec<CompletedTrick> = Vec::new();
     while g.phase() != Phase::GameOver {
         assert!(actions <= MAX_ACTIONS, "game exceeded {MAX_ACTIONS} actions");
         if g.phase() == Phase::RoundOver {
             let ev = g.start_round(round_seed(seed, g.round())).expect("start_round");
             events.extend(ev);
+            dealt = dealt_hands(&g);
+            round_tricks.clear();
             continue;
         }
         let who = g.to_act().expect("a decision is pending");
@@ -131,6 +136,9 @@ fn play_game(seed: [u8; 32], pick_seed: u64, checks: bool) -> Played {
         if checks {
             assert_eq!(before - hand_total(&g), played);
         }
+        if checks {
+            check_fairness(&g, &ev, &round_seed(seed, g.round() - 1), &dealt, &mut round_tricks);
+        }
         for e in &ev {
             match e {
                 Event::TrickWon { .. } => tricks_in_round += 1,
@@ -168,6 +176,48 @@ fn play_game(seed: [u8; 32], pick_seed: u64, checks: bool) -> Played {
         events.extend(ev);
     }
     Played { game: g, events, actions }
+}
+
+/// Hands of every seat at the deal, from the views.
+fn dealt_hands(g: &Game) -> Vec<Vec<Card>> {
+    Seat::ALL.iter().map(|s| g.view(*s).hand).collect()
+}
+
+/// AD38 invariants for one action's events: the round seed is absent from every view and event
+/// until `DealRevealed`; `DealRevealed` follows `RoundScored`/`RoundVoid` directly, matches
+/// every seat's view commitment and passes `audit_deal` for all seats.
+fn check_fairness(
+    g: &Game,
+    ev: &[Event],
+    seed: &[u8; 32],
+    dealt: &[Vec<Card>],
+    tricks: &mut Vec<CompletedTrick>,
+) {
+    let hex = to_hex(seed);
+    let revealed = ev.iter().position(|e| matches!(e, Event::DealRevealed { .. }));
+    let visible = revealed.map_or(ev.len(), |i| i);
+    for e in &ev[..visible] {
+        assert!(!serde_json::to_string(e).expect("event json").contains(&hex), "seed in event");
+        if let Event::TrickWon { trick, .. } = e {
+            tricks.push(trick.clone());
+        }
+    }
+    for s in Seat::ALL {
+        let v = g.view(s);
+        let json = serde_json::to_string(&v).expect("view json");
+        assert!(!json.contains(&hex), "seed in view of {s:?}");
+        assert_eq!(v.deal_commitment.as_deref(), Some(commitment(seed).as_str()));
+    }
+    let Some(i) = revealed else { return };
+    assert!(i > 0 && matches!(ev[i - 1], Event::RoundScored { .. } | Event::RoundVoid { .. }));
+    assert!(ev[i + 1..].iter().all(|e| matches!(e, Event::GameOver { .. })));
+    let Event::DealRevealed { seed: shown, commitment: c, .. } = &ev[i] else { return };
+    assert_eq!(seed_from_hex(shown).expect("hex"), *seed);
+    for s in Seat::ALL {
+        assert_eq!(g.view(s).deal_commitment.as_deref(), Some(c.as_str()));
+        let a = audit_deal(seed, c, s, Some(&dealt[s.index()]), tricks);
+        assert!(a.commitment_ok && a.hand_ok == Some(true) && a.plays_ok, "audit {s:?}: {a:?}");
+    }
 }
 
 /// Invariant 7 for every seat: own hand only, counts match, JSON leaks no other hand.

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, type LeaderboardEntry } from '../lib/api'
-import { useUserStore } from '../store/userStore'
+import { useAuthStore } from '../store/authStore'
 
 function Avatar({ config, username, size = 36 }: {
   config: Record<string, unknown>
@@ -26,7 +26,7 @@ const RANK_ICON: Record<number, string> = { 1: '🥇', 2: '🥈', 3: '🥉' }
 
 export default function Leaderboard() {
   const navigate = useNavigate()
-  const currentUserId = useUserStore((s) => s.user?.id)
+  const currentUserId = useAuthStore((s) => s.user?.id)
   const [entries, setEntries] = useState<LeaderboardEntry[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')

@@ -29,6 +29,8 @@ pub struct Game {
     final_result: Option<FinalResult>,
     /// Result of the most recently scored round, kept until the next deal.
     pub(crate) last_result: Option<RoundResult>,
+    /// Seed of the current round's deal; `None` for constructed deals. Never put in a view (AD2).
+    pub(crate) seed: Option<[u8; 32]>,
 }
 
 fn valid_deal(hands: &[Vec<Card>; 4]) -> bool {
@@ -48,7 +50,7 @@ impl Game {
     pub fn new(cfg: GameConfig, seed: [u8; 32]) -> Game {
         let hands = deal(seed);
         debug_assert!(valid_deal(&hands));
-        Self::build(cfg, hands)
+        Self::build(cfg, hands, Some(seed))
     }
 
     /// Creates a game from explicit hands (tests/replays). Fails with `InvalidDeal`
@@ -57,10 +59,10 @@ impl Game {
         if !valid_deal(&hands) {
             return Err(GameError::InvalidDeal);
         }
-        Ok(Self::build(cfg, hands))
+        Ok(Self::build(cfg, hands, None))
     }
 
-    fn build(cfg: GameConfig, hands: [Vec<Card>; 4]) -> Game {
+    fn build(cfg: GameConfig, hands: [Vec<Card>; 4], seed: Option<[u8; 32]>) -> Game {
         let mut g = Game {
             cfg,
             round: 0,
@@ -72,18 +74,24 @@ impl Game {
             scores: [0; 4],
             final_result: None,
             last_result: None,
+            seed: None,
         };
-        g.begin_round(hands);
+        g.begin_round(hands, seed);
         g
     }
 
     /// Deals the next round from `seed`. Only valid from `RoundOver`.
     pub fn start_round(&mut self, seed: [u8; 32]) -> Result<Vec<Event>, GameError> {
-        self.start_round_with_deal(deal(seed))
+        let hands = deal(seed);
+        self.start_hands(hands, Some(seed))
     }
 
     /// Deals the next round from explicit hands. Only valid from `RoundOver`.
     pub fn start_round_with_deal(&mut self, hands: [Vec<Card>; 4]) -> Result<Vec<Event>, GameError> {
+        self.start_hands(hands, None)
+    }
+
+    fn start_hands(&mut self, hands: [Vec<Card>; 4], seed: Option<[u8; 32]>) -> Result<Vec<Event>, GameError> {
         match self.phase {
             Phase::GameOver => return Err(GameError::GameOver),
             Phase::RoundOver => {}
@@ -92,11 +100,12 @@ impl Game {
         if !valid_deal(&hands) {
             return Err(GameError::InvalidDeal);
         }
-        Ok(self.begin_round(hands))
+        Ok(self.begin_round(hands, seed))
     }
 
-    fn begin_round(&mut self, hands: [Vec<Card>; 4]) -> Vec<Event> {
+    fn begin_round(&mut self, hands: [Vec<Card>; 4], seed: Option<[u8; 32]>) -> Vec<Event> {
         self.round += 1;
+        self.seed = seed;
         self.hands = hands;
         let opener = self.next_opener;
         self.rs = RoundState::new(opener, self.armed);
@@ -265,6 +274,7 @@ impl Game {
                 round: self.round,
                 next_multiplier: nm,
             });
+            ev.extend(self.deal_revealed());
             let opener = self.rs.opener.next();
             ev.extend(self.finish_round(opener, nm));
         }
@@ -310,6 +320,15 @@ impl Game {
             t.play_card(p.seat.index(), p.card);
         }
         t
+    }
+
+    /// The `DealRevealed` event for the round just ended (D37), if the deal came from a seed.
+    fn deal_revealed(&self) -> Option<Event> {
+        self.seed.map(|seed| Event::DealRevealed {
+            round: self.round,
+            seed: crate::fairness::to_hex(&seed),
+            commitment: crate::fairness::commitment(&seed),
+        })
     }
 
     /// Ends the round: records the next opener and armed multiplier (AD18 b) and moves to
@@ -404,6 +423,7 @@ impl Game {
         let next_mult = result.next_multiplier;
         self.last_result = Some(result.clone());
         ev.push(Event::RoundScored { result });
+        ev.extend(self.deal_revealed());
         // D5: the next opener is this round's caller (D15: the leader in an all-zero color round).
         let opener = self.rs.caller.unwrap_or(self.rs.opener);
         ev.extend(self.finish_round(opener, next_mult));

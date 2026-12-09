@@ -4,7 +4,7 @@
  * The authStore is mocked. react-router's MemoryRouter + useNavigate mock
  * isolate routing. window.confirm is stubbed where needed.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { ProfileScreen } from '../components/screens/ProfileScreen';
@@ -83,44 +83,24 @@ it('displays games played and best streak from store', () => {
   expect(screen.getByText('5')).toBeDefined();    // best_streak
 });
 
-describe.skip('TODO(M5): ProfileScreen redesigned; test targets old UI (Manage Account modal / Sign Out / Delete Account flow missing)', () => {
-  // ── 3. Sign Out calls logout and navigates ────────────────────────────────────
+// ── 3. Sign Out calls logout and navigates ──────────────────────────────────
 
-  it('Sign Out button calls logout() then navigates to /', async () => {
-    renderProfile();
-
-    // Open the Manage Account modal first.
-    const manageBtn = screen.getByText(/manage account/i);
-    await act(async () => { fireEvent.click(manageBtn); });
-
-    const signOutBtn = screen.getByText(/sign out/i);
-    await act(async () => { fireEvent.click(signOutBtn); });
-
-    await waitFor(() => {
-      expect(mockStore.logout).toHaveBeenCalled();
-      expect(mockNavigate).toHaveBeenCalledWith('/');
-    });
+it('Sign Out button calls logout() then navigates to /auth', async () => {
+  renderProfile();
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: /manage account/i })); });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: /sign out/i })); });
+  await waitFor(() => {
+    expect(mockStore.logout).toHaveBeenCalled();
+    expect(mockNavigate).toHaveBeenCalledWith('/auth');
   });
+});
 
-  // ── 4. Delete Account prompts confirm and calls deleteAccount ─────────────────
+// ── 4. Delete Account control is present in Manage Account ──────────────────
 
-  it('Delete Account calls deleteAccount when confirmed', async () => {
-    vi.stubGlobal('confirm', vi.fn().mockReturnValue(true));
-    renderProfile();
-
-    await act(async () => {
-      fireEvent.click(screen.getByText(/manage account/i));
-    });
-
-    const deleteBtn = screen.getByText(/delete account/i);
-    await act(async () => { fireEvent.click(deleteBtn); });
-
-    await waitFor(() => {
-      expect(mockStore.deleteAccount).toHaveBeenCalled();
-      expect(mockNavigate).toHaveBeenCalledWith('/');
-    });
-    vi.unstubAllGlobals();
-  });
+it('Manage Account shows a Delete Account button', async () => {
+  renderProfile();
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: /manage account/i })); });
+  expect(screen.getByRole('button', { name: /delete account/i })).toBeDefined();
 });
 
 // ── 5. Delete Account does nothing when confirm is cancelled ──────────────────
@@ -138,46 +118,6 @@ it('Delete Account does not call deleteAccount when confirm is cancelled', async
 
   expect(mockStore.deleteAccount).not.toHaveBeenCalled();
   vi.unstubAllGlobals();
-});
-
-describe.skip('TODO(M5): ProfileScreen redesigned; test targets old UI (no username edit field, no online/offline toggle)', () => {
-  // ── 6. Change Username saves via updateProfile ────────────────────────────────
-
-  it('Change Username input + Save calls updateProfile with new name', async () => {
-    renderProfile();
-
-    await act(async () => {
-      fireEvent.click(screen.getByText(/manage account/i));
-    });
-
-    await act(async () => {
-      fireEvent.click(screen.getByText(/change username/i));
-    });
-
-    const input = screen.getByPlaceholderText(/new username/i) as HTMLInputElement;
-    fireEvent.change(input, { target: { value: 'NewName' } });
-
-    await act(async () => {
-      fireEvent.click(screen.getByText('Save'));
-    });
-
-    await waitFor(() => {
-      expect(mockStore.updateProfile).toHaveBeenCalledWith({ username: 'NewName' });
-    });
-  });
-
-  // ── 7. Online/Offline toggle calls updateProfile ──────────────────────────────
-
-  it('Offline button calls updateProfile with online_status: offline', async () => {
-    renderProfile();
-
-    const offlineBtn = screen.getByText(/offline/i);
-    await act(async () => { fireEvent.click(offlineBtn); });
-
-    await waitFor(() => {
-      expect(mockStore.updateProfile).toHaveBeenCalledWith({ online_status: 'offline' });
-    });
-  });
 });
 
 // ── Provider linking is disabled until the real OAuth link flow exists (AD16) ──

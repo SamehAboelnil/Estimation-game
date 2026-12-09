@@ -108,4 +108,8 @@ last_result: RoundResult | null,
 /**
  * Final standings once the game is over.
  */
-final_result: FinalResult | null, };
+final_result: FinalResult | null, 
+/**
+ * Lowercase hex sha256 of the current round's seed (AD38); `None` for constructed deals.
+ */
+deal_commitment: string | null, };

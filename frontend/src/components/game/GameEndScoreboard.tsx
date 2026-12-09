@@ -6,6 +6,8 @@ interface GameEndScoreboardProps {
   names: string[]
   mySeat: number
   onHome: () => void
+  /** Offline only: start a fresh game (D30). */
+  onPlayAgain?: () => void
 }
 
 const RANK_STYLES: Record<number, { bg: string; border: string; accent: string; label: string }> = {
@@ -16,7 +18,7 @@ const RANK_STYLES: Record<number, { bg: string; border: string; accent: string; 
 }
 
 /** Final standings from the server's FinalResult; tied seats share a rank (D8: ordering only). */
-export function GameEndScoreboard({ result, names, mySeat, onHome }: GameEndScoreboardProps) {
+export function GameEndScoreboard({ result, names, mySeat, onHome, onPlayAgain }: GameEndScoreboardProps) {
   const rows = finalRows(result, names, mySeat)
   return (
     <div data-testid="game-end-scoreboard" className="w-full h-full flex items-center justify-center" style={{ background: '#0d0d0d' }}>
@@ -42,7 +44,13 @@ export function GameEndScoreboard({ result, names, mySeat, onHome }: GameEndScor
             )
           })}
         </div>
-        <div className="px-5 pb-5">
+        <div className="px-5 pb-5 flex flex-col gap-2">
+          {onPlayAgain && (
+            <button data-testid="game-end-play-again" onClick={onPlayAgain} className="w-full py-3 rounded-xl"
+              style={{ background: 'linear-gradient(135deg, #22c55e, #16a34a)', color: '#fff', fontSize: 14, fontFamily: "'Cinzel', serif", border: 'none', cursor: 'pointer' }}>
+              PLAY AGAIN
+            </button>
+          )}
           <button data-testid="game-end-home" onClick={onHome} className="w-full py-3 rounded-xl"
             style={{ background: '#2a2a2a', color: '#a1a1aa', fontSize: 14, fontFamily: "'Cinzel', serif", border: '1px solid #444', cursor: 'pointer' }}>
             HOME

@@ -131,3 +131,106 @@ fn safe_action_is_none_when_no_decision_pending() {
     let g = Game::with_deal(GameConfig::default(), suit_hands()).expect("deal");
     assert!(g.safe_action(s(0)).is_none());
 }
+
+// ---- Commit-reveal (AD38, D37) ----
+
+use game_core::fairness::{audit_deal, commitment, to_hex};
+use game_core::{deal, Event};
+
+const SEED: [u8; 32] = [9; 32];
+
+/// Plays the seat to act's safe action until the round ends; returns all events.
+fn play_out_round(g: &mut Game) -> Vec<Event> {
+    let mut all = Vec::new();
+    while !matches!(g.phase(), Phase::RoundOver | Phase::GameOver) {
+        let who = g.to_act().expect("to act");
+        let a = g.safe_action(who).expect("safe action");
+        all.extend(g.apply(who, a).expect("apply"));
+    }
+    all
+}
+
+#[test]
+fn views_carry_the_commitment_and_never_the_seed_until_revealed() {
+    let mut g = Game::new(GameConfig::default(), SEED);
+    let hex = to_hex(&SEED);
+    for seat in Seat::ALL {
+        let v = g.view(seat);
+        assert_eq!(v.deal_commitment, Some(commitment(&SEED)));
+        assert!(!serde_json::to_string(&v).expect("json").contains(&hex));
+    }
+    let mut evs = Vec::new();
+    while !matches!(g.phase(), Phase::RoundOver) {
+        let who = g.to_act().expect("to act");
+        let a = g.safe_action(who).expect("safe");
+        let ev = g.apply(who, a).expect("apply");
+        let revealed = ev.iter().any(|e| matches!(e, Event::DealRevealed { .. }));
+        for e in ev.iter().take_while(|e| !matches!(e, Event::DealRevealed { .. })) {
+            assert!(!serde_json::to_string(e).expect("json").contains(&hex));
+        }
+        if !revealed {
+            for seat in Seat::ALL {
+                assert!(!serde_json::to_string(&g.view(seat)).expect("json").contains(&hex));
+            }
+        }
+        evs.extend(ev);
+    }
+    let i = evs.iter().position(|e| matches!(e, Event::DealRevealed { .. })).expect("revealed");
+    assert!(matches!(evs[i - 1], Event::RoundScored { .. } | Event::RoundVoid { .. }));
+    assert_eq!(
+        evs[i],
+        Event::DealRevealed { round: 1, seed: hex, commitment: commitment(&SEED) }
+    );
+    // Round 2 has a fresh commitment from its first view.
+    let seed2 = [10u8; 32];
+    g.start_round(seed2).expect("round 2");
+    assert_eq!(g.view(Seat::ALL[0]).deal_commitment, Some(commitment(&seed2)));
+}
+
+#[test]
+fn void_round_reveals_the_seed_before_the_next_round() {
+    let mut g = Game::new(GameConfig::default(), SEED);
+    for t in [1, 2, 3, 0] {
+        go(&mut g, t, Action::DashDecision { dash: false });
+    }
+    let mut ev = Vec::new();
+    for t in [1, 2, 3, 0] {
+        ev.extend(g.apply(s(t), Action::Pass).expect("pass"));
+    }
+    let i = ev.iter().position(|e| matches!(e, Event::RoundVoid { .. })).expect("void");
+    assert!(matches!(&ev[i + 1], Event::DealRevealed { round: 1, .. }));
+    assert_eq!(g.phase(), Phase::RoundOver);
+}
+
+#[test]
+fn constructed_deals_have_no_commitment_and_no_reveal() {
+    let mut g = Game::with_deal(GameConfig::default(), suit_hands()).expect("deal");
+    assert_eq!(g.view(s(0)).deal_commitment, None);
+    let ev = play_out_round(&mut g);
+    assert!(!ev.iter().any(|e| matches!(e, Event::DealRevealed { .. })));
+}
+
+#[test]
+fn audit_deal_accepts_honest_and_flags_tampering() {
+    let hands = deal(SEED);
+    let c = commitment(&SEED);
+    let honest = audit_deal(&SEED, &c, s(2), Some(&hands[2]), &[]);
+    assert!(honest.commitment_ok && honest.hand_ok == Some(true) && honest.plays_ok);
+    assert_eq!(audit_deal(&SEED, &c, s(2), None, &[]).hand_ok, None);
+
+    let mut bad = c.clone();
+    let flipped = if bad.starts_with('0') { "1" } else { "0" };
+    bad.replace_range(0..1, flipped);
+    assert!(!audit_deal(&SEED, &bad, s(2), None, &[]).commitment_ok);
+
+    let mut swapped = hands[2].clone();
+    swapped[0] = hands[0][0];
+    assert_eq!(audit_deal(&SEED, &c, s(2), Some(&swapped), &[]).hand_ok, Some(false));
+
+    let trick = game_core::CompletedTrick {
+        leader: s(1),
+        cards: vec![game_core::PlayedCard { seat: s(1), card: hands[0][0] }],
+        winner: s(1),
+    };
+    assert!(!audit_deal(&SEED, &c, s(1), None, &[trick]).plays_ok);
+}

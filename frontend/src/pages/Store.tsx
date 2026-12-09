@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, type StoreItem } from '../lib/api'
-import { useUserStore } from '../store/userStore'
+import { useAuthStore } from '../store/authStore'
 
 const TYPE_LABEL: Record<string, string> = {
   card_deck:   'Card Deck',
@@ -65,9 +65,9 @@ function StoreCard({
 
 export default function Store() {
   const navigate = useNavigate()
-  const user = useUserStore((s) => s.user)
-  const accessToken = useUserStore((s) => s.accessToken)
-  const refreshProfile = useUserStore((s) => s.refreshProfile)
+  const user = useAuthStore((s) => s.user)
+  const accessToken = useAuthStore((s) => s.accessToken)
+  const refreshProfile = useAuthStore((s) => s.refreshProfile)
 
   const [items, setItems] = useState<StoreItem[]>([])
   const [loading, setLoading] = useState(true)

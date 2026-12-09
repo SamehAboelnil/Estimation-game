@@ -570,6 +570,7 @@ fn play_view(
         legal_actions,
         last_result: None,
         final_result: None,
+        deal_commitment: None,
     }
 }
 

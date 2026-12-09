@@ -87,6 +87,8 @@ pub struct PlayerView {
     pub last_result: Option<RoundResult>,
     /// Final standings once the game is over.
     pub final_result: Option<FinalResult>,
+    /// Lowercase hex sha256 of the current round's seed (AD38); `None` for constructed deals.
+    pub deal_commitment: Option<String>,
 }
 
 fn suit_weakness(s: Suit) -> u8 {
@@ -157,6 +159,7 @@ impl Game {
             legal_actions: self.legal_actions(seat),
             last_result: self.last_result.clone(),
             final_result: self.final_result().cloned(),
+            deal_commitment: self.seed.map(|s| crate::fairness::commitment(&s)),
         }
     }
 

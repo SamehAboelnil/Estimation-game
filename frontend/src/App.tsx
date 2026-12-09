@@ -18,6 +18,9 @@ import NoRoomsScreen from './components/rooms/NoRoomsScreen'
 import { useRoomStore, useRoomPhase } from './store/roomStore'
 import { useAuthStore } from './store/authStore'
 import { AvatarShowcase } from './components/AvatarShowcase'
+import { RulesScreen } from './components/screens/RulesScreen'
+import { useTableStore } from './store/tableStore'
+import { startOfflineGame } from './lib/offline'
 
 // ── Protected route ───────────────────────────────────────────────────────────
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
@@ -38,6 +41,33 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   }
 
   return <>{children}</>
+}
+
+// ── Offline game: no account, never recorded (D30) ───────────────────────────
+function OfflineGame() {
+  const navigate = useNavigate()
+  const username = useAuthStore((s) => s.user?.username) ?? 'You'
+
+  useEffect(() => {
+    startOfflineGame(username)
+    return () => useTableStore.getState().disconnect()
+    // Start once per visit; a later username change must not restart the game.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  return (
+    <div className="w-full h-screen relative">
+      <GameRouter />
+      <button
+        data-testid="offline-leave"
+        onClick={() => { useTableStore.getState().leave(); navigate('/') }}
+        className="absolute left-3 top-[64px] z-30 px-3 py-1 rounded-lg text-xs"
+        style={{ background: 'rgba(26,26,26,0.85)', border: '1px solid #444', color: '#a1a1aa', cursor: 'pointer' }}
+      >
+        Leave
+      </button>
+    </div>
+  )
 }
 
 // ── Entry flow: Splash → Home → Create/Join → Waiting → Game ─────────────────
@@ -120,6 +150,8 @@ export default function App() {
         <Route path="/setup"   element={<ProtectedRoute><GameSetup /></ProtectedRoute>} />
         <Route path="/join/:roomId" element={<ProtectedRoute><JoinByCodeScreen /></ProtectedRoute>} />
         <Route path="/game"    element={<ProtectedRoute><GameRouter /></ProtectedRoute>} />
+        <Route path="/offline" element={<OfflineGame />} />
+        <Route path="/rules"   element={<RulesScreen />} />
         <Route path="/leaderboard" element={<Leaderboard />} />
         <Route path="/store"   element={<Store />} />
         {import.meta.env.DEV && (

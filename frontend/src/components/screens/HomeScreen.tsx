@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router";
-import { Trophy, Users, Plus, Zap, Settings, Globe, ShoppingCart, Home } from "lucide-react";
+import { Trophy, Users, Plus, Zap, Settings, Globe, ShoppingCart, Home, Bot } from "lucide-react";
 import { useRoomStore } from "../../store/roomStore";
 import { useAuthStore } from "../../store/authStore";
 
@@ -130,6 +130,13 @@ export function HomeScreen() {
                 <p style={{ fontSize: 17, fontFamily: "'Cinzel', serif" }}>Quick Join</p>
               </div>
             </button>
+            <button data-testid="play-vs-bots" onClick={() => navigate("/offline")} className="flex-1 rounded-xl py-4 flex items-center justify-center gap-3" style={{ background: "#1a1a1a", border: "1px solid #333", cursor: "pointer" }}>
+              <Bot className="w-8 h-8" style={{ color: "#60a5fa" }} />
+              <div className="text-left">
+                <p style={{ fontSize: 11, color: "#a1a1aa" }}>Offline</p>
+                <p style={{ fontSize: 17, fontFamily: "'Cinzel', serif" }}>Play vs Bots</p>
+              </div>
+            </button>
           </div>
         </div>
 
@@ -138,7 +145,7 @@ export function HomeScreen() {
           {[
             { icon: <Trophy className="w-5 h-5" />, label: "Ranks", path: "/leaderboard" },
             { icon: <Globe className="w-5 h-5" />, label: "Social", path: "/" },
-            { icon: <Settings className="w-5 h-5" />, label: "Settings", path: "/" },
+            { icon: <Settings className="w-5 h-5" />, label: "Settings", path: "/rules" },
             { icon: <ShoppingCart className="w-5 h-5" />, label: "Shop", path: "/store" },
           ].map((item) => (
             <button key={item.label} onClick={() => navigate(item.path)} className="w-12 h-12 rounded-xl flex items-center justify-center" style={{ background: "#1a1a1a", border: "1px solid #2a2a2a", color: "#a1a1aa", cursor: "pointer" }}>

@@ -44,6 +44,8 @@ interface AuthState {
   unlinkProvider: (provider: 'google' | 'apple') => Promise<void>;
   refreshAccessToken: () => Promise<string | null>;
   loadFromStorage: () => Promise<void>;
+  /** Re-fetches the signed-in user's profile (e.g. coins after a purchase). */
+  refreshProfile: () => Promise<void>;
   fetchWithAuth: <T>(url: string, init?: RequestInit) => Promise<T>;
   clearError: () => void;
 }
@@ -268,6 +270,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       set({ user: json.data, isLoading: false });
     } catch {
       set({ isLoading: false });
+    }
+  },
+
+  async refreshProfile() {
+    if (!get().user) return;
+    try {
+      const json = await get().fetchWithAuth<{ data: AuthUser }>(`${API}/auth/me`);
+      set({ user: json.data });
+    } catch {
+      // keep the cached profile
     }
   },
 

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useRoomStore, useRoomPhase } from '../store/roomStore'
 import { useTableStore } from '../store/tableStore'
+import { startOfflineGame } from '../lib/offline'
 import { useNavigate } from 'react-router-dom'
 import { uiPhaseOf, seatNames } from '../lib/viewSelectors'
 import { useGameSounds } from '../hooks/useGameSounds'
@@ -53,14 +54,17 @@ function GameEndView() {
   const view = useTableStore((s) => s.view)
   const room = useTableStore((s) => s.room)
   const leaveRoom = useRoomStore((s) => s.leaveRoom)
+  const offline = useTableStore((s) => s.transport?.kind === 'local')
   const navigate = useNavigate()
   if (view === null || view.final_result === null) return null
+  const me = seatNames(room)[view.seat] ?? ''
   return (
     <GameEndScoreboard
       result={view.final_result}
       names={seatNames(room)}
       mySeat={view.seat}
       onHome={() => { void leaveRoom().then(() => navigate('/')) }}
+      onPlayAgain={offline ? () => startOfflineGame(me !== '' ? me : 'You') : undefined}
     />
   )
 }

@@ -141,7 +141,19 @@ number: number, } } | { "type": "RoundScored", "payload": {
 /**
  * The result.
  */
-result: RoundResult, } } | { "type": "GameOver", "payload": { 
+result: RoundResult, } } | { "type": "DealRevealed", "payload": { 
+/**
+ * Round number 1..=18.
+ */
+round: number, 
+/**
+ * The round seed, 64 lowercase hex chars.
+ */
+seed: string, 
+/**
+ * sha256 of the seed bytes, as shown in the view at the deal.
+ */
+commitment: string, } } | { "type": "GameOver", "payload": { 
 /**
  * Final standings.
  */

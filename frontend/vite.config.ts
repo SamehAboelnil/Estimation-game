@@ -15,8 +15,11 @@ export default defineConfig({
     setupFiles: ['./src/tests/setup.ts'],
   },
   worker: { format: 'es' },
+  // docs/rules.md is imported with ?raw (RulesScreen)
+
   server: {
     port: 5173,
+    fs: { allow: ['..'] },
     proxy: {
       '/auth': {
         target: 'http://localhost:8080',

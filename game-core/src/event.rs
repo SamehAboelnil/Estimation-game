@@ -115,6 +115,16 @@ pub enum Event {
         /// The result.
         result: RoundResult,
     },
+    /// The finished round's seed, revealed for verification (AD38, D37). Emitted after
+    /// `RoundScored`/`RoundVoid`, before `GameOver`; absent for constructed deals.
+    DealRevealed {
+        /// Round number 1..=18.
+        round: u8,
+        /// The round seed, 64 lowercase hex chars.
+        seed: String,
+        /// sha256 of the seed bytes, as shown in the view at the deal.
+        commitment: String,
+    },
     /// The game ended.
     GameOver {
         /// Final standings.

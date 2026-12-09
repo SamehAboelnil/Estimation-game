@@ -1,93 +1,77 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { render, screen, fireEvent, act } from '@testing-library/react'
 import { ChatPanel } from '../components/ChatPanel'
+import { PhraseBubble } from '../components/PhraseBubble'
+import { useTableStore } from '../store/tableStore'
+import type { GameTransport } from '../transport/GameTransport'
+import type { ClientMsg } from '../types/generated/ClientMsg'
 
-function renderPanel(props: Partial<Parameters<typeof ChatPanel>[0]> = {}) {
-  return render(<ChatPanel {...props} />)
+function fakeTransport(sent: ClientMsg[]): GameTransport {
+  return {
+    kind: 'local',
+    open: () => {},
+    send: (m) => { sent.push(m) },
+    onMessage: () => () => {},
+    onStatus: () => () => {},
+    close: () => {},
+  }
 }
 
-describe.skip('TODO(M5): ChatPanel redesigned; test targets old UI (no "Open chat" toggle title, placeholder or header layout)', () => {
+describe('ChatPanel phrase picker', () => {
+  const sent: ClientMsg[] = []
   beforeEach(() => {
-    vi.clearAllMocks()
+    sent.length = 0
+    useTableStore.getState().disconnect()
+    useTableStore.getState().connect(fakeTransport(sent))
   })
 
-  it('renders collapsed toggle button by default', () => {
-    renderPanel()
-    expect(screen.getByTitle('Open chat')).toBeTruthy()
-    expect(screen.queryByPlaceholderText('Tap to type...')).toBeNull()
+  it('is collapsed by default and opens on toggle', () => {
+    render(<ChatPanel />)
+    expect(screen.queryByTestId('phrase-picker')).toBeNull()
+    fireEvent.click(screen.getByTitle('Open phrases'))
+    expect(screen.getByTestId('phrase-picker')).toBeTruthy()
   })
 
-  it('opens panel when toggle button is clicked', () => {
-    renderPanel()
-    fireEvent.click(screen.getByTitle('Open chat'))
-    expect(screen.getByPlaceholderText('Tap to type...')).toBeTruthy()
+  it('shows exactly six phrase buttons and no text input', () => {
+    render(<ChatPanel />)
+    fireEvent.click(screen.getByTitle('Open phrases'))
+    expect(screen.getAllByTestId(/^phrase-[A-Z]/)).toHaveLength(6)
+    expect(screen.queryByRole('textbox')).toBeNull()
   })
 
-  it('closes panel when X button is clicked', () => {
-    renderPanel()
-    fireEvent.click(screen.getByTitle('Open chat'))
-    expect(screen.getByPlaceholderText('Tap to type...')).toBeTruthy()
-    // Close button is the last button in the header row (after send)
-    const buttons = screen.getAllByRole('button')
-    // find close button - it comes after the send button, both inside the panel header
-    const closeBtn = buttons[buttons.length - 1]
-    fireEvent.click(closeBtn)
-    expect(screen.queryByPlaceholderText('Tap to type...')).toBeNull()
+  it('clicking a phrase sends Phrase{phrase}', () => {
+    render(<ChatPanel />)
+    fireEvent.click(screen.getByTitle('Open phrases'))
+    fireEvent.click(screen.getByText('Good luck'))
+    expect(sent).toContainEqual({ type: 'Phrase', payload: { phrase: 'GoodLuck' } })
   })
 
-  it('displays playerCount and viewerCount when open', () => {
-    renderPanel({ playerCount: 3, viewerCount: 5 })
-    fireEvent.click(screen.getByTitle('Open chat'))
-    expect(screen.getByText('3')).toBeTruthy()
-    expect(screen.getByText('5')).toBeTruthy()
+  it('closes with the close button', () => {
+    render(<ChatPanel />)
+    fireEvent.click(screen.getByTitle('Open phrases'))
+    fireEvent.click(screen.getByLabelText('Close phrases'))
+    expect(screen.queryByTestId('phrase-picker')).toBeNull()
+  })
+})
+
+describe('PhraseBubble', () => {
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('shows the phrase text for 3 s, then hides', () => {
+    useTableStore.getState().disconnect()
+    render(<PhraseBubble seat={2} />)
+    expect(screen.queryByTestId('phrase-bubble-2')).toBeNull()
+    act(() => { useTableStore.getState().ingest({ type: 'Phrase', payload: { seat: 2, phrase: 'Thanks' } }) })
+    expect(screen.getByTestId('phrase-bubble-2').textContent).toBe('Thanks')
+    act(() => { vi.advanceTimersByTime(3100) })
+    expect(screen.queryByTestId('phrase-bubble-2')).toBeNull()
   })
 
-  it('displays elapsedTime when open', () => {
-    renderPanel({ elapsedTime: '01:23' })
-    fireEvent.click(screen.getByTitle('Open chat'))
-    expect(screen.getByText('01:23')).toBeTruthy()
-  })
-
-  it('send button disabled when input is empty', () => {
-    renderPanel()
-    fireEvent.click(screen.getByTitle('Open chat'))
-    const sendBtn = screen.getAllByRole('button').find(
-      (b) => b.classList.contains('bg-green-600') || b.getAttribute('disabled') !== null
-    )
-    expect(sendBtn).toBeTruthy()
-  })
-
-  it('typing a message enables send button', () => {
-    renderPanel()
-    fireEvent.click(screen.getByTitle('Open chat'))
-    const input = screen.getByPlaceholderText('Tap to type...')
-    fireEvent.change(input, { target: { value: 'hello' } })
-    const sendBtn = screen.getAllByRole('button').find(
-      (b) => b.classList.contains('bg-green-600') && !b.hasAttribute('disabled')
-    )
-    expect(sendBtn).toBeTruthy()
-  })
-
-  it('sends message on Enter key and clears input', () => {
-    renderPanel()
-    fireEvent.click(screen.getByTitle('Open chat'))
-    const input = screen.getByPlaceholderText('Tap to type...')
-    fireEvent.change(input, { target: { value: 'hello' } })
-    expect((input as HTMLInputElement).value).toBe('hello')
-    fireEvent.keyPress(input, { key: 'Enter', code: 'Enter', charCode: 13 })
-    // After send the sent message appears in the panel
-    expect(screen.getByText('hello')).toBeTruthy()
-  })
-
-  it('sends message on send button click and shows it in list', () => {
-    renderPanel()
-    fireEvent.click(screen.getByTitle('Open chat'))
-    const input = screen.getByPlaceholderText('Tap to type...')
-    fireEvent.change(input, { target: { value: 'hi there' } })
-    const enabledSendBtn = screen.getAllByRole('button').find(
-      (b) => b.classList.contains('bg-green-600') && !b.hasAttribute('disabled')
-    )
-    if (enabledSendBtn) fireEvent.click(enabledSendBtn)
-    expect(screen.getByText('hi there')).toBeTruthy()
+  it('ignores phrases from other seats', () => {
+    useTableStore.getState().disconnect()
+    render(<PhraseBubble seat={1} />)
+    act(() => { useTableStore.getState().ingest({ type: 'Phrase', payload: { seat: 3, phrase: 'Oops' } }) })
+    expect(screen.queryByTestId('phrase-bubble-1')).toBeNull()
   })
 })

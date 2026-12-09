@@ -3,6 +3,7 @@ import { Settings, Info, Calendar } from 'lucide-react'
 import { PlayingCard } from './game/PlayingCard'
 import { PlayerAvatar } from './game/PlayerAvatar'
 import { ChatPanel } from './ChatPanel'
+import { PhraseBubble } from './PhraseBubble'
 import { serverCardToCardData, serverHandToSorted } from '../lib/cardSort'
 import { cardKey } from '../lib/legal'
 import type { Card } from '../types/generated/Card'
@@ -113,6 +114,7 @@ export function TableShell({ testId, children, overlay, showHand = true, roundLa
           const isActing = acting === p.seat
           return (
             <div key={p.seat} data-testid={`seat-${p.seat}`} className={SLOT_CLASS[rel]}>
+              <PhraseBubble seat={p.seat} />
               <PlayerAvatar
                 name={p.name || '---'}
                 score={p.score}

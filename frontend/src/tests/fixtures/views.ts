@@ -24,7 +24,7 @@ export function makeView(phase: Phase, legal: Action[] = [], over: Partial<Playe
     seats: [0, 1, 2, 3].map((s) => seatInfo(s)),
     estimate_total: null, over_under: null, risk: null, multiplier: 1,
     current_trick: [], last_trick: null, round_tricks: [], legal_actions: legal,
-    last_result: null, final_result: null, ...over,
+    last_result: null, final_result: null, deal_commitment: null, ...over,
   }
 }
 

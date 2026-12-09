@@ -1,11 +1,11 @@
 import { useRoomStore, useRoomPhase } from '../../store/roomStore'
-import { useUserStore } from '../../store/userStore'
+import { useAuthStore } from '../../store/authStore'
 
 /** Confirmation overlay shown before leaving a room. */
 export default function ExitConfirmModal() {
   const { leaveRoom, setShowExitConfirm } = useRoomStore()
   const phase = useRoomPhase()
-  const user = useUserStore((s) => s.user)
+  const user = useAuthStore((s) => s.user)
 
   async function handleConfirm() {
     await leaveRoom(user?.username ?? 'Player')

@@ -242,6 +242,16 @@ export function AuthScreen() {
           </div>
         </div>
 
+        <div className="text-center mt-4">
+          <button
+            data-testid="play-offline"
+            onClick={() => navigate('/offline')}
+            style={{ color: "#a1a1aa", fontSize: 13, background: "none", border: "none", cursor: "pointer", textDecoration: "underline" }}
+          >
+            Play offline
+          </button>
+        </div>
+
         <p className="text-center mt-4" style={{ color: "rgba(255,255,255,0.3)", fontSize: 11 }}>
           By continuing, you agree to our Terms of Service and Privacy Policy
         </p>

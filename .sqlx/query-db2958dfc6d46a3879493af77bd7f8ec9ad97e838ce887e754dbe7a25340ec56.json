@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, username, email, password_hash, xp, level, coins,\n                  avatar_config as \"avatar_config: serde_json::Value\"\n           FROM users WHERE id = $1",
+  "query": "SELECT id, username, email, password_hash, xp, level, coins,\n                  avatar_config as \"avatar_config: serde_json::Value\"\n           FROM users WHERE id = $1 AND deleted_at IS NULL AND purged_at IS NULL",
   "describe": {
     "columns": [
       {
@@ -60,5 +60,5 @@
       false
     ]
   },
-  "hash": "22a135e085c44d35637a8263e04307c896c0a6ecdfc7db47354d6b2ef8579108"
+  "hash": "db2958dfc6d46a3879493af77bd7f8ec9ad97e838ce887e754dbe7a25340ec56"
 }

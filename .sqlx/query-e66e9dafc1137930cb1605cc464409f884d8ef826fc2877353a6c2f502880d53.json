@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users\n           SET username      = 'deleted_' || replace(id::text, '-', ''),\n               email         = id::text || '@deleted.invalid',\n               password_hash = '!',\n               nickname      = NULL,\n               avatar_url    = NULL,\n               avatar_config = '{}'::jsonb,\n               device_token  = NULL,\n               purged_at     = $2\n           WHERE deleted_at < $1 AND purged_at IS NULL\n           RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e66e9dafc1137930cb1605cc464409f884d8ef826fc2877353a6c2f502880d53"
+}

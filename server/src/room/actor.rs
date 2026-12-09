@@ -1,5 +1,6 @@
 //! The room actor task (AD3, AD21): lobby lifecycle and the game loop.
 use super::bot::bot_action;
+use super::log::{ActBy, LogEntry, LogRecord, LOG_VERSION};
 use super::{
     turn_duration, Conn, FinishedGame, JoinError, RoomCmd, RoomConfig, RoomDeps, RoomSummary,
     SeatRecord,
@@ -318,17 +319,24 @@ impl Actor {
             self.send_to(user_id, protocol_error("NOT_YOUR_SEAT", "your seat is not under your control"));
             return;
         }
-        if let Err(e) = self.apply_and_broadcast(seat, action) {
+        if let Err(e) = self.apply_and_broadcast(seat, action, ActBy::Human) {
             self.send_to(user_id, protocol_error(&format!("{e:?}"), &e.to_string()));
         }
     }
 
     /// The one path every applied action takes (human, safe or bot): apply, broadcast, schedule.
-    fn apply_and_broadcast(&mut self, seat: Seat, action: Action) -> Result<(), GameError> {
+    fn apply_and_broadcast(&mut self, seat: Seat, action: Action, by: ActBy) -> Result<(), GameError> {
         let Some(game) = self.game.as_mut() else { return Ok(()) };
         let events = game.apply(seat, action)?;
+        // Logged before the broadcast (AD29); only successful actions get here.
+        self.log(LogEntry::Act { seat, action, by });
         self.after_change(events);
         Ok(())
+    }
+
+    /// Hands an entry to the log writer; a closed writer never stops the game.
+    fn log(&self, entry: LogEntry) {
+        let _ = self.deps.log.send(LogRecord { room_id: self.cfg.id, entry });
     }
 
     /// Builds one seat's `ViewMsg`, including the human deadline (AD28).
@@ -415,6 +423,7 @@ impl Actor {
         let Some(game) = self.game.as_ref() else { return };
         let Some(seat) = game.to_act() else { return };
         let i = seat.index();
+        let by = if kind == TurnKind::Bot { ActBy::Bot } else { ActBy::Safe };
         let chosen = match kind {
             TurnKind::Deadline | TurnKind::Safe => game.safe_action(seat),
             TurnKind::Bot => match self.bot_rngs.get_mut(i) {
@@ -423,7 +432,7 @@ impl Actor {
             },
         };
         if let Some(action) = chosen {
-            match self.apply_and_broadcast(seat, action) {
+            match self.apply_and_broadcast(seat, action, by) {
                 Ok(()) => return,
                 Err(e) => tracing::error!(error = %e, seat = i, "timed action rejected; using safe action"),
             }
@@ -433,7 +442,7 @@ impl Actor {
         let Some(game) = self.game.as_ref() else { return };
         match game.safe_action(seat) {
             Some(a) => {
-                if let Err(e) = self.apply_and_broadcast(seat, a) {
+                if let Err(e) = self.apply_and_broadcast(seat, a, ActBy::Safe) {
                     tracing::error!(error = %e, seat = i, "safe action failed; game is stuck");
                 }
             }
@@ -445,7 +454,11 @@ impl Actor {
         let seed = self.seeds.next();
         let Some(game) = self.game.as_mut() else { return };
         match game.start_round(seed) {
-            Ok(events) => self.after_change(events),
+            Ok(events) => {
+                let round = game.round();
+                self.log(LogEntry::Round { round, seed });
+                self.after_change(events);
+            }
             Err(e) => tracing::error!(error = %e, "could not start the next round"),
         }
     }
@@ -538,7 +551,9 @@ impl Actor {
     }
 
     fn start_game(&mut self) {
-        let game = Game::new(GameConfig::default(), self.seeds.next());
+        let seed = self.seeds.next();
+        let game = Game::new(GameConfig::default(), seed);
+        self.log(LogEntry::Start { v: LOG_VERSION, cfg: GameConfig::default(), seed, turn_seconds: self.cfg.turn_seconds });
         self.bot_rngs = (0..4).map(|_| ChaCha20Rng::from_seed(self.seeds.next())).collect();
         for (i, o) in self.seats.iter().enumerate() {
             self.controllers[i] = match o {
@@ -654,6 +669,8 @@ mod tests {
     /// A master seed whose round 1 is void when the human passes (found by scanning; Expert bots all pass too).
     const VOID_SEED: u8 = 1;
     use super::super::*;
+    use super::super::log::{apply_entry, replay, ActBy, LogEntry, LogRecord};
+    use game_core::Phase;
     use crate::ws::protocol::{RoomStatus, SeatOccupant, ServerMsg};
     use std::time::Duration;
     use tokio::sync::mpsc::UnboundedReceiver;
@@ -677,6 +694,7 @@ mod tests {
         registry: Registry,
         handle: RoomHandle,
         id: Uuid,
+        log: std::sync::Mutex<(UnboundedReceiver<LogRecord>, Vec<LogEntry>)>,
     }
 
     async fn room(creator: &SeatUser, t: RoomTimings) -> Fixture {
@@ -697,6 +715,7 @@ mod tests {
     ) -> (Fixture, UnboundedReceiver<FinishedGame>) {
         let registry: Registry = Default::default();
         let (rec, rec_rx) = mpsc::unbounded_channel();
+        let (log_tx, log_rx) = mpsc::unbounded_channel();
         let id = Uuid::new_v4();
         let cfg = RoomConfig {
             id,
@@ -711,9 +730,10 @@ mod tests {
             timings: t,
             seeds: SeedSource::Fixed(seed),
             recorder: rec,
+            log: log_tx,
         };
         let handle = spawn_room(cfg, deps).await;
-        (Fixture { registry, handle, id }, rec_rx)
+        (Fixture { registry, handle, id, log: std::sync::Mutex::new((log_rx, Vec::new())) }, rec_rx)
     }
 
     async fn join(f: &Fixture, u: &SeatUser) -> Result<Seat, JoinError> {
@@ -1583,6 +1603,99 @@ mod tests {
             }
         }
         panic!("game never finished (reached round {last_round})");
+    }
+
+    fn log_entries(f: &Fixture) -> Vec<LogEntry> {
+        let mut g = f.log.lock().expect("log lock");
+        while let Ok(r) = g.0.try_recv() {
+            assert_eq!(r.room_id, f.id);
+            g.1.push(r.entry);
+        }
+        g.1.clone()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn replay_reproduces_live_state() {
+        let a = user("a");
+        let t = RoomTimings { bot_fill: Duration::from_secs(1), ..RoomTimings::default() };
+        let (f, mut rec) = room_rec(&a, t).await;
+        let (_, _rx) = connect(&f, &a, 1).await;
+        f.handle.tx.send(RoomCmd::Disconnect { user_id: a.user_id, conn_id: 1 }).await.expect("send");
+        let (mut auction, mut trick, mut reconnected) = (false, false, false);
+        let mut _keep = None;
+        for _ in 0..20_000 {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            let Some(game) = inspect(&f).await.game else { continue };
+            let live_check = |game: &game_core::Game| {
+                let entries = log_entries(&f);
+                assert_eq!(&replay(&entries).expect("replay"), game);
+            };
+            if !auction && game.round() == 1 && matches!(game.phase(), Phase::Auction { .. }) {
+                live_check(&game);
+                auction = true;
+            }
+            if auction && !trick && game.round() == 7 && matches!(game.phase(), Phase::Playing { .. }) {
+                live_check(&game);
+                trick = true;
+            }
+            // Keep a connection so the finished room stays inspectable (the seat is already a bot
+            // by now, so this only matters for the last round).
+            if trick && !reconnected && game.round() == 18 {
+                _keep = Some(connect(&f, &a, 2).await);
+                reconnected = true;
+            }
+            if rec.try_recv().is_ok() {
+                let g = inspect(&f).await.game.expect("game");
+                assert_eq!(g.phase(), Phase::GameOver);
+                let entries = log_entries(&f);
+                assert_eq!(replay(&entries).expect("replay"), g);
+                assert!(auction && trick);
+                let starts = entries.iter().filter(|e| matches!(e, LogEntry::Start { .. })).count();
+                let rounds = entries.iter().filter(|e| matches!(e, LogEntry::Round { .. })).count();
+                assert_eq!((starts, rounds), (1, 17));
+                return;
+            }
+        }
+        panic!("game never finished");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn idle_connected_player_only_gets_safe_actions() {
+        let a = user("a");
+        let b = user("b");
+        let t = RoomTimings { bot_fill: Duration::from_secs(1), ..RoomTimings::instant() };
+        let (f, mut rec) = room_rec(&a, t).await;
+        join(&f, &b).await.expect("join");
+        let (_, _rxa) = connect(&f, &a, 1).await;
+        let (_, _rxb) = connect(&f, &b, 2).await;
+        let mut done = false;
+        for _ in 0..20_000 {
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            if rec.try_recv().is_ok() {
+                done = true;
+                break;
+            }
+        }
+        assert!(done, "game never finished");
+        let entries = log_entries(&f);
+        let mut game: Option<game_core::Game> = None;
+        let (mut human_acts, mut bot_acts) = (0, 0);
+        for e in &entries {
+            if let LogEntry::Act { seat, action, by } = e {
+                let g = game.as_ref().expect("started");
+                if seat.index() <= 1 {
+                    // Both humans are connected and silent: only ever D13 safe actions.
+                    assert_eq!(*by, ActBy::Safe, "{e:?}");
+                    assert_eq!(Some(*action), g.safe_action(*seat), "{e:?}");
+                    human_acts += 1;
+                } else {
+                    assert_eq!(*by, ActBy::Bot);
+                    bot_acts += 1;
+                }
+            }
+            apply_entry(&mut game, e).expect("replay");
+        }
+        assert!(human_acts > 100 && bot_acts > 100, "{human_acts} {bot_acts}");
     }
 
     #[test]

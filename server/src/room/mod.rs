@@ -1,6 +1,7 @@
 //! Room actor (AD3, AD21): one tokio task per room owning seats, connections and the game.
 mod actor;
 pub mod bot;
+pub mod log;
 pub mod recorder;
 
 use crate::ws::protocol::{ClientMsg, RoomStatus, ServerMsg};
@@ -148,6 +149,8 @@ pub struct RoomDeps {
     pub seeds: SeedSource,
     /// Finished games go here.
     pub recorder: mpsc::UnboundedSender<FinishedGame>,
+    /// Action log writer (AD29); server-only, never sent to clients.
+    pub log: log::LogSender,
 }
 
 /// Actor timings.

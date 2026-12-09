@@ -1,0 +1,72 @@
+//! Redis round-trip of the action log writer (AD29). Needs Redis (REDIS_URL).
+mod helpers;
+
+use game_core::{Action, GameConfig, Seat};
+use helpers::test_redis_url;
+use server::room::log::{
+    log_key, spawn_log_writer, ActBy, LogEntry, LogRecord, LOG_FIELD, LOG_TTL_SECONDS,
+};
+use std::time::{Duration, Instant};
+use uuid::Uuid;
+
+#[tokio::test]
+async fn writer_appends_entries_with_ttl() {
+    let client = redis::Client::open(test_redis_url().as_str()).expect("redis url");
+    let mut con = client.get_multiplexed_async_connection().await.expect("redis connection");
+    // Streams need Redis >= 5. Older servers (e.g. the Windows 3.0 port) cannot run this test.
+    let probe: Result<i64, redis::RedisError> =
+        redis::cmd("XLEN").arg(log_key(Uuid::new_v4())).query_async(&mut con).await;
+    if let Err(e) = probe {
+        if e.to_string().contains("unknown command") {
+            eprintln!("SKIPPED writer_appends_entries_with_ttl: Redis has no streams ({e})");
+            return;
+        }
+    }
+    let room_id = Uuid::new_v4();
+    let key = log_key(room_id);
+    let sent = vec![
+        LogEntry::Start { v: 1, cfg: GameConfig::default(), seed: [9; 32], turn_seconds: 10 },
+        LogEntry::Act { seat: Seat::new(1).expect("seat"), action: Action::Pass, by: ActBy::Safe },
+        LogEntry::Round { round: 2, seed: [4; 32] },
+    ];
+    let tx = spawn_log_writer(client.clone());
+    for entry in &sent {
+        tx.send(LogRecord { room_id, entry: entry.clone() }).expect("send");
+    }
+
+    let deadline = Instant::now() + Duration::from_secs(2);
+    let mut records: Vec<(String, Vec<(String, String)>)> = Vec::new();
+    while Instant::now() < deadline {
+        let reply: redis::streams::StreamRangeReply =
+            redis::cmd("XRANGE").arg(&key).arg("-").arg("+").query_async(&mut con).await.expect("xrange");
+        if reply.ids.len() >= sent.len() {
+            records = reply
+                .ids
+                .into_iter()
+                .map(|id| {
+                    let fields = id
+                        .map
+                        .iter()
+                        .filter_map(|(k, v)| redis::from_redis_value::<String>(v).ok().map(|s| (k.clone(), s)))
+                        .collect();
+                    (id.id, fields)
+                })
+                .collect();
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    let ttl: i64 = redis::cmd("TTL").arg(&key).query_async(&mut con).await.expect("ttl");
+    let _: i64 = redis::cmd("DEL").arg(&key).query_async(&mut con).await.expect("del");
+
+    assert_eq!(records.len(), 3, "records not written in time");
+    let decoded: Vec<LogEntry> = records
+        .iter()
+        .map(|(_, fields)| {
+            let (_, json) = fields.iter().find(|(k, _)| k == LOG_FIELD).expect("field e");
+            serde_json::from_str(json).expect("decode")
+        })
+        .collect();
+    assert_eq!(decoded, sent);
+    assert!((1..=LOG_TTL_SECONDS).contains(&ttl), "ttl {ttl}");
+}

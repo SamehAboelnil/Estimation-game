@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, username, xp, level, coins,\n                  avatar_config as \"avatar_config: serde_json::Value\"\n           FROM users\n           ORDER BY xp DESC\n           LIMIT $1",
+  "query": "SELECT id, username, xp, level, coins,\n                  avatar_config as \"avatar_config: serde_json::Value\"\n           FROM users\n           WHERE deleted_at IS NULL AND purged_at IS NULL\n           ORDER BY xp DESC\n           LIMIT $1",
   "describe": {
     "columns": [
       {
@@ -48,5 +48,5 @@
       false
     ]
   },
-  "hash": "628cd0226e0e7a071d99411ba702b40f2225ab5f51e10435150d26bb8e62b1a3"
+  "hash": "e7365e536497153aab3b54aef90e9adc8d2d1af8083d314a3736902b7dd9f8a1"
 }

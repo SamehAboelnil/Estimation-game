@@ -1,5 +1,5 @@
 use crate::config::Config;
-use crate::room::{FinishedGame, Registry, RoomTimings};
+use crate::room::{log::LogSender, FinishedGame, Registry, RoomTimings};
 use sqlx::PgPool;
 use tokio::sync::mpsc;
 
@@ -14,6 +14,8 @@ pub struct AppState {
     pub timings: RoomTimings,
     /// Where finished games are sent.
     pub recorder: mpsc::UnboundedSender<FinishedGame>,
+    /// Action log writer handed to every spawned room.
+    pub log: LogSender,
     pub cfg: Config,
 }
 
@@ -30,12 +32,14 @@ impl AppState {
         let redis = redis::Client::open(cfg.redis_url.as_str())
             .expect("Invalid Redis URL");
         let (recorder, _rx) = mpsc::unbounded_channel();
+        let (log, _log_rx) = mpsc::unbounded_channel();
         Self {
             pool,
             redis,
             rooms: Default::default(),
             timings: RoomTimings::instant(),
             recorder,
+            log,
             cfg,
         }
     }

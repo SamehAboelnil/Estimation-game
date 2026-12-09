@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE games\n           SET seats = (\n               SELECT COALESCE(jsonb_agg(\n                          CASE WHEN t.e->>'user_id' = ANY($2)\n                               THEN jsonb_set(t.e, '{username}', to_jsonb($3::text))\n                               ELSE t.e END\n                          ORDER BY t.ord), '[]'::jsonb)\n               FROM jsonb_array_elements(games.seats) WITH ORDINALITY AS t(e, ord))\n           WHERE players && $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "TextArray",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6fe0e8c39b145274143deabb4247ce584bafa10538acd8d2479891ed8ce836bf"
+}

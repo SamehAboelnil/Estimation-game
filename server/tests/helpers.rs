@@ -15,7 +15,7 @@ use tokio_tungstenite::{
 };
 use uuid::Uuid;
 
-use server::{config::Config, create_app, room::{recorder::spawn_recorder, RoomTimings}, state::AppState};
+use server::{config::Config, create_app, room::{log::spawn_log_writer, recorder::spawn_recorder, RoomTimings}, state::AppState};
 use sqlx::Row;
 
 // ── Constants ─────────────────────────────────────────────────────────────────
@@ -92,6 +92,7 @@ impl TestApp {
 
         let redis_url = test_redis_url();
         let redis = redis::Client::open(redis_url.as_str()).expect("Invalid Redis URL");
+        let log = spawn_log_writer(redis.clone());
 
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
@@ -102,6 +103,7 @@ impl TestApp {
             rooms: Default::default(),
             timings,
             recorder: spawn_recorder(db.clone()),
+            log,
             cfg: Config {
                 database_url: test_database_url(),
                 redis_url,

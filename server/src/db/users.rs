@@ -19,13 +19,13 @@ pub fn level_for_xp(xp: i32) -> i32 {
     (1 + xp / 1_000).min(100)
 }
 
-/// Fetches a user by ID. Returns `None` if not found.
+/// Fetches a user by ID. Returns `None` if not found, soft-deleted or purged (D29).
 pub async fn get_by_id(pool: &PgPool, id: Uuid) -> sqlx::Result<Option<UserRow>> {
     sqlx::query_as!(
         UserRow,
         r#"SELECT id, username, email, password_hash, xp, level, coins,
                   avatar_config as "avatar_config: serde_json::Value"
-           FROM users WHERE id = $1"#,
+           FROM users WHERE id = $1 AND deleted_at IS NULL AND purged_at IS NULL"#,
         id
     )
     .fetch_optional(pool)
@@ -93,6 +93,7 @@ pub async fn get_leaderboard(pool: &PgPool, limit: i64) -> sqlx::Result<Vec<Lead
         r#"SELECT id, username, xp, level, coins,
                   avatar_config as "avatar_config: serde_json::Value"
            FROM users
+           WHERE deleted_at IS NULL AND purged_at IS NULL
            ORDER BY xp DESC
            LIMIT $1"#,
         limit,

@@ -2,7 +2,7 @@ use std::net::SocketAddr;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 use server::{
     config, create_app, db,
-    room::{recorder::spawn_recorder, RoomTimings},
+    room::{log::spawn_log_writer, recorder::spawn_recorder, RoomTimings},
     state::AppState,
 };
 
@@ -36,12 +36,15 @@ async fn main() {
     tracing::info!("Connected to Redis");
 
     let recorder = spawn_recorder(pool.clone());
+    let log = spawn_log_writer(redis.clone());
+    server::jobs::spawn_purge_job(pool.clone());
     let state = AppState {
         pool,
         redis,
         rooms: Default::default(),
         timings: RoomTimings::default(),
         recorder,
+        log,
         cfg: cfg.clone(),
     };
 

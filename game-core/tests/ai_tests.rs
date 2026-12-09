@@ -81,6 +81,22 @@ const WEAK: &str = "S2 S3 S4 S5 H2 H3 H4 H5 D2 D3 D4 C2 C3";
 
 // ── eval ──────────────────────────────────────────────────────────────
 
+
+const HAND_A: &str = "H2 H3 H4 H5 H6 H7 H8 HA HK S2 S3 S4 S5";
+const HAND_B: &str = "SA SK S9 S8 S7 S6 S5 HA HK DA D2 D3 D4";
+const HAND_C: &str = "H2 H3 H4 H5 H6 HA HK S2 S3 S4 S5 D2 C2";
+const HAND_D: &str = "HA S2 S3 S4 S5 S6 S7 S8 S9 S10 SJ SQ SK";
+
+#[test]
+fn eval_long_trump_hands_a_to_d() {
+    let p = |h: &str, t: Option<Suit>| evaluate_hand(&cards(h), t).trick_potential;
+    assert_eq!(p(HAND_A, Some(Suit::Hearts)), 9); // 2 + 5 + 2, cap n = 9
+    assert_eq!(p(HAND_A, None), 2);
+    assert_eq!(p(HAND_B, Some(Suit::Spades)), 9);
+    assert_eq!(p(HAND_B, Some(Suit::Hearts)), 5);
+    assert_eq!(p(HAND_C, Some(Suit::Hearts)), 5);
+    assert_eq!(p(HAND_D, Some(Suit::Hearts)), 2); // n cap pinned
+}
 #[test]
 fn eval_ace_counts_one() {
     let e = evaluate_hand(&cards("SA S2 H2 H3 D2 D3 C2 C3 C4 C5 C6 C7 C8"), None);
@@ -205,6 +221,14 @@ fn strong_hand_opens_at_its_potential() {
     assert_eq!(a, Some(Action::Call { call: Call { num: p, trump: t } }));
 }
 
+
+#[test]
+fn long_spade_hand_opens_nine_spades() {
+    let g = to_auction(HAND_B);
+    assert_eq!(best_trump(&g.view(s(1)).hand), (Trump::Spades, 9));
+    let a = decide(&g.view(s(1)), &mut rng());
+    assert_eq!(a, Some(Action::Call { call: Call { num: 9, trump: Trump::Spades } }));
+}
 #[test]
 fn potential_three_passes() {
     let g = to_auction("SA HA DA S2 S3 H2 H3 D2 D3 C2 C3 C4 S4");
@@ -441,9 +465,18 @@ fn color_round_strong_in_preset_never_renames() {
 }
 
 #[test]
+fn super_call_positive_long_hearts_in_no_trump_round() {
+    let v = color_view(14, HAND_A);
+    assert_eq!(
+        decide(&v, &mut rng()),
+        Some(Action::Estimate { num: 9, super_trump: Some(Trump::Hearts) })
+    );
+}
+
+#[test]
 fn super_call_never_below_eight() {
-    // A hand far stronger in hearts than the No Trump preset, but under 8 tricks.
-    let hand = "H2 H3 H4 H5 H6 H7 H8 HA HK S2 S3 S4 S5";
+    // Hand C: best_trump is (Hearts, 5), under 8 tricks, so no Super Call.
+    let hand = HAND_C;
     let v = color_view(14, hand);
     let (t, p) = best_trump(&v.hand);
     assert!(p < 8, "{t:?} {p}");

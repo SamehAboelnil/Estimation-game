@@ -22,9 +22,11 @@ fn count(hand: &[Card], suit: Suit) -> usize {
     hand.iter().filter(|c| c.suit == suit).count()
 }
 
-/// Port of `legacy::ai::evaluate_hand`; `trump = None` means No Trump.
+/// Port of `legacy::ai::evaluate_hand` with the AD26 long-trump term; `trump = None` means No Trump.
 pub fn evaluate_hand(hand: &[Card], trump: Option<Suit>) -> HandEval {
-    let mut potential: u8 = 0;
+    let mut side: usize = 0;
+    let mut honours: usize = 0;
+    let mut trump_has_ak = false;
     let mut high_trumps: u8 = 0;
     let mut void_suits = Vec::new();
     let mut singleton_suits = Vec::new();
@@ -40,21 +42,26 @@ pub fn evaluate_hand(hand: &[Card], trump: Option<Suit>) -> HandEval {
         }
         let has = |r: Rank| hand.iter().any(|c| c.suit == suit && c.rank == r);
         let (ace, king, queen) = (has(Rank::Ace), has(Rank::King), has(Rank::Queen));
-        if ace {
-            potential += 1;
-        }
-        if king && (ace || n >= 3) {
-            potential += 1;
-        }
+        let tricks = usize::from(ace) + usize::from(king && (ace || n >= 3));
         if trump == Some(suit) {
+            honours = tricks;
+            trump_has_ak = ace || king;
             high_trumps += u8::from(ace) + u8::from(king) + u8::from(queen);
+        } else {
+            side += tricks;
         }
     }
-    if let Some(t) = trump {
-        let trumps = count(hand, t);
-        potential = potential.saturating_add(u8::try_from(void_suits.len().min(trumps)).unwrap_or(0));
-    }
-    HandEval { trick_potential: potential.min(13), high_trumps, void_suits, singleton_suits }
+    let potential = match trump {
+        Some(t) => {
+            let n = count(hand, t);
+            let length = if n >= 5 && trump_has_ak { n - 4 } else { 0 };
+            let ruffs = void_suits.len().min(n);
+            side + (honours + length + ruffs).min(n)
+        }
+        None => side + honours,
+    };
+    let trick_potential = u8::try_from(potential.min(13)).unwrap_or(13);
+    HandEval { trick_potential, high_trumps, void_suits, singleton_suits }
 }
 
 /// Best trump to name for this hand: max (potential, Trump strength) over all five `Trump`s.

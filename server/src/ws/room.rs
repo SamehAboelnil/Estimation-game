@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 use chrono::{DateTime, Utc};
-use game_core::game::{GamePhase, GameState, NUM_PLAYERS};
+use game_core::legacy::game::{GamePhase, GameState, NUM_PLAYERS};
 use tokio::sync::{mpsc, RwLock};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
@@ -511,7 +511,7 @@ impl Room {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use game_core::bid::Bid;
+    use game_core::legacy::bid::Bid;
     use tokio::sync::mpsc;
 
     fn make_room() -> Room {

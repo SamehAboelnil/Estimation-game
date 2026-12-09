@@ -1,8 +1,8 @@
 /// Integration tests for the Expert AI bot (game-core/src/ai.rs).
 ///
 /// All tests use a seeded RNG so results are deterministic.
-use game_core::ai::{evaluate_hand, AiBot, AuctionState, EstimationState, RoundState};
-use game_core::bid::{Bid, BidState};
+use game_core::legacy::ai::{evaluate_hand, AiBot, AuctionState, EstimationState, RoundState};
+use game_core::legacy::bid::{Bid, BidState};
 use game_core::card::{Card, Rank, Suit};
 use game_core::trick::Trick;
 
@@ -146,7 +146,7 @@ fn bid_beats_current_highest() {
     match bid {
         Bid::Pass => {} // valid
         Bid::Call { num, suit } => {
-            use game_core::bid::call_beats;
+            use game_core::legacy::bid::call_beats;
             assert!(call_beats(num, suit, 6, Some(Suit::Spades)), "Must beat current highest");
         }
         other => panic!("Unexpected bid: {:?}", other),

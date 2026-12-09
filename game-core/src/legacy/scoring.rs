@@ -15,7 +15,7 @@
 //
 // Pass / no bid: 0 points
 
-use crate::bid::Bid;
+use crate::legacy::bid::Bid;
 use serde::{Deserialize, Serialize};
 
 /// Per-player score result for one round.
@@ -126,7 +126,7 @@ pub fn is_saaydeh(bids: &[Option<Bid>], tricks_won: &[u32], contract_num: u8) ->
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bid::Bid;
+    use crate::legacy::bid::Bid;
     use crate::card::Suit;
 
     fn call(num: u8) -> Option<Bid> {

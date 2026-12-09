@@ -1,9 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use game_core::{
-    bid::Bid,
+    legacy::bid::Bid,
     card::Card,
-    game::{GameState, NUM_PLAYERS},
+    legacy::game::{GameState, NUM_PLAYERS},
 };
 
 /// Creates a new 4-player game with `player_name` as the human and 3 AI bots.

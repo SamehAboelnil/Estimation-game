@@ -1,9 +1,9 @@
 // Integration tests for game-core — exercises bid.rs + trick.rs + scoring.rs + game.rs together.
 // Covers the scenarios listed in the Integration Tests specification.
 
-use game_core::bid::Bid;
+use game_core::legacy::bid::Bid;
 use game_core::card::{Card, Rank, Suit};
-use game_core::game::{GamePhase, GameState, TOTAL_ROUNDS};
+use game_core::legacy::game::{GamePhase, GameState, TOTAL_ROUNDS};
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 

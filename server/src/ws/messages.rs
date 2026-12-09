@@ -36,7 +36,7 @@ pub enum WsMessage {
     ChatMessage(ChatMessagePayload),
     ChatHistory(ChatHistoryPayload),
     // Client → Server
-    PlaceBid { bid: game_core::bid::Bid },
+    PlaceBid { bid: game_core::legacy::bid::Bid },
     PlayCard { card: Card },
     ReadyForNextRound,
     SendChatMessage { text: String },
@@ -48,7 +48,7 @@ pub enum WsMessage {
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct GameStatePayload {
     pub room_id: Uuid,
-    /// Serialised `game_core::game::GameState` (allows the frontend to use the same types).
+    /// Serialised `game_core::legacy::game::GameState` (allows the frontend to use the same types).
     pub game_state: serde_json::Value,
 }
 

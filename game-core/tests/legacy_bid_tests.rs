@@ -1,4 +1,4 @@
-use game_core::bid::{call_beats, Bid, BidState};
+use game_core::legacy::bid::{call_beats, Bid, BidState};
 use game_core::card::Suit;
 
 fn call(num: u8) -> Bid {

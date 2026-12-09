@@ -99,9 +99,41 @@ impl fmt::Display for Card {
     }
 }
 
+/// Sorts a hand in place: suits ♠ ♥ ♣ ♦, each Ace down to Two.
+pub fn sort_hand(hand: &mut [Card]) {
+    fn suit_key(s: Suit) -> u8 {
+        match s {
+            Suit::Spades => 0,
+            Suit::Hearts => 1,
+            Suit::Clubs => 2,
+            Suit::Diamonds => 3,
+        }
+    }
+    hand.sort_by(|a, b| {
+        suit_key(a.suit)
+            .cmp(&suit_key(b.suit))
+            .then(b.rank.cmp(&a.rank))
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sort_hand_order() {
+        let mut h = vec![
+            Card::new(Suit::Diamonds, Rank::Ace),
+            Card::new(Suit::Clubs, Rank::Two),
+            Card::new(Suit::Hearts, Rank::Five),
+            Card::new(Suit::Spades, Rank::Two),
+            Card::new(Suit::Spades, Rank::Ace),
+            Card::new(Suit::Clubs, Rank::King),
+        ];
+        sort_hand(&mut h);
+        let s: Vec<String> = h.iter().map(|c| c.to_string()).collect();
+        assert_eq!(s, ["A♠", "2♠", "5♥", "K♣", "2♣", "A♦"]);
+    }
 
     #[test]
     fn rank_ordering() {

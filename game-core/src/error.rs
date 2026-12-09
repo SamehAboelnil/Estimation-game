@@ -1,21 +1,47 @@
+//! Rules-engine error type.
+use serde::Serialize;
 use thiserror::Error;
 
-#[derive(Debug, Error)]
+/// Reasons an action or setup request is rejected. Unit variants serialize as their name.
+#[derive(Debug, Error, Clone, PartialEq, Eq, Serialize)]
 pub enum GameError {
-    #[error("invalid bid: {0}")]
-    InvalidBid(String),
-    #[error("invalid card play: {0}")]
-    InvalidCardPlay(String),
-    #[error("not this player's turn")]
-    NotPlayerTurn,
-    #[error("game is already finished")]
-    GameFinished,
+    /// The acting seat is not the seat to act.
+    #[error("not your turn")]
+    NotYourTurn,
+    /// The action kind does not match the current phase.
+    #[error("action not valid in this phase")]
+    WrongPhase,
+    /// A call number is outside 4..=13.
+    #[error("call out of range")]
+    CallOutOfRange,
+    /// A call does not beat the current high call.
+    #[error("call does not beat the current call")]
+    CallTooLow,
+    /// A raise is not strictly higher than the current call, or exceeds 13.
+    #[error("invalid raise")]
+    InvalidRaise,
+    /// An estimate is outside the allowed range.
+    #[error("estimate out of range")]
+    EstimateOutOfRange,
+    /// The last estimate would make the total exactly 13.
+    #[error("total estimates cannot equal 13")]
+    TotalThirteen,
+    /// A Super Call is not allowed here.
+    #[error("super call not allowed")]
+    SuperCallNotAllowed,
+    /// The played card is not in the player's hand.
     #[error("card not in hand")]
     CardNotInHand,
-    #[error("must follow led suit")]
+    /// The player must follow the led suit.
+    #[error("must follow suit")]
     MustFollowSuit,
-    #[error("bid total cannot equal 13")]
-    BidTotalEqualThirteen,
-    #[error("maximum 2 players may declare Dash per round")]
-    DashLimitReached,
+    /// The round has not finished yet.
+    #[error("round not over")]
+    RoundNotOver,
+    /// The game has finished.
+    #[error("game over")]
+    GameOver,
+    /// The supplied deal is not 4 hands of 13 unique cards.
+    #[error("invalid deal")]
+    InvalidDeal,
 }

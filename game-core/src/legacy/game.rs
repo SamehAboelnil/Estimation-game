@@ -1,9 +1,9 @@
-use crate::ai::{AiBot, AuctionState, RoundState};
-use crate::bid::{call_beats, Bid, BidState, TrumpChoice};
+use crate::legacy::ai::{AiBot, AuctionState, RoundState};
+use crate::legacy::bid::{call_beats, Bid, BidState, TrumpChoice};
 use crate::card::Suit;
 use crate::deck::Deck;
-use crate::error::GameError;
-use crate::scoring::{calculate_round_scores, is_saaydeh};
+use crate::legacy::error::GameError;
+use crate::legacy::scoring::{calculate_round_scores, is_saaydeh};
 use crate::trick::Trick;
 use rand::thread_rng;
 use serde::{Deserialize, Serialize};
@@ -425,7 +425,7 @@ impl GameState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bid::Bid;
+    use crate::legacy::bid::Bid;
     use crate::card::{Card, Rank, Suit};
     use crate::trick::Trick;
 

@@ -5,9 +5,9 @@
 // Loss:        −(|diff| + 10) × Z     −  10×Z if sole loser
 // Dash success: +23 flat;  Dash failure: −23 flat
 
-use game_core::bid::Bid;
+use game_core::legacy::bid::Bid;
 use game_core::card::Suit;
-use game_core::scoring::{calculate_round_scores, is_saaydeh};
+use game_core::legacy::scoring::{calculate_round_scores, is_saaydeh};
 
 fn call(num: u8) -> Option<Bid> {
     Some(Bid::Call { num, suit: Some(Suit::Spades) })

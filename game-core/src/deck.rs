@@ -63,6 +63,7 @@ impl Deck {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rand::SeedableRng;
     use std::collections::HashSet;
 
     #[test]
@@ -95,7 +96,7 @@ mod tests {
     fn shuffle_changes_order() {
         let ordered = Deck::new();
         let mut shuffled = Deck::new();
-        shuffled.shuffle(&mut rand::thread_rng());
+        shuffled.shuffle(&mut rand_chacha::ChaCha20Rng::seed_from_u64(1));
         // Very unlikely (1/52!) to be the same order
         assert_ne!(ordered.cards, shuffled.cards);
     }

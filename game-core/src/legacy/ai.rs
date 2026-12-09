@@ -1,4 +1,4 @@
-use crate::bid::{call_beats, Bid, BidState, TrumpChoice};
+use crate::legacy::bid::{call_beats, Bid, BidState, TrumpChoice};
 use crate::card::{Card, Rank, Suit};
 use crate::trick::Trick;
 use rand::Rng;
@@ -446,7 +446,7 @@ fn follow_play(legal: &[Card], trick: &Trick, trump: TrumpChoice, _remaining: &[
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bid::BidState;
+    use crate::legacy::bid::BidState;
     use crate::card::{Card, Rank, Suit};
 
     fn c(suit: Suit, rank: Rank) -> Card { Card::new(suit, rank) }

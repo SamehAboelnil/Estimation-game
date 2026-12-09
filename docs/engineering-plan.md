@@ -143,3 +143,23 @@ player only ever gets safe actions; log replay reproduces live state hash; purge
 
 Tests for every new rule; clippy clean; no game logic outside `game-core`; doc comments
 on public Rust items; no `unwrap()` in production paths; generated types updated.
+
+## M5 — Frontend rewire (from the original plan)
+
+- `GameTransport` interface with `WsTransport` and `LocalTransport` (WASM game-core + bots in a Web Worker).
+- gameStore holds the latest PlayerView and an event queue for animations; uiPhase is derived from view.phase, never set by hand.
+- Buttons enable from view.legal_actions (Call/Pass, Confirm/Raise, Estimate 0–N, legal cards).
+- Delete lib/scoring.ts; scoreboards render RoundResult from the server.
+- Tauri loads the same WASM build (Tauri game commands already removed in M3, AD24).
+- Show Risk level and Over/Under badge from the view; Avoid badge from Avoid events.
+- Rules page rendered from one markdown file kept in the repo beside the decision log.
+- Preset-phrase picker replaces the free-text chat input in R0 (D22).
+- Un-quarantine or rewrite the TODO(M5) tests; real OAuth link flow (AD16) only if small, else defer.
+- **Acceptance:** `grep -r "calculateRoundScores\|isValid" frontend/src` returns nothing; the same Playwright flow passes against LocalTransport and a real server.
+
+## M6 — Fairness and soak (from the original plan)
+
+- Commit–reveal: send sha256(seed) with the deal, reveal the seed in RoundScored; a "Verify deal" link that replays the shuffle client-side.
+- Soak harness: `cargo run -p soak -- --games 100 --bots 4` and a mixed run with 1–4 scripted WS clients that drop and rejoin.
+- Metrics via tracing + Prometheus: decision latency, timeouts, autopilot seats, games finished vs abandoned.
+- **Acceptance:** golden suite at 100%; 100 bot-only games with zero stalls and zero score disputes. The "20 moderated human games" part of the R0 gate needs real people and is the user's to run after M6.

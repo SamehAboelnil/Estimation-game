@@ -11,6 +11,8 @@ pub(crate) struct RoundState {
     pub dash: [Option<bool>; 4],
     /// Sticky pass flags; cleared by a raise.
     pub passed: [bool; 4],
+    /// Last call made by each seat (a raise counts).
+    pub last_call: [Option<Call>; 4],
     /// Current auction leader and call.
     pub high: Option<(Seat, Call)>,
     /// Trump fixed by the confirmed contract or, in color rounds, by estimation.
@@ -44,6 +46,7 @@ impl RoundState {
             multiplier,
             dash: [None; 4],
             passed: [false; 4],
+            last_call: [None; 4],
             high: None,
             trump: None,
             caller: None,

@@ -14,6 +14,7 @@ pub(crate) mod round;
 pub mod scoring;
 pub mod trick;
 pub mod types;
+pub mod view;
 
 pub use action::Action;
 pub use card::{sort_hand, Card, Rank, Suit};
@@ -24,3 +25,4 @@ pub use phase::Phase;
 pub use rng::deal;
 pub use scoring::*;
 pub use types::*;
+pub use view::{PlayerView, SeatInfo};

@@ -76,7 +76,7 @@ unchanged; determinism. Delete `bid.rs` and the old API once server/tauri caller
 
 ## M2 — Expert bot
 
-`ai.rs`: `pub fn decide(view: &PlayerView, rng: &mut ChaCha20Rng) -> Action`, always from
+`ai.rs`: `pub fn decide(view: &PlayerView, rng: &mut ChaCha20Rng) -> Option<Action>` (AD19), always from
 `view.legal_actions`. Port hand evaluation; decisions for Dash Call, auction, Confirm/Raise
 (20% raise by 1), estimation (avoid 13, aware of automatic Risk, zero as normal estimate),
 Super Call, card play (existing strategy, played cards from the view).
@@ -87,7 +87,7 @@ Super Call, card play (existing strategy, played cards from the view).
 - `ts-rs` on `Action`, `PlayerView`, `Event`, `RoundResult`, `FinalResult`, room types →
   `frontend/src/types/generated/`. A test regenerates and fails on diff.
 - `ClientMsg { Act(Action), Phrase(PhraseId), Leave, Ping }`,
-  `ServerMsg { View, Events, Error, RoomState, Phrase }`. Free-text chat disabled in R0.
+  `ServerMsg { RoomState, View{view, events}, Error, Phrase }` (AD20). Free-text chat disabled in R0.
 - Room actor (AD3) owning `Game`; send each seat its own `view` after every change.
 - Bot pacing 900 ms (2 s after a trick). Server advances rounds 5 s after `RoundScored`;
   remove `ReadyForNextRound`.

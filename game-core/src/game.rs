@@ -7,7 +7,7 @@ use crate::event::Event;
 use crate::phase::Phase;
 use crate::rng::deal;
 use crate::round::RoundState;
-use crate::scoring::{next_multiplier, score_round, FinalResult, ScoringInput};
+use crate::scoring::{next_multiplier, score_round, FinalResult, RoundResult, ScoringInput};
 use crate::trick::Trick;
 use crate::types::{Call, CompletedTrick, GameConfig, PlayedCard, Role, Seat};
 use serde::{Deserialize, Serialize};
@@ -27,6 +27,8 @@ pub struct Game {
     armed: u8,
     scores: [i32; 4],
     final_result: Option<FinalResult>,
+    /// Result of the most recently scored round, kept until the next deal.
+    pub(crate) last_result: Option<RoundResult>,
 }
 
 fn valid_deal(hands: &[Vec<Card>; 4]) -> bool {
@@ -69,6 +71,7 @@ impl Game {
             armed: 1,
             scores: [0; 4],
             final_result: None,
+            last_result: None,
         };
         g.begin_round(hands);
         g
@@ -97,6 +100,7 @@ impl Game {
         self.hands = hands;
         let opener = self.next_opener;
         self.rs = RoundState::new(opener, self.armed);
+        self.last_result = None;
         let preset_trump = crate::types::Trump::preset(self.round);
         self.phase = if self.round >= self.cfg.first_color_round() {
             Phase::Estimation { turn: opener }
@@ -234,6 +238,7 @@ impl Game {
             }
         }
         self.rs.high = Some((seat, call));
+        self.rs.last_call[seat.index()] = Some(call);
         let mut ev = vec![Event::Called { seat, call }];
         self.advance_auction(seat, &mut ev);
         Ok(ev)
@@ -291,6 +296,7 @@ impl Game {
             trump: high.trump,
         };
         self.rs.high = Some((seat, call));
+        self.rs.last_call[seat.index()] = Some(call);
         self.rs.passed = [false; 4];
         let turn = self.rs.next_nd(seat);
         self.phase = Phase::Auction { turn };
@@ -396,6 +402,7 @@ impl Game {
         }
         result.scores_after = self.scores.to_vec();
         let next_mult = result.next_multiplier;
+        self.last_result = Some(result.clone());
         ev.push(Event::RoundScored { result });
         // D5: the next opener is this round's caller (D15: the leader in an all-zero color round).
         let opener = self.rs.caller.unwrap_or(self.rs.opener);

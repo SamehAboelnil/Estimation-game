@@ -39,7 +39,7 @@ impl Game {
     }
 
     /// Sum of the estimates made so far (the caller's number counts in rounds 1-13).
-    fn running_total(&self) -> u8 {
+    pub(crate) fn running_total(&self) -> u8 {
         let made: u8 = self.rs.estimates.iter().flatten().sum();
         if self.is_color_round() {
             made

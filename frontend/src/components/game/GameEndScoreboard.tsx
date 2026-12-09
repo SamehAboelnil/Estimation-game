@@ -8,6 +8,9 @@ interface GameEndScoreboardProps {
   onHome: () => void
   /** Offline only: start a fresh game (D30). */
   onPlayAgain?: () => void
+  /** Online only (D38): revealed rounds that can be verified, in order. */
+  verifiable?: { round: number; void: boolean }[]
+  onVerify?: (round: number) => void
 }
 
 const RANK_STYLES: Record<number, { bg: string; border: string; accent: string; label: string }> = {
@@ -18,7 +21,7 @@ const RANK_STYLES: Record<number, { bg: string; border: string; accent: string; 
 }
 
 /** Final standings from the server's FinalResult; tied seats share a rank (D8: ordering only). */
-export function GameEndScoreboard({ result, names, mySeat, onHome, onPlayAgain }: GameEndScoreboardProps) {
+export function GameEndScoreboard({ result, names, mySeat, onHome, onPlayAgain, verifiable, onVerify }: GameEndScoreboardProps) {
   const rows = finalRows(result, names, mySeat)
   return (
     <div data-testid="game-end-scoreboard" className="w-full h-full flex items-center justify-center" style={{ background: '#0d0d0d' }}>
@@ -44,6 +47,20 @@ export function GameEndScoreboard({ result, names, mySeat, onHome, onPlayAgain }
             )
           })}
         </div>
+        {verifiable !== undefined && verifiable.length > 0 && onVerify && (
+          <div data-testid="verify-rounds" className="px-5 pb-3">
+            <div style={{ color: '#a1a1aa', fontSize: 11, letterSpacing: 1, textTransform: 'uppercase' }}>Verify deals</div>
+            <div className="flex flex-wrap gap-1 mt-1">
+              {verifiable.map((r) => (
+                <button key={r.round} type="button" data-testid={`verify-round-${r.round}`} onClick={() => onVerify(r.round)}
+                  className="px-2 py-1 rounded" title={r.void ? 'Void round' : undefined}
+                  style={{ background: '#2a2a2a', border: '1px solid #444', color: '#e4e4e7', fontSize: 11, cursor: 'pointer' }}>
+                  R{r.round}{r.void ? ' (void)' : ''}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <div className="px-5 pb-5 flex flex-col gap-2">
           {onPlayAgain && (
             <button data-testid="game-end-play-again" onClick={onPlayAgain} className="w-full py-3 rounded-xl"

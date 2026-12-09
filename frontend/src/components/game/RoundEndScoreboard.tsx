@@ -10,10 +10,12 @@ interface RoundEndScoreboardProps {
   voided: { round: number; nextMultiplier: number } | null
   names: string[]
   mySeat: number
+  /** Online only (D38): opens the Verify deal dialog for this round. */
+  onVerify?: () => void
 }
 
 /** Round-end screen. Copies the server's RoundResult (D8): no scoring happens here. */
-export function RoundEndScoreboard({ round, totalRounds, result, voided, names, mySeat }: RoundEndScoreboardProps) {
+export function RoundEndScoreboard({ round, totalRounds, result, voided, names, mySeat, onVerify }: RoundEndScoreboardProps) {
   const rows = result ? scoreRows(result, names) : []
   return (
     <div data-testid="round-end-scoreboard" className="w-full h-full flex items-center justify-center" style={{ background: '#0d0d0d' }}>
@@ -74,6 +76,12 @@ export function RoundEndScoreboard({ round, totalRounds, result, voided, names, 
           </>
         )}
 
+        {onVerify && (
+          <button data-testid="verify-deal-link" type="button" onClick={onVerify} className="mx-auto mb-2 underline"
+            style={{ color: '#a1a1aa', fontSize: 12, background: 'none', border: 'none', cursor: 'pointer' }}>
+            Verify deal
+          </button>
+        )}
         <p className="px-5 pb-5 text-center" style={{ color: '#666', fontSize: 11 }}>Next round starts automatically…</p>
       </div>
     </div>

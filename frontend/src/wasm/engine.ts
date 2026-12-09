@@ -1,6 +1,9 @@
-import init, { WasmGame } from './pkg/game_wasm'
+import init, { WasmGame, audit_deal } from './pkg/game_wasm'
 import wasmUrl from './pkg/game_wasm_bg.wasm?url'
 import type { Action } from '../types/generated/Action'
+import type { Card } from '../types/generated/Card'
+import type { CompletedTrick } from '../types/generated/CompletedTrick'
+import type { DealAudit } from '../types/generated/DealAudit'
 import type { Event } from '../types/generated/Event'
 import type { PlayerView } from '../types/generated/PlayerView'
 
@@ -99,4 +102,29 @@ export class WasmEngine {
     const s = this.game.bot_action(seat)
     return s === undefined ? null : parseJson<Action>(s)
   }
+}
+
+/** Runs the engine's `audit_deal` (AD38). The wasm module must be initialised first. */
+export function auditDeal(
+  seedHex: string,
+  commitment: string,
+  seat: number,
+  handAtDeal: Card[] | null,
+  tricks: CompletedTrick[],
+): DealAudit {
+  return guard(() =>
+    parseJson<DealAudit>(audit_deal(seedHex, commitment, seat, JSON.stringify(handAtDeal), JSON.stringify(tricks))),
+  )
+}
+
+/** Browser audit: loads the wasm module on first use (online play never needs it otherwise). */
+export async function auditDealBrowser(
+  seedHex: string,
+  commitment: string,
+  seat: number,
+  handAtDeal: Card[] | null,
+  tricks: CompletedTrick[],
+): Promise<DealAudit> {
+  await initWasmBrowser()
+  return auditDeal(seedHex, commitment, seat, handAtDeal, tricks)
 }

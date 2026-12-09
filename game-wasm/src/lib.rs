@@ -3,8 +3,9 @@
 //! JSON strings cross the boundary using the server's wire shapes. Errors are
 //! `{"code":"NotYourTurn","message":"not your turn"}` strings. The methods are plain Rust so
 //! they are unit-tested natively; `#[wasm_bindgen]` only exposes them.
-use game_core::fairness::seed_from_hex;
-use game_core::{ai, Action, Game, GameError, Seat};
+use game_core::fairness::{audit_deal as core_audit_deal, seed_from_hex};
+use game_core::types::CompletedTrick;
+use game_core::{ai, Action, Card, Game, GameError, Seat};
 use rand_chacha::rand_core::{RngCore, SeedableRng};
 use rand_chacha::ChaCha20Rng;
 use serde::Serialize;
@@ -101,6 +102,25 @@ impl WasmGame {
     }
 }
 
+/// Verifies a revealed deal (AD38); returns `DealAudit` JSON from `game_core::fairness::audit_deal`.
+/// `hand_json` is the `Card[]` seen at the deal or `"null"`; `tricks_json` is `CompletedTrick[]`.
+#[wasm_bindgen]
+pub fn audit_deal(
+    seed_hex: &str,
+    commitment: &str,
+    seat: u8,
+    hand_json: &str,
+    tricks_json: &str,
+) -> Result<String, String> {
+    let seed = seed_from_hex(seed_hex).map_err(|e| game_err(&e))?;
+    let seat = seat_of(seat)?;
+    let hand: Option<Vec<Card>> =
+        serde_json::from_str(hand_json).map_err(|e| err_json("BadHand", &e.to_string()))?;
+    let tricks: Vec<CompletedTrick> =
+        serde_json::from_str(tricks_json).map_err(|e| err_json("BadTricks", &e.to_string()))?;
+    to_json(&core_audit_deal(&seed, commitment, seat, hand.as_deref(), &tricks))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -170,6 +190,27 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn audit_honest_and_tampered() {
+        let seed = seed_n(7);
+        let sb = seed_from_hex(&seed).unwrap();
+        let commit = game_core::fairness::commitment(&sb);
+        let hand = serde_json::to_string(&game_core::deal(sb)[2]).unwrap();
+        let parse = |s: String| serde_json::from_str::<serde_json::Value>(&s).unwrap();
+        let ok = parse(audit_deal(&seed, &commit, 2, &hand, "[]").unwrap());
+        assert_eq!(ok["commitment_ok"], true);
+        assert_eq!(ok["hand_ok"], true);
+        assert_eq!(ok["plays_ok"], true);
+        let none = parse(audit_deal(&seed, &commit, 2, "null", "[]").unwrap());
+        assert!(none["hand_ok"].is_null());
+        let bad = parse(audit_deal(&seed_n(8), &commit, 2, &hand, "[]").unwrap());
+        assert_eq!(bad["commitment_ok"], false);
+        assert_eq!(bad["hand_ok"], false);
+        assert!(audit_deal("xyz", &commit, 2, "null", "[]").unwrap_err().contains("InvalidSeed"));
+        assert!(audit_deal(&seed, &commit, 9, "null", "[]").unwrap_err().contains("InvalidSeat"));
+        assert!(audit_deal(&seed, &commit, 1, "x", "[]").unwrap_err().contains("BadHand"));
     }
 
     #[test]

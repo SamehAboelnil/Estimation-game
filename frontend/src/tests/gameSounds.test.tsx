@@ -3,7 +3,7 @@ import { render } from '@testing-library/react'
 import { act } from 'react'
 import { soundForEvent, useGameSounds } from '../hooks/useGameSounds'
 import { useTableStore } from '../store/tableStore'
-import { workedExample } from './fixtures/views'
+import { makeView, workedExample } from './fixtures/views'
 import type { Event } from '../types/generated/Event'
 
 const play = vi.hoisted(() => vi.fn())
@@ -39,7 +39,7 @@ describe('event sounds', () => {
   })
 
   it('ingest records RoundVoid in the store', () => {
-    useTableStore.getState().ingest({ type: 'View', payload: { view: {} as never, events: [{ type: 'RoundVoid', payload: { round: 5, next_multiplier: 2 } }], deadline_ms: null } })
+    useTableStore.getState().ingest({ type: 'View', payload: { view: makeView({ type: 'Dash', payload: { turn: 0 } }), events: [{ type: 'RoundVoid', payload: { round: 5, next_multiplier: 2 } }], deadline_ms: null } })
     expect(useTableStore.getState().voided).toEqual({ round: 5, nextMultiplier: 2 })
   })
 })

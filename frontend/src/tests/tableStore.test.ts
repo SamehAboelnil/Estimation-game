@@ -93,3 +93,46 @@ describe('tableStore', () => {
     expect(useTableStore.getState().view).toBeNull()
   })
 })
+
+describe('tableStore history (Verify deal)', () => {
+  const hand13 = Array.from({ length: 13 }, () => ({ suit: 'Spades' as const, rank: 'Two' as const }))
+  const send = (view: ReturnType<typeof makeView>, events: Event[] = []) =>
+    t.emit({ type: 'View', payload: { view, events, deadline_ms: null } })
+
+  it('captures commitment and hand at the deal, then tricks and seed at the reveal', () => {
+    send(makeView(dash, [], { round: 1, hand: hand13, deal_commitment: 'c1' }))
+    const tricks = [{ leader: 0, cards: [], winner: 1 }]
+    send(makeView(dash, [], { round: 1, hand: [], deal_commitment: 'c1', round_tricks: tricks }), [
+      { type: 'DealRevealed', payload: { round: 1, seed: 's1', commitment: 'c1' } },
+    ])
+    const [r] = useTableStore.getState().history
+    expect(r).toMatchObject({ round: 1, commitment: 'c1', seed: 's1', void: false })
+    expect(r.handAtDeal).toEqual(hand13)
+    expect(r.tricks).toEqual(tricks)
+  })
+
+  it('marks void rounds and keeps one record per round', () => {
+    send(makeView(dash, [], { round: 1, hand: hand13, deal_commitment: 'c1' }))
+    send(makeView(dash, [], { round: 1, hand: hand13, deal_commitment: 'c1' }), [
+      { type: 'RoundVoid', payload: { round: 1, next_multiplier: 2 } },
+      { type: 'DealRevealed', payload: { round: 1, seed: 's1', commitment: 'c1' } },
+    ])
+    send(makeView(dash, [], { round: 2, hand: hand13, deal_commitment: 'c2' }))
+    const h = useTableStore.getState().history
+    expect(h.map((r) => r.round)).toEqual([1, 2])
+    expect(h[0].void).toBe(true)
+    expect(h[1].seed).toBeNull()
+  })
+
+  it('reconnect mid-round: handAtDeal is null', () => {
+    send(makeView(dash, [], { round: 3, hand: hand13.slice(0, 9), deal_commitment: 'c3', round_tricks: [{ leader: 0, cards: [], winner: 1 }] }))
+    expect(useTableStore.getState().history[0].handAtDeal).toBeNull()
+    expect(useTableStore.getState().history[0].commitment).toBe('c3')
+  })
+
+  it('is cleared on disconnect', () => {
+    send(makeView(dash, [], { round: 1, hand: hand13, deal_commitment: 'c1' }))
+    useTableStore.getState().disconnect()
+    expect(useTableStore.getState().history).toEqual([])
+  })
+})

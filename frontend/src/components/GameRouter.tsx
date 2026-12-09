@@ -19,6 +19,8 @@ import { WinnerConfirmModal } from './game/WinnerConfirmModal'
 import { EstimationModal } from './game/EstimationModal'
 import { RoundEndScoreboard } from './game/RoundEndScoreboard'
 import { GameEndScoreboard } from './game/GameEndScoreboard'
+import { VerifyDealDialog } from './game/VerifyDealDialog'
+import { auditDealBrowser } from '../wasm/engine'
 
 const ERROR_TOAST_MS = 4000
 
@@ -50,11 +52,12 @@ function StartingTable({ startsInMs }: { startsInMs: number | null }) {
 }
 
 /** Final standings; Home leaves the room (explicit Leave, D27) and returns to the start screen. */
-function GameEndView() {
+function GameEndView({ onVerify }: { onVerify: (round: number) => void }) {
   const view = useTableStore((s) => s.view)
   const room = useTableStore((s) => s.room)
   const leaveRoom = useRoomStore((s) => s.leaveRoom)
   const offline = useTableStore((s) => s.transport?.kind === 'local')
+  const history = useTableStore((s) => s.history)
   const navigate = useNavigate()
   if (view === null || view.final_result === null) return null
   const me = seatNames(room)[view.seat] ?? ''
@@ -65,6 +68,8 @@ function GameEndView() {
       mySeat={view.seat}
       onHome={() => { void leaveRoom().then(() => navigate('/')) }}
       onPlayAgain={offline ? () => startOfflineGame(me !== '' ? me : 'You') : undefined}
+      verifiable={offline ? undefined : history.filter((r) => r.seed !== null).map((r) => ({ round: r.round, void: r.void }))}
+      onVerify={offline ? undefined : onVerify}
     />
   )
 }
@@ -81,6 +86,9 @@ export function GameRouter() {
   const isHost = useRoomStore((s) => s.isHost)
   const roomPhase = useRoomPhase()
   const voided = useTableStore((s) => s.voided)
+  const history = useTableStore((s) => s.history)
+  const offline = useTableStore((s) => s.transport?.kind === 'local')
+  const [verifyRound, setVerifyRound] = useState<number | null>(null)
   useGameSounds()
   const now = useNow(previewUntil)
   const phase = uiPhaseOf(room, view, previewUntil, now)
@@ -101,6 +109,12 @@ export function GameRouter() {
   const withChrome = (content: ReactNode) => (
     <div className="w-full h-full relative">
       {content}
+      <VerifyDealDialog
+        record={verifyRound === null ? null : (history.find((r) => r.round === verifyRound) ?? null)}
+        mySeat={view?.seat ?? 0}
+        audit={auditDealBrowser}
+        onClose={() => setVerifyRound(null)}
+      />
       {toast !== null && (
         <div data-testid="server-error" className="absolute top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-lg text-sm font-bold"
           style={{ background: '#ef4444', color: '#fff', boxShadow: '0 4px 20px rgba(0,0,0,0.5)', maxWidth: '90vw', textAlign: 'center' }}>
@@ -183,10 +197,11 @@ export function GameRouter() {
           voided={voided !== null && voided.round === view.round ? voided : null}
           names={seatNames(room)}
           mySeat={view.seat}
+          onVerify={!offline && history.some((r) => r.round === view.round && r.seed !== null) ? () => setVerifyRound(view.round) : undefined}
         />,
       )
 
     case 'gameEnd':
-      return withChrome(<GameEndView />)
+      return withChrome(<GameEndView onVerify={setVerifyRound} />)
   }
 }

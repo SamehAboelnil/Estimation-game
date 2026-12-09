@@ -1,5 +1,6 @@
 //! Fails when the checked-in generated TypeScript differs from what the Rust wire types
 //! produce. Run with `UPDATE_TS=1` to regenerate `frontend/src/types/generated/`.
+use game_core::fairness::DealAudit;
 use server::ws::protocol::{ClientMsg, ServerMsg};
 use std::collections::BTreeMap;
 use std::fs;
@@ -33,6 +34,7 @@ fn generated_types_match_checked_in() {
     fs::create_dir_all(&tmp).expect("tmp dir");
     ClientMsg::export_all_to(&tmp).expect("export ClientMsg");
     ServerMsg::export_all_to(&tmp).expect("export ServerMsg");
+    DealAudit::export_all_to(&tmp).expect("export DealAudit");
     let fresh = read_dir_map(&tmp);
     let _ = fs::remove_dir_all(&tmp);
     assert!(!fresh.is_empty(), "no TypeScript generated");

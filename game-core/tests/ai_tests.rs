@@ -295,3 +295,168 @@ fn decide_none_on_round_over_and_non_turn() {
     assert_eq!(v.phase, Phase::RoundOver);
     assert_eq!(decide(&v, &mut rng()), None);
 }
+
+// ── estimation (M2-T2) ────────────────────────────────────────────────
+
+/// Hands with `hand` at index `at`; the remaining cards are split among the other seats.
+fn deal_at(at: usize, hand: &str) -> [Vec<Card>; 4] {
+    let mine = cards(hand);
+    assert_eq!(mine.len(), 13);
+    let mut rest = Vec::new();
+    for su in [Suit::Spades, Suit::Hearts, Suit::Diamonds, Suit::Clubs] {
+        for r in [
+            Rank::Two, Rank::Three, Rank::Four, Rank::Five, Rank::Six, Rank::Seven, Rank::Eight,
+            Rank::Nine, Rank::Ten, Rank::Jack, Rank::Queen, Rank::King, Rank::Ace,
+        ] {
+            let c = Card::new(su, r);
+            if !mine.contains(&c) {
+                rest.push(c);
+            }
+        }
+    }
+    let mut chunks = rest.chunks(13).map(<[Card]>::to_vec);
+    let mut out: [Vec<Card>; 4] = Default::default();
+    for (i, slot) in out.iter_mut().enumerate() {
+        *slot = if i == at { mine.clone() } else { chunks.next().expect("chunk") };
+    }
+    out
+}
+
+/// Round 1: seat 1 calls `num` No Trump and confirms; seats before `until` estimate via `ests`.
+/// `hand` is dealt to seat 2. Returns the game with the next estimator to act.
+fn to_estimation(hand: &str, num: u8, ests: &[u8]) -> Game {
+    let mut g = Game::with_deal(GameConfig::default(), deal_at(2, hand)).expect("deal");
+    for t in [1, 2, 3, 0] {
+        go(&mut g, t, Action::DashDecision { dash: false });
+    }
+    go(&mut g, 1, Action::Call { call: Call { num, trump: Trump::NoTrump } });
+    for t in [2, 3, 0] {
+        go(&mut g, t, Action::Pass);
+    }
+    go(&mut g, 1, Action::Confirm);
+    for (i, e) in ests.iter().enumerate() {
+        let seat = [2, 3, 0][i];
+        go(&mut g, seat, Action::Estimate { num: *e, super_trump: None });
+    }
+    g
+}
+
+fn est(num: u8) -> Action {
+    Action::Estimate { num, super_trump: None }
+}
+
+#[test]
+fn estimate_capped_at_callers_number() {
+    // STRONG has potential 8 in No Trump, but the caller called 4.
+    let g = to_estimation(STRONG, 4, &[]);
+    let v = g.view(s(2));
+    assert_eq!(evaluate_hand(&v.hand, None).trick_potential, 8);
+    assert_eq!(decide(&v, &mut rng()), Some(est(4)));
+}
+
+#[test]
+fn estimate_matches_potential_when_below_cap() {
+    let g = to_estimation(FOUR_ACES, 8, &[]);
+    assert_eq!(decide(&g.view(s(2)), &mut rng()), Some(est(4)));
+}
+
+#[test]
+fn estimate_zero_for_potential_zero_hand() {
+    let g = to_estimation(WEAK, 5, &[]);
+    assert_eq!(decide(&g.view(s(2)), &mut rng()), Some(est(0)));
+}
+
+#[test]
+fn last_estimator_never_makes_thirteen_and_takes_nearer_neighbour() {
+    // Caller 4, seats 2 and 3 estimate 4 each (total 12); seat 0 (potential 4 => wants 4 -> 16?) .
+    // Use a potential-1 hand for seat 0: total 12 + 1 = 13 is illegal.
+    let mut g = Game::with_deal(GameConfig::default(), deal_at(0, "SA S2 S3 H2 H3 D2 D3 C2 C3 C4 C5 C6 C7"))
+        .expect("deal");
+    for t in [1, 2, 3, 0] {
+        go(&mut g, t, Action::DashDecision { dash: false });
+    }
+    go(&mut g, 1, Action::Call { call: Call { num: 4, trump: Trump::NoTrump } });
+    for t in [2, 3, 0] {
+        go(&mut g, t, Action::Pass);
+    }
+    go(&mut g, 1, Action::Confirm);
+    go(&mut g, 2, est(4));
+    go(&mut g, 3, est(4));
+    let v = g.view(s(0));
+    assert_eq!(evaluate_hand(&v.hand, None).trick_potential, 1);
+    assert!(!v.legal_actions.contains(&est(1)));
+    // 0 and 2 are equally near; ties go to the lower number.
+    assert_eq!(decide(&v, &mut rng()), Some(est(0)));
+}
+
+#[test]
+fn final_round_losing_bumps_target_by_one() {
+    let g = to_estimation(FOUR_ACES, 8, &[]);
+    let mut v = g.view(s(2));
+    assert_eq!(decide(&v, &mut rng()), Some(est(4)));
+    v.round = v.total_rounds;
+    for si in &mut v.seats {
+        si.score = if si.seat == v.seat { -10 } else { 20 };
+    }
+    assert_eq!(decide(&v, &mut rng()), Some(est(5)));
+    // Leading: no bump.
+    for si in &mut v.seats {
+        si.score = if si.seat == v.seat { 50 } else { 20 };
+    }
+    assert_eq!(decide(&v, &mut rng()), Some(est(4)));
+}
+
+/// A color-round view (round `round`) for the opener, who holds `hand`.
+fn color_view(round: u8, hand: &str) -> PlayerView {
+    let mut g = Game::new(GameConfig::default(), [3; 32]);
+    loop {
+        while let Some(seat) = g.to_act() {
+            let a = g.safe_action(seat).expect("safe");
+            g.apply(seat, a).expect("apply");
+        }
+        if g.round() == round - 1 {
+            break;
+        }
+        g.start_round([g.round(); 32]).expect("next");
+    }
+    let mut probe = g.clone();
+    probe.start_round_with_deal(deal_at(0, hand)).expect("probe");
+    let opener = probe.to_act().expect("opener");
+    g.start_round_with_deal(deal_at(opener.index(), hand)).expect("deal");
+    assert_eq!(g.round(), round);
+    g.view(opener)
+}
+
+#[test]
+fn color_round_strong_in_preset_never_renames() {
+    // Round 14 preset is No Trump; STRONG is 8 in NT, so no Super Call.
+    let v = color_view(14, STRONG);
+    assert_eq!(decide(&v, &mut rng()), Some(est(8)));
+    // Round 15 preset is Spades.
+    let v = color_view(15, STRONG);
+    assert!(matches!(decide(&v, &mut rng()), Some(Action::Estimate { super_trump: None, .. })));
+}
+
+#[test]
+fn super_call_never_below_eight() {
+    // A hand far stronger in hearts than the No Trump preset, but under 8 tricks.
+    let hand = "H2 H3 H4 H5 H6 H7 H8 HA HK S2 S3 S4 S5";
+    let v = color_view(14, hand);
+    let (t, p) = best_trump(&v.hand);
+    assert!(p < 8, "{t:?} {p}");
+    match decide(&v, &mut rng()) {
+        Some(Action::Estimate { super_trump: None, .. }) => {}
+        other => panic!("unexpected {other:?}"),
+    }
+}
+
+#[test]
+fn color_round_estimates_are_always_legal() {
+    for round in 14..=18 {
+        for hand in [STRONG, WEAK, FOUR_ACES] {
+            let v = color_view(round, hand);
+            let a = decide(&v, &mut rng()).expect("action");
+            assert!(v.legal_actions.contains(&a));
+        }
+    }
+}

@@ -1,0 +1,475 @@
+//! Pure checkers for the soak harness (AD40, checks 1-4). Nothing here touches the network,
+//! so every rule is unit-tested against fixtures.
+use game_core::fairness::{audit_deal, seed_from_hex};
+use game_core::{deal, Card, Event, FinalResult, PlayerView, RoundResult, Seat};
+use game_core::CompletedTrick;
+use serde::Serialize;
+use std::collections::HashMap;
+use std::time::Instant;
+
+/// Which check a failure belongs to.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[serde(rename_all = "snake_case")]
+pub enum Check {
+    /// No view for too long, or the game never ended.
+    Stall,
+    /// Hand size disagrees with the public card count, or a held card is not in the dealt hand.
+    HiddenInfo,
+    /// Commit-reveal audit failed.
+    Fairness,
+    /// Score arithmetic disagrees with the reported round or final result.
+    Scores,
+    /// The `games` row is missing, duplicated or different from the final result.
+    Persistence,
+    /// The game could not be set up (register, create, join, connect).
+    Setup,
+}
+
+/// One failed check with a human-readable detail.
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct Failure {
+    /// The check that failed.
+    pub check: Check,
+    /// What went wrong.
+    pub detail: String,
+}
+
+impl Failure {
+    /// Builds a failure.
+    pub fn new(check: Check, detail: impl Into<String>) -> Self {
+        Failure { check, detail: detail.into() }
+    }
+}
+
+/// A source of monotonic milliseconds (fakeable in tests).
+pub trait Clock {
+    /// Milliseconds since an arbitrary fixed origin.
+    fn now_ms(&self) -> u64;
+}
+
+/// The real clock.
+pub struct SystemClock(Instant);
+
+impl SystemClock {
+    /// Starts a clock at "now".
+    pub fn new() -> Self {
+        SystemClock(Instant::now())
+    }
+}
+
+impl Default for SystemClock {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Clock for SystemClock {
+    fn now_ms(&self) -> u64 {
+        u64::try_from(self.0.elapsed().as_millis()).unwrap_or(u64::MAX)
+    }
+}
+
+/// Detects "no view for `limit_ms`" (check 1). Inactive until the first view arrives.
+pub struct StallDetector {
+    limit_ms: u64,
+    last_view_ms: Option<u64>,
+}
+
+impl StallDetector {
+    /// Creates a detector that trips after `limit_ms` without a view.
+    pub fn new(limit_ms: u64) -> Self {
+        StallDetector { limit_ms, last_view_ms: None }
+    }
+
+    /// Records that a view arrived at `now_ms`.
+    pub fn on_view(&mut self, now_ms: u64) {
+        self.last_view_ms = Some(now_ms);
+    }
+
+    /// Whether more than `limit_ms` passed since the last view.
+    pub fn stalled(&self, now_ms: u64) -> bool {
+        self.last_view_ms.is_some_and(|t| now_ms.saturating_sub(t) > self.limit_ms)
+    }
+}
+
+/// Tracks cumulative scores across `RoundScored` events (check 4).
+pub struct ScoreTracker {
+    scores: Vec<i32>,
+}
+
+impl Default for ScoreTracker {
+    fn default() -> Self {
+        ScoreTracker { scores: vec![0; 4] }
+    }
+}
+
+impl ScoreTracker {
+    /// The cumulative scores implied by the events seen so far.
+    pub fn scores(&self) -> &[i32] {
+        &self.scores
+    }
+
+    /// Checks one scored round and advances the tracked scores to `scores_after`.
+    pub fn on_round_scored(&mut self, r: &RoundResult) -> Vec<Failure> {
+        let mut out = Vec::new();
+        let mut fail = |d: String| out.push(Failure::new(Check::Scores, d));
+        if r.scores_after.len() != 4 || r.players.len() != 4 {
+            fail(format!("round {}: expected 4 players and scores", r.round));
+            return out;
+        }
+        for (i, prev) in self.scores.iter().enumerate() {
+            let Some(p) = r.players.iter().find(|p| p.seat.index() == i) else {
+                fail(format!("round {}: no result for seat {i}", r.round));
+                continue;
+            };
+            let delta = r.scores_after[i] - prev;
+            if delta != p.total {
+                fail(format!("round {} seat {i}: score moved {delta}, total says {}", r.round, p.total));
+            }
+            let expected = if r.saaydeh {
+                0
+            } else {
+                (p.base + p.call_bonus + p.sole_bonus + p.risk + p.dash) * i32::from(p.multiplier)
+            };
+            if p.total != expected {
+                fail(format!("round {} seat {i}: total {} != multiplier x parts = {expected}", r.round, p.total));
+            }
+        }
+        self.scores = r.scores_after.clone();
+        out
+    }
+
+    /// Checks the final result against the last `scores_after` (or unchanged scores).
+    pub fn on_game_over(&self, f: &FinalResult) -> Vec<Failure> {
+        if f.scores == self.scores {
+            vec![]
+        } else {
+            vec![Failure::new(Check::Scores, format!("final {:?} != last scores {:?}", f.scores, self.scores))]
+        }
+    }
+
+    /// Checks that the public per-seat scores in a view match the tracked scores.
+    pub fn check_view(&self, v: &PlayerView) -> Vec<Failure> {
+        let seen: Vec<i32> = v.seats.iter().map(|s| s.score).collect();
+        if seen == self.scores {
+            vec![]
+        } else {
+            vec![Failure::new(Check::Scores, format!("round {}: view scores {seen:?} != tracked {:?}", v.round, self.scores))]
+        }
+    }
+}
+
+#[derive(Default)]
+struct RoundRec {
+    commitment: Option<String>,
+    hand_at_deal: Option<Vec<Card>>,
+    held: Vec<Card>,
+    tricks: Vec<CompletedTrick>,
+}
+
+/// Tracks hand counts and the commit-reveal audit for one seat (checks 2 and 3).
+pub struct FairnessTracker {
+    seat: Seat,
+    rounds: HashMap<u8, RoundRec>,
+    event_round: Option<u8>,
+    rounds_ended: u32,
+    reveals: u32,
+}
+
+impl FairnessTracker {
+    /// A tracker for the client playing `seat`.
+    pub fn new(seat: Seat) -> Self {
+        FairnessTracker { seat, rounds: HashMap::new(), event_round: None, rounds_ended: 0, reveals: 0 }
+    }
+
+    /// Number of audited reveals so far.
+    pub fn reveals(&self) -> u32 {
+        self.reveals
+    }
+
+    /// Call before the events of a message: anchors the round counter on the first view.
+    pub fn anchor(&mut self, v: &PlayerView) {
+        if self.event_round.is_none() {
+            self.event_round = Some(v.round);
+        }
+    }
+
+    /// Processes one public event.
+    pub fn on_event(&mut self, ev: &Event) -> Vec<Failure> {
+        let mut out = Vec::new();
+        match ev {
+            Event::RoundStarted { round, .. } => self.event_round = Some(*round),
+            Event::TrickWon { trick, .. } => {
+                if let Some(r) = self.event_round {
+                    self.rounds.entry(r).or_default().tricks.push(trick.clone());
+                }
+            }
+            Event::RoundScored { .. } | Event::RoundVoid { .. } => self.rounds_ended += 1,
+            Event::DealRevealed { round, seed, commitment } => {
+                self.reveals += 1;
+                out.extend(self.audit(*round, seed, commitment));
+            }
+            _ => {}
+        }
+        out
+    }
+
+    fn audit(&mut self, round: u8, seed_hex: &str, revealed_commitment: &str) -> Vec<Failure> {
+        let fail = |d: String| vec![Failure::new(Check::Fairness, format!("round {round}: {d}"))];
+        let Some(rec) = self.rounds.remove(&round) else {
+            return fail("reveal for a round with no recorded deal".into());
+        };
+        let Some(seen) = rec.commitment.as_deref() else {
+            return fail("no commitment was seen at the deal".into());
+        };
+        let Ok(seed) = seed_from_hex(seed_hex) else {
+            return fail("revealed seed is not 64 hex characters".into());
+        };
+        let mut out = Vec::new();
+        if revealed_commitment != seen {
+            out.extend(fail("DealRevealed.commitment differs from the commitment seen at the deal".into()));
+        }
+        let a = audit_deal(&seed, seen, self.seat, rec.hand_at_deal.as_deref(), &rec.tricks);
+        if !a.commitment_ok {
+            out.extend(fail("sha256(seed) does not match the commitment".into()));
+        }
+        if a.hand_ok == Some(false) {
+            out.push(Failure::new(Check::Fairness, format!("round {round}: hand at deal differs from deal(seed)")));
+        }
+        if !a.plays_ok {
+            out.extend(fail("a played card was not in the dealer's hand for that seat".into()));
+        }
+        let dealt = &deal(seed)[self.seat.index()];
+        if let Some(c) = rec.held.iter().find(|c| !dealt.contains(c)) {
+            out.push(Failure::new(Check::HiddenInfo, format!("round {round}: held card {c:?} not in deal(seed)")));
+        }
+        out
+    }
+
+    /// Processes the view of a message (after its events).
+    pub fn on_view(&mut self, v: &PlayerView) -> Vec<Failure> {
+        let mut out = Vec::new();
+        let counted = v.seats.get(v.seat.index()).map(|s| usize::from(s.card_count));
+        if counted != Some(v.hand.len()) {
+            out.push(Failure::new(
+                Check::HiddenInfo,
+                format!("round {}: hand has {} cards, public count {counted:?}", v.round, v.hand.len()),
+            ));
+        }
+        let rec = self.rounds.entry(v.round).or_default();
+        match (&rec.commitment, &v.deal_commitment) {
+            (None, Some(c)) => rec.commitment = Some(c.clone()),
+            (Some(a), Some(b)) if a != b => {
+                out.push(Failure::new(Check::Fairness, format!("round {}: commitment changed mid-round", v.round)));
+            }
+            _ => {}
+        }
+        if rec.hand_at_deal.is_none() && v.hand.len() == 13 {
+            rec.hand_at_deal = Some(v.hand.clone());
+        }
+        for c in &v.hand {
+            if !rec.held.contains(c) {
+                rec.held.push(*c);
+            }
+        }
+        out
+    }
+
+    /// Final consistency check at `GameOver`: every ended round was revealed.
+    pub fn finish(&self) -> Vec<Failure> {
+        if self.reveals == self.rounds_ended {
+            vec![]
+        } else {
+            vec![Failure::new(
+                Check::Fairness,
+                format!("{} rounds ended but {} reveals audited", self.rounds_ended, self.reveals),
+            )]
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use game_core::fairness::{commitment, to_hex};
+    use game_core::{OverUnder, PlayerRoundScore, Role, SeatInfo};
+
+    fn seat(i: u8) -> Seat {
+        Seat::new(i).expect("seat")
+    }
+
+    fn player(i: u8, total: i32, base: i32, mult: u8) -> PlayerRoundScore {
+        PlayerRoundScore {
+            seat: seat(i),
+            role: Role::Caller,
+            estimate: 3,
+            tricks: 3,
+            made: true,
+            base,
+            call_bonus: 0,
+            sole_bonus: 0,
+            risk: 0,
+            dash: 0,
+            multiplier: mult,
+            total,
+        }
+    }
+
+    fn result(saaydeh: bool, bases: [i32; 4], mult: u8) -> RoundResult {
+        let total = |b: i32| if saaydeh { 0 } else { b * i32::from(mult) };
+        RoundResult {
+            round: 1,
+            saaydeh,
+            estimate_total: 12,
+            over_under: OverUnder::Under,
+            multiplier: mult,
+            next_multiplier: 1,
+            players: bases.iter().enumerate().map(|(i, b)| player(i as u8, total(*b), *b, mult)).collect(),
+            scores_after: bases.iter().map(|b| total(*b)).collect(),
+        }
+    }
+
+    #[test]
+    fn score_checker_accepts_consistent_round_and_rejects_tampering() {
+        let ok = result(false, [13, 11, -5, 0], 2);
+        assert!(ScoreTracker::default().on_round_scored(&ok).is_empty(), "consistent round passes");
+
+        let mut bad = ok.clone();
+        bad.players[0].total += 1; // tampered total
+        let f = ScoreTracker::default().on_round_scored(&bad);
+        assert!(f.iter().all(|f| f.check == Check::Scores));
+        assert_eq!(f.len(), 2, "delta and multiplier arithmetic both flagged: {f:?}");
+
+        let mut bad2 = ok.clone();
+        bad2.scores_after[1] += 5; // tampered cumulative score
+        assert_eq!(ScoreTracker::default().on_round_scored(&bad2).len(), 1);
+    }
+
+    #[test]
+    fn saaydeh_round_scores_zero_even_with_nonzero_parts() {
+        let r = result(true, [3, 3, -3, 0], 1);
+        assert!(ScoreTracker::default().on_round_scored(&r).is_empty());
+        let mut bad = r.clone();
+        bad.players[0].total = 3;
+        bad.scores_after[0] = 3;
+        assert_eq!(ScoreTracker::default().on_round_scored(&bad).len(), 1);
+    }
+
+    #[test]
+    fn view_scores_must_match_tracked() {
+        let mut t = ScoreTracker::default();
+        let v = view_for(0, 1, vec![], None);
+        assert!(t.check_view(&v).is_empty());
+        assert!(t.on_round_scored(&result(false, [4, 0, 0, 0], 1)).is_empty());
+        assert_eq!(t.check_view(&v).len(), 1, "view still shows 0 for seat 0");
+    }
+
+    #[test]
+    fn final_result_must_equal_last_scores() {
+        let mut t = ScoreTracker::default();
+        let r = result(false, [10, 0, 0, 0], 1);
+        assert!(t.on_round_scored(&r).is_empty());
+        let good = FinalResult { scores: vec![10, 0, 0, 0], winners: vec![seat(0)] };
+        assert!(t.on_game_over(&good).is_empty());
+        let bad = FinalResult { scores: vec![11, 0, 0, 0], winners: vec![seat(0)] };
+        assert_eq!(t.on_game_over(&bad).len(), 1);
+    }
+
+    #[test]
+    fn stall_detector_with_fake_clock() {
+        struct Fake(std::cell::Cell<u64>);
+        impl Clock for Fake {
+            fn now_ms(&self) -> u64 {
+                self.0.get()
+            }
+        }
+        let clock = Fake(std::cell::Cell::new(0));
+        let mut d = StallDetector::new(5_000);
+        clock.0.set(100_000);
+        assert!(!d.stalled(clock.now_ms()), "inactive before the first view");
+        d.on_view(clock.now_ms());
+        clock.0.set(105_000);
+        assert!(!d.stalled(clock.now_ms()), "exactly at the limit is fine");
+        clock.0.set(105_001);
+        assert!(d.stalled(clock.now_ms()));
+        d.on_view(clock.now_ms());
+        assert!(!d.stalled(clock.now_ms()), "a view resets the timer");
+    }
+
+    fn view_for(seat_i: u8, round: u8, hand: Vec<Card>, commit: Option<String>) -> PlayerView {
+        let game = game_core::Game::new(game_core::GameConfig::default(), [1u8; 32]);
+        let mut v = game.view(seat(seat_i));
+        v.round = round;
+        v.seats = (0..4u8)
+            .map(|i| SeatInfo {
+                seat: seat(i),
+                card_count: u8::try_from(hand.len()).expect("len"),
+                dash: None,
+                last_call: None,
+                passed: false,
+                estimate: None,
+                super_trump: None,
+                role: None,
+                tricks: 0,
+                score: 0,
+                avoid: false,
+            })
+            .collect();
+        v.hand = hand;
+        v.deal_commitment = commit;
+        v
+    }
+
+    #[test]
+    fn hand_count_mismatch_is_flagged() {
+        let seed = [9u8; 32];
+        let hand = deal(seed)[1].clone();
+        let mut t = FairnessTracker::new(seat(1));
+        let v = view_for(1, 1, hand.clone(), Some(commitment(&seed)));
+        assert!(t.on_view(&v).is_empty());
+        let mut bad = v.clone();
+        bad.hand.pop();
+        let f = t.on_view(&bad);
+        assert_eq!(f.len(), 1);
+        assert_eq!(f[0].check, Check::HiddenInfo);
+    }
+
+    #[test]
+    fn audit_passes_for_honest_deal_and_fails_for_tampering() {
+        let seed = [9u8; 32];
+        let hand = deal(seed)[2].clone();
+        let c = commitment(&seed);
+        let reveal = Event::DealRevealed { round: 1, seed: to_hex(&seed), commitment: c.clone() };
+
+        let mut t = FairnessTracker::new(seat(2));
+        t.anchor(&view_for(2, 1, hand.clone(), Some(c.clone())));
+        assert!(t.on_view(&view_for(2, 1, hand.clone(), Some(c.clone()))).is_empty());
+        assert!(t.on_event(&reveal).is_empty());
+        assert_eq!(t.reveals(), 1);
+
+        // Wrong commitment shown at deal.
+        let mut t = FairnessTracker::new(seat(2));
+        t.on_view(&view_for(2, 1, hand.clone(), Some("00".repeat(32))));
+        let f = t.on_event(&reveal);
+        assert!(f.iter().any(|f| f.check == Check::Fairness), "{f:?}");
+
+        // Hand seen at deal is not the dealt hand.
+        let mut t = FairnessTracker::new(seat(2));
+        let other = deal(seed)[3].clone();
+        t.on_view(&view_for(2, 1, other, Some(c.clone())));
+        let f = t.on_event(&reveal);
+        assert!(f.iter().any(|f| f.check == Check::Fairness), "{f:?}");
+        assert!(f.iter().any(|f| f.check == Check::HiddenInfo), "{f:?}");
+
+        // Reveal with no recorded deal.
+        let mut t = FairnessTracker::new(seat(2));
+        assert_eq!(t.on_event(&reveal).len(), 1);
+    }
+
+    #[test]
+    fn finish_requires_a_reveal_per_ended_round() {
+        let mut t = FairnessTracker::new(seat(0));
+        t.on_event(&Event::RoundVoid { round: 1, next_multiplier: 2 });
+        assert_eq!(t.finish().len(), 1);
+    }
+}

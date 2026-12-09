@@ -1,5 +1,5 @@
 [workspace]
-members = ["game-core", "game-wasm", "server", "tauri-app/src-tauri"]
+members = ["game-core", "game-wasm", "server", "soak", "tauri-app/src-tauri"]
 resolver = "2"
 
 [workspace.dependencies]

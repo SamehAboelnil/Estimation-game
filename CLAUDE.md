@@ -1,5 +1,19 @@
 # CLAUDE.md — Estimation Card Game (Pocket Estimation Clone)
 
+## READ FIRST — decision log and team workflow
+
+- **`docs/decisions.md` overrides this file** wherever they conflict (rules, scoring,
+  confirm/raise, Dash, Risk, seats, timeouts, brand). The rules sections below are
+  historical and partly superseded. `docs/engineering-plan.md` is the build plan.
+- The work is done by three agents in `.claude/agents/`:
+  - `product-manager` (Sonnet) owns rules and product scope; logs `D*` decisions.
+  - `principal-engineer` (Opus) owns architecture, the plan, milestone briefs
+    (`docs/milestones/Mx.md`) and code review; logs `AD*` decisions.
+  - `engineer` (Sonnet) implements one task at a time with tests and reports questions.
+- The main session facilitates: PE brief → engineer builds → questions routed to the
+  owner → PE review → facilitator verifies checks and commits. The user is consulted
+  only for user-owned decisions (brand, money, store policy) or PM/PE deadlocks.
+
 ## Project overview
 
 A cross-platform online multiplayer card game based on the Middle Eastern card game

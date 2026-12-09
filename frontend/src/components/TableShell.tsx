@@ -3,7 +3,10 @@ import { Settings, Info, Calendar } from 'lucide-react'
 import { PlayingCard } from './game/PlayingCard'
 import { PlayerAvatar } from './game/PlayerAvatar'
 import { ChatPanel } from './ChatPanel'
-import { serverHandToSorted } from '../lib/cardSort'
+import { serverCardToCardData, serverHandToSorted } from '../lib/cardSort'
+import { cardKey } from '../lib/legal'
+import type { Card } from '../types/generated/Card'
+import type { CompletedTrick } from '../types/generated/CompletedTrick'
 import { playersFromView, playersFromRoom, type SeatPlayer } from '../lib/tableHelpers'
 import { turnSeat } from '../lib/viewSelectors'
 import { useTableStore } from '../store/tableStore'
@@ -30,6 +33,16 @@ interface TableShellProps {
   showHand?: boolean
   /** Round label override (lobby shows Round 1). */
   roundLabel?: string
+  /** Keys (`cardKey`) of the cards the viewer may play; when set, others are dimmed. */
+  playable?: Set<string>
+  /** Called when a card in the hand is clicked (the caller decides what a click means). */
+  onCardClick?: (card: Card) => void
+  /** The most recent finished trick, drawn face up in the LAST TRICK box. */
+  lastTrick?: CompletedTrick | null
+  /** Local, display-only Avoid hint on the viewer's own seat. */
+  localAvoid?: boolean
+  /** Extra absolutely-positioned widgets (trump indicator, score widget). */
+  extras?: ReactNode
 }
 
 /**
@@ -37,7 +50,7 @@ interface TableShellProps {
  * (rotated so the viewer is at the bottom), the viewer's hand, chat. Reads tableStore;
  * decides nothing about the game.
  */
-export function TableShell({ testId, children, overlay, showHand = true, roundLabel }: TableShellProps) {
+export function TableShell({ testId, children, overlay, showHand = true, roundLabel, playable, onCardClick, lastTrick, localAvoid, extras }: TableShellProps) {
   const view = useTableStore((s) => s.view)
   const room = useTableStore((s) => s.room)
   const deadlineAt = useTableStore((s) => s.deadlineAt)
@@ -74,9 +87,15 @@ export function TableShell({ testId, children, overlay, showHand = true, roundLa
         <div className="rounded-lg md:rounded-xl p-1.5 sm:p-2 md:p-3" style={{ background: 'rgba(26,26,26,0.8)', border: '1px solid #333' }}>
           <p className="text-[8px] sm:text-[10px] md:text-xs" style={{ color: '#22c55e', textAlign: 'center', letterSpacing: 2, fontFamily: "'Cinzel', serif" }}>LAST TRICK</p>
           <div className="flex -space-x-1 sm:-space-x-2 mt-1">
-            {[0, 1, 2, 3].map((i) => (
-              <PlayingCard key={i} card={{ suit: 'spades', rank: 'A', id: `ph-${i}` }} faceDown small />
-            ))}
+            {lastTrick
+              ? lastTrick.cards.map((pc, i) => (
+                  <div key={cardKey(pc.card)} data-testid="last-trick-card" style={{ zIndex: i }} className="relative">
+                    <PlayingCard card={serverCardToCardData(pc.card)} small />
+                  </div>
+                ))
+              : [0, 1, 2, 3].map((i) => (
+                  <PlayingCard key={i} card={{ suit: 'spades', rank: 'A', id: `ph-${i}` }} faceDown small />
+                ))}
           </div>
         </div>
       </div>
@@ -104,7 +123,7 @@ export function TableShell({ testId, children, overlay, showHand = true, roundLa
                 bidState={p.bidState}
                 bidAmount={p.bid ?? undefined}
                 bidSuit={p.bidSuit}
-                hasAvoid={p.avoid}
+                hasAvoid={p.avoid || (localAvoid === true && p.seat === mySeat)}
                 away={p.away}
                 deadlineAt={isActing ? deadlineAt : null}
                 deadlineTotalMs={turnMs}
@@ -122,9 +141,13 @@ export function TableShell({ testId, children, overlay, showHand = true, roundLa
           <div className="flex items-end" data-testid="my-hand">
             {hand.map((card, i) => {
               const mid = (hand.length - 1) / 2
+              const server = view.hand.find((c) => serverCardToCardData(c).id === card.id)
+              const dim = playable !== undefined && server !== undefined && !playable.has(cardKey(server))
               return (
-                <div key={card.id} style={{ transform: `rotate(${(i - mid) * 2}deg) translateY(${Math.abs(i - mid) * 2}px)`, zIndex: i, marginLeft: i === 0 ? 0 : 'clamp(-20px, -2.5vw, -12px)' }} className="relative transition-transform duration-150">
-                  <PlayingCard card={card} />
+                <div key={card.id} data-testid={`hand-card-${card.id}`} data-playable={playable === undefined ? undefined : String(!dim)}
+                  style={{ transform: `rotate(${(i - mid) * 2}deg) translateY(${Math.abs(i - mid) * 2}px)`, zIndex: i, marginLeft: i === 0 ? 0 : 'clamp(-20px, -2.5vw, -12px)', opacity: dim ? 0.45 : 1, cursor: dim ? 'not-allowed' : undefined }}
+                  className="relative transition-transform duration-150">
+                  <PlayingCard card={card} onClick={onCardClick && server ? () => onCardClick(server) : undefined} />
                 </div>
               )
             })}
@@ -138,6 +161,7 @@ export function TableShell({ testId, children, overlay, showHand = true, roundLa
         </div>
       )}
 
+      {extras}
       {overlay}
       <ChatPanel playerCount={4} viewerCount={0} elapsedTime={formatTime(gameTime)} />
     </div>

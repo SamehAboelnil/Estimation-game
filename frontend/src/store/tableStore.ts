@@ -26,6 +26,8 @@ export interface TableState {
   events: Event[]
   sweep: { trick: CompletedTrick; until: number } | null
   phrases: { seat: Seat; phrase: PhraseId; at: number }[]
+  /** Last void round announced by a `RoundVoid` event (D3); the round-end screen shows its notice. */
+  voided: { round: number; nextMultiplier: number } | null
   error: ErrorMsg | null
   connect(t: GameTransport): void
   disconnect(): void
@@ -46,6 +48,7 @@ const EMPTY = {
   events: [] as Event[],
   sweep: null,
   phrases: [] as TableState['phrases'],
+  voided: null as TableState['voided'],
   error: null,
 }
 
@@ -106,13 +109,16 @@ export const useTableStore = create<TableState>((set, get) => ({
         const { view, events, deadline_ms } = m.payload
         const prev = get().view
         let sweep = get().sweep
+        let voided = get().voided
         for (const e of events) {
           if (e.type === 'TrickWon') sweep = { trick: e.payload.trick, until: now + SWEEP_MS }
+          if (e.type === 'RoundVoid') voided = { round: e.payload.round, nextMultiplier: e.payload.next_multiplier }
         }
         set((s) => ({
           view,
           events: [...s.events, ...events],
           sweep,
+          voided,
           deadlineAt: deadline_ms === null ? null : now + deadline_ms,
           previewUntil: prev === null || prev.round !== view.round ? now + PREVIEW_MS : s.previewUntil,
         }))

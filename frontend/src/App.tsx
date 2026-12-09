@@ -9,7 +9,6 @@ import { AuthScreen } from './components/screens/AuthScreen'
 import { ForgotPasswordScreen } from './components/screens/ForgotPasswordScreen'
 import { OAuthCallback } from './components/screens/OAuthCallback'
 import { ProfileScreen } from './components/screens/ProfileScreen'
-import Lobby from './pages/Lobby'
 import Leaderboard from './pages/Leaderboard'
 import Store from './pages/Store'
 import CreateGameScreen from './components/screens/CreateGameScreen'
@@ -121,7 +120,6 @@ export default function App() {
         <Route path="/setup"   element={<ProtectedRoute><GameSetup /></ProtectedRoute>} />
         <Route path="/join/:roomId" element={<ProtectedRoute><JoinByCodeScreen /></ProtectedRoute>} />
         <Route path="/game"    element={<ProtectedRoute><GameRouter /></ProtectedRoute>} />
-        <Route path="/lobby"   element={<Lobby />} />
         <Route path="/leaderboard" element={<Leaderboard />} />
         <Route path="/store"   element={<Store />} />
         {import.meta.env.DEV && (

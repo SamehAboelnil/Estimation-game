@@ -84,7 +84,7 @@ export default function Store() {
 
   async function handleBuy(item: StoreItem) {
     if (!accessToken || !user) {
-      navigate('/lobby')
+      navigate('/')
       return
     }
     setBuying(item.id)

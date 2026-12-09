@@ -28,14 +28,6 @@ vi.mock('../lib/api', () => ({
 }))
 
 vi.mock('../transport/WsTransport', () => ({ WsTransport: class { open() {} close() {} send() {} onMessage() { return () => {} } onStatus() { return () => {} } } }))
-vi.mock('../lib/ws', () => ({
-  wsClient: {
-    connect: vi.fn(),
-    disconnect: vi.fn(),
-    subscribe: vi.fn(() => vi.fn()),
-  },
-}))
-
 vi.mock('../store/authStore', () => ({
   useAuthStore: (sel: (s: unknown) => unknown) =>
     sel({ user: { username: 'Player1' } }),

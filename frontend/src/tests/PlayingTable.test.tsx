@@ -1,0 +1,88 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, fireEvent, within } from '@testing-library/react'
+import { PlayingTable } from '../components/PlayingTable'
+import { useTableStore } from '../store/tableStore'
+import { makeRoom, makeView, seedTable } from './fixtures/views'
+import type { Action } from '../types/generated/Action'
+import type { Card } from '../types/generated/Card'
+
+vi.mock('../components/ChatPanel', () => ({ ChatPanel: () => null }))
+const sound = vi.hoisted(() => vi.fn())
+vi.mock('../lib/sounds', () => ({ playSound: sound, resumeAudio: vi.fn() }))
+
+const spadeAce: Card = { suit: 'Spades', rank: 'Ace' }
+const heartTwo: Card = { suit: 'Hearts', rank: 'Two' }
+const play = (card: Card): Action => ({ type: 'Play', payload: { card } })
+const playing = (turn: number) => ({ type: 'Playing', payload: { turn } }) as const
+
+beforeEach(() => {
+  sound.mockClear()
+  useTableStore.getState().disconnect()
+})
+
+describe('PlayingTable', () => {
+  it('only playable cards are enabled; clicking one sends Play with the legal action', async () => {
+    const t = await seedTable(makeView(playing(0), [play(spadeAce)], { trump: 'Hearts' }), makeRoom('InProgress'))
+    render(<PlayingTable />)
+    expect(screen.getByTestId('hand-card-Spades-Ace').getAttribute('data-playable')).toBe('true')
+    expect(screen.getByTestId('hand-card-Hearts-Two').getAttribute('data-playable')).toBe('false')
+    fireEvent.click(screen.getByTestId('hand-card-Spades-Ace').firstElementChild as HTMLElement)
+    expect(t.sent).toEqual([{ type: 'Act', payload: { action: play(spadeAce) } }])
+  })
+
+  it('an illegal card shows only the Avoid hint and sends nothing', async () => {
+    const t = await seedTable(makeView(playing(0), [play(spadeAce)], { trump: 'Hearts' }), makeRoom('InProgress'))
+    render(<PlayingTable />)
+    fireEvent.click(screen.getByTestId('hand-card-Hearts-Two').firstElementChild as HTMLElement)
+    expect(t.sent).toEqual([])
+    expect(within(screen.getByTestId('seat-0')).getByText(/avoid/i)).toBeTruthy()
+    expect(sound).toHaveBeenCalledWith('avoid')
+  })
+
+  it('does nothing when it is not my turn', async () => {
+    const t = await seedTable(makeView(playing(2), [], { trump: 'Hearts' }), makeRoom('InProgress'))
+    render(<PlayingTable />)
+    fireEvent.click(screen.getByTestId('hand-card-Spades-Ace').firstElementChild as HTMLElement)
+    expect(t.sent).toEqual([])
+    expect(screen.queryByTestId('your-turn')).toBeNull()
+  })
+
+  it('pot shows current_trick in fixed slots; the sweep trick while active', async () => {
+    const view = makeView(playing(0), [], {
+      trump: 'Hearts',
+      current_trick: [{ seat: 1, card: { suit: 'Clubs', rank: 'Five' } }],
+    })
+    await seedTable(view, makeRoom('InProgress'))
+    const { rerender } = render(<PlayingTable />)
+    expect(within(screen.getByTestId('pot-slot-1')).getAllByText('5').length).toBeGreaterThan(0)
+    expect(screen.getByTestId('pot-slot-0').children).toHaveLength(0)
+    useTableStore.setState({
+      sweep: {
+        trick: { leader: 0, winner: 3, cards: [0, 1, 2, 3].map((seat) => ({ seat, card: { suit: 'Diamonds', rank: 'Nine' } as Card })) },
+        until: performance.now() + 60_000,
+      },
+    })
+    rerender(<PlayingTable />)
+    for (const rel of [0, 1, 2, 3]) expect(screen.getByTestId(`pot-slot-${rel}`).children).toHaveLength(1)
+  })
+
+  it('shows the trump indicator with the server balance, and the last trick face up', async () => {
+    const view = makeView(playing(1), [], {
+      trump: 'Hearts', over_under: 'Over', estimate_total: 16,
+      last_trick: { leader: 0, winner: 1, cards: [{ seat: 0, card: spadeAce }, { seat: 1, card: heartTwo }] },
+    })
+    await seedTable(view, makeRoom('InProgress'))
+    render(<PlayingTable />)
+    expect(screen.getByTestId('trump-symbol').textContent).toBe('♥')
+    expect(screen.getByTestId('trump-balance').textContent).toBe('+3')
+    expect(screen.getAllByTestId('last-trick-card')).toHaveLength(2)
+    expect(screen.getByTestId('over-under-pill').textContent).toBe('OVER')
+  })
+
+  it('Under shows a minus balance', async () => {
+    await seedTable(makeView(playing(1), [], { trump: 'NoTrump', over_under: 'Under', estimate_total: 10 }), makeRoom('InProgress'))
+    render(<PlayingTable />)
+    expect(screen.getByTestId('trump-symbol').textContent).toBe('☀')
+    expect(screen.getByTestId('trump-balance').textContent).toBe('−3')
+  })
+})

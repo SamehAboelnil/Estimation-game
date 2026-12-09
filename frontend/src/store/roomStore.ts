@@ -1,5 +1,4 @@
 import { create } from 'zustand'
-import type { SlotOccupant } from '../types/room'
 import { api } from '../lib/api'
 import { WsTransport } from '../transport/WsTransport'
 import { useAuthStore } from './authStore'
@@ -37,8 +36,6 @@ interface RoomStore {
   phase: LocalRoomPhase
   roomId: string | null
   mySlot: number | null
-  /** Legacy lobby slots (only the local player); the server's RoomState lives in tableStore. */
-  slots: SlotOccupant[]
   inviteCode: string | null
   /** Elapsed search time in seconds (0-60). */
   searchElapsed: number
@@ -65,19 +62,10 @@ interface RoomStore {
   reset: () => void
 }
 
-const EMPTY_SLOTS: SlotOccupant[] = [{ type: 'Empty' }, { type: 'Empty' }, { type: 'Empty' }, { type: 'Empty' }]
-
-function slotsWithMe(slot: number, username: string, userId = ''): SlotOccupant[] {
-  const s: SlotOccupant[] = [...EMPTY_SLOTS]
-  s[slot] = { type: 'Human', user_id: userId, username }
-  return s
-}
-
 const INITIAL = {
   phase: 'idle' as LocalRoomPhase,
   roomId: null,
   mySlot: null,
-  slots: [...EMPTY_SLOTS],
   inviteCode: null,
   searchElapsed: 0,
   showExitConfirm: false,
@@ -133,7 +121,6 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
         inviteCode: result.invite_code,
         turnSeconds: result.turn_seconds,
         isHost: true,
-        slots: slotsWithMe(mySlot, opts.username),
         showInvitePanel: result.invite_code !== null,
       })
       connectTable(result.room_id)
@@ -172,7 +159,6 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
         roomId: result.room_id,
         mySlot: result.slot,
         inviteCode: result.invite_code,
-        slots: slotsWithMe(result.slot, username, userId),
       })
       connectTable(result.room_id)
     } catch (err) {
@@ -191,7 +177,6 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
         mySlot: 0,
         inviteCode: result.invite_code,
         isHost: true,
-        slots: slotsWithMe(0, username),
       })
       connectTable(result.room_id)
     } catch (err) {
@@ -208,7 +193,6 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
         roomId: result.room_id,
         mySlot: result.slot,
         inviteCode,
-        slots: slotsWithMe(result.slot, username),
       })
       connectTable(result.room_id)
     } catch (err) {
@@ -224,7 +208,6 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
         phase: 'joined',
         roomId: result.room_id,
         mySlot: result.slot,
-        slots: slotsWithMe(result.slot, username),
       })
       connectTable(result.room_id)
     } catch (err) {
@@ -242,7 +225,6 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
         roomId: result.room_id,
         mySlot: result.slot,
         inviteCode: code,
-        slots: slotsWithMe(result.slot, username),
       })
       connectTable(result.room_id)
     } catch (err) {
@@ -254,7 +236,7 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
   leaveRoom: async () => {
     stopSearchTimer()
     useTableStore.getState().leave()
-    set({ ...INITIAL, slots: [...EMPTY_SLOTS] })
+    set({ ...INITIAL })
   },
 
   setShowExitConfirm: (v) => set({ showExitConfirm: v }),
@@ -263,6 +245,6 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
   reset: () => {
     stopSearchTimer()
     useTableStore.getState().disconnect()
-    set({ ...INITIAL, slots: [...EMPTY_SLOTS] })
+    set({ ...INITIAL })
   },
 }))

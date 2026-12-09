@@ -4,24 +4,31 @@ import { PlayingCard, CardData, Suit } from "./PlayingCard";
 import { PlayerAvatar } from "./PlayerAvatar";
 import { ChatPanel } from "../ChatPanel";
 import { serverHandToSorted } from "../../lib/cardSort";
-import { playersFromSlots } from "../../lib/tableHelpers";
-import { useGameStore } from "../../store/gameStore";
-import { useRoomStore } from "../../store/roomStore";
-import { wsClient } from "../../lib/ws";
+import { playersFromRoom } from "../../lib/tableHelpers";
+import { callGrid, dashChoices, passAction } from "../../lib/legal";
+import { uiPhaseOf } from "../../lib/viewSelectors";
+import { useTableStore } from "../../store/tableStore";
+
+/** Legacy phase names this static layout switches on, derived from the server view (never stored). */
+type LegacyPhase = 'start' | 'preview' | 'roundEnd' | 'gameEnd' | 'dash' | 'bidding' | 'playing';
 
 export function GameTableScreen() {
-  const uiPhase    = useGameStore((s) => s.uiPhase);
-  const gameState  = useGameStore((s) => s.gameState);
-  const myPosition = useGameStore((s) => s.myPosition);
-  const slots      = useRoomStore((s) => s.slots);
+  const view = useTableStore((s) => s.view);
+  const room = useTableStore((s) => s.room);
+  const act = useTableStore((s) => s.act);
+  const phase = uiPhaseOf(room, view, null, 0);
+  const uiPhase: LegacyPhase = phase === 'dash' ? 'dash' : phase === 'auction' ? 'bidding' : phase === 'playing' ? 'playing' : phase === 'preview' ? 'preview' : phase === 'roundEnd' ? 'roundEnd' : phase === 'gameEnd' ? 'gameEnd' : 'start';
 
-  const roundNumber = gameState?.round_number ?? 1;
+  const roundNumber = view?.round ?? 1;
 
-  const players = useMemo(() => playersFromSlots(slots), [slots]);
+  const players = useMemo(
+    () => playersFromRoom(room).map((p) => ({ ...p, name: p.name === '' ? '...' : p.name })),
+    [room]
+  );
 
   const hand: CardData[] = useMemo(
-    () => serverHandToSorted(gameState?.players[myPosition]?.hand ?? []),
-    [gameState, myPosition]
+    () => serverHandToSorted(view?.hand ?? []),
+    [view]
   );
 
   const [lastTrick] = useState<CardData[]>([]);
@@ -37,16 +44,20 @@ export function GameTableScreen() {
   const formatTime = (s: number) =>
     `${Math.floor(s / 60).toString().padStart(2, "0")}:${(s % 60).toString().padStart(2, "0")}`;
 
+  // Controls send only actions the server listed in view.legal_actions (D8).
   function handlePass() {
-    wsClient.send({ type: 'PlaceBid', payload: { bid: 'Pass' } });
+    const a = view ? passAction(view) : undefined;
+    if (a) act(a);
   }
 
   function handleCall() {
-    wsClient.send({ type: 'PlaceBid', payload: { bid: { Call: { num: bidValue, suit: null } } } });
+    const a = view ? callGrid(view).get(`${bidValue}:NoTrump`) : undefined;
+    if (a) act(a);
   }
 
   function handleDashYes() {
-    wsClient.send({ type: 'PlaceBid', payload: { bid: 'Dash' } });
+    const a = view ? dashChoices(view).dash : undefined;
+    if (a) act(a);
   }
 
   return (
@@ -107,7 +118,7 @@ export function GameTableScreen() {
 
         {/* Center phase content */}
         <div className="flex flex-col items-center gap-2">
-          {(uiPhase === 'start' || uiPhase === 'dealing' || uiPhase === 'preview' || uiPhase === 'roundEnd' || uiPhase === 'gameEnd') && (
+          {(uiPhase === 'start' || uiPhase === 'preview' || uiPhase === 'roundEnd' || uiPhase === 'gameEnd') && (
             <>
               <div className="flex items-center gap-0 opacity-20 text-5xl sm:text-6xl md:text-7xl lg:text-8xl">
                 <span>♠</span><span style={{ color: "#ef4444" }}>♥</span>

@@ -1,7 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useRoomStore, useRoomPhase } from '../store/roomStore'
 import { useTableStore } from '../store/tableStore'
-import { uiPhaseOf } from '../lib/viewSelectors'
+import { useNavigate } from 'react-router-dom'
+import { uiPhaseOf, seatNames } from '../lib/viewSelectors'
+import { useGameSounds } from '../hooks/useGameSounds'
 import { confirmChoices, estimateChoices } from '../lib/legal'
 import { useStartCountdown } from '../hooks/useStartCountdown'
 import { WaitingTable } from './WaitingTable'
@@ -14,6 +16,8 @@ import { CountdownOverlay } from './game/CountdownOverlay'
 import { DealingScreen } from './game/DealingScreen'
 import { WinnerConfirmModal } from './game/WinnerConfirmModal'
 import { EstimationModal } from './game/EstimationModal'
+import { RoundEndScoreboard } from './game/RoundEndScoreboard'
+import { GameEndScoreboard } from './game/GameEndScoreboard'
 
 const ERROR_TOAST_MS = 4000
 
@@ -44,6 +48,23 @@ function StartingTable({ startsInMs }: { startsInMs: number | null }) {
   )
 }
 
+/** Final standings; Home leaves the room (explicit Leave, D27) and returns to the start screen. */
+function GameEndView() {
+  const view = useTableStore((s) => s.view)
+  const room = useTableStore((s) => s.room)
+  const leaveRoom = useRoomStore((s) => s.leaveRoom)
+  const navigate = useNavigate()
+  if (view === null || view.final_result === null) return null
+  return (
+    <GameEndScoreboard
+      result={view.final_result}
+      names={seatNames(room)}
+      mySeat={view.seat}
+      onHome={() => { void leaveRoom().then(() => navigate('/')) }}
+    />
+  )
+}
+
 /** Picks the screen from `uiPhaseOf(room, view, previewUntil, now)`. Never stores the phase. */
 export function GameRouter() {
   const room = useTableStore((s) => s.room)
@@ -55,6 +76,8 @@ export function GameRouter() {
   const act = useTableStore((s) => s.act)
   const isHost = useRoomStore((s) => s.isHost)
   const roomPhase = useRoomPhase()
+  const voided = useTableStore((s) => s.voided)
+  useGameSounds()
   const now = useNow(previewUntil)
   const phase = uiPhaseOf(room, view, previewUntil, now)
 
@@ -143,10 +166,23 @@ export function GameRouter() {
       )
     }
 
-    // Play and the two scoreboards are rewired onto tableStore in M5-T5.
     case 'playing':
-    case 'roundEnd':
-    case 'gameEnd':
       return withChrome(<PlayingTable />)
+
+    case 'roundEnd':
+      if (view === null) return withChrome(null)
+      return withChrome(
+        <RoundEndScoreboard
+          round={view.round}
+          totalRounds={view.total_rounds}
+          result={view.last_result !== null && view.last_result.round === view.round ? view.last_result : null}
+          voided={voided !== null && voided.round === view.round ? voided : null}
+          names={seatNames(room)}
+          mySeat={view.seat}
+        />,
+      )
+
+    case 'gameEnd':
+      return withChrome(<GameEndView />)
   }
 }

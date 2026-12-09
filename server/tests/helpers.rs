@@ -3,20 +3,19 @@
 // included as a module by the other test files via `mod helpers;`.
 #![allow(dead_code)]
 
-use std::{collections::HashMap, sync::Arc, time::Duration};
+use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
 use reqwest::Client;
 use serde_json::{json, Value};
 use sqlx::PgPool;
 use tokio::net::TcpListener;
-use tokio::sync::RwLock;
 use tokio_tungstenite::{
     connect_async, tungstenite::Message, MaybeTlsStream, WebSocketStream,
 };
 use uuid::Uuid;
 
-use server::{config::Config, create_app, state::AppState};
+use server::{config::Config, create_app, room::{recorder::spawn_recorder, RoomTimings}, state::AppState};
 use sqlx::Row;
 
 // ── Constants ─────────────────────────────────────────────────────────────────
@@ -79,6 +78,16 @@ impl TestApp {
     /// Spins up the full Axum server on a random port.
     /// Requires PostgreSQL (`estimation` DB) and Redis to be running.
     pub async fn spawn() -> Self {
+        Self::spawn_with(RoomTimings::instant()).await
+    }
+
+    /// Rooms start instantly but bots never move, so started games stay `InProgress`.
+    pub async fn spawn_slow() -> Self {
+        Self::spawn_with(RoomTimings { bot_move: Duration::from_secs(3600), ..RoomTimings::instant() }).await
+    }
+
+    /// Like `spawn`, with explicit room timings.
+    pub async fn spawn_with(timings: RoomTimings) -> Self {
         let db = test_pool().await;
 
         let redis_url = test_redis_url();
@@ -90,7 +99,9 @@ impl TestApp {
         let state = AppState {
             pool: db.clone(),
             redis,
-            rooms: Arc::new(RwLock::new(HashMap::new())),
+            rooms: Default::default(),
+            timings,
+            recorder: spawn_recorder(db.clone()),
             cfg: Config {
                 database_url: test_database_url(),
                 redis_url,
@@ -243,107 +254,57 @@ pub async fn send_json(ws: &mut WsStream, msg: Value) {
         .expect("WS send failed");
 }
 
-// ── Room helpers ──────────────────────────────────────────────────────────────
+// ── Room REST helpers ─────────────────────────────────────────────────────────
 
-/// Registers 4 players, connects them all to the same room, and waits until
-/// every stream has received the `GameState` broadcast that fires when the
-/// room fills. Returns `(streams, user_ids, room_id)`.
-///
-/// Player order is deterministic: position 0 = first to connect, etc.
-/// After this call each stream is positioned just past the initial GameState
-/// with no leftover messages.
-pub async fn setup_full_room(
+/// Sends a request with a bearer token and returns `(status, json body)`.
+pub async fn api(
     app: &TestApp,
-) -> ([WsStream; 4], [String; 4], Uuid) {
-    let room_id = Uuid::new_v4();
-    let mut user_ids = Vec::with_capacity(4);
-    let mut tokens = Vec::with_capacity(4);
-
-    for i in 0..4 {
-        let (uid, tok) = register_user(app, &format!("p{i}")).await;
-        user_ids.push(uid);
-        tokens.push(tok);
+    method: reqwest::Method,
+    path: &str,
+    token: &str,
+    body: Option<Value>,
+) -> (u16, Value) {
+    let mut req = app
+        .http
+        .request(method, format!("{}{path}", app.address))
+        .bearer_auth(token);
+    if let Some(b) = body {
+        req = req.json(&b);
     }
-
-    // Connect one player at a time and yield between each so the server's
-    // handle_socket task runs to completion before the next player connects.
-    // This guarantees room.order == [p0, p1, p2, p3] (deterministic positions).
-    let mut pre_streams = Vec::with_capacity(4);
-    for token in &tokens {
-        pre_streams.push(connect_ws(&app.ws_address, token, room_id).await);
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-
-    // Drain each stream sequentially. The last player's handle_socket already
-    // ran (due to the sleep above), so GameState is already in the TCP buffer.
-    // After finding GameState, drain any trailing catch-up messages (these are
-    // sent to the joining player outside the lock, so they can arrive after
-    // GameState when the room fills on the 4th connect).
-    let mut streams = Vec::with_capacity(4);
-    for mut ws in pre_streams {
-        recv_until(&mut ws, "GameState", 5_000).await;
-        while recv_next(&mut ws, 100).await.is_some() {}
-        streams.push(ws);
-    }
-
-    let mut it = streams.into_iter();
-    let s = [
-        it.next().unwrap(),
-        it.next().unwrap(),
-        it.next().unwrap(),
-        it.next().unwrap(),
-    ];
-    let mut uid_it = user_ids.into_iter();
-    let ids = [
-        uid_it.next().unwrap(),
-        uid_it.next().unwrap(),
-        uid_it.next().unwrap(),
-        uid_it.next().unwrap(),
-    ];
-    (s, ids, room_id)
+    let res = req.send().await.expect("request failed");
+    let status = res.status().as_u16();
+    (status, res.json().await.unwrap_or(Value::Null))
 }
 
-/// Drives the bidding phase to completion using bids [Pass,Pass,Pass,Call(4,null)].
-/// Dealer is always position 0 after `start_game`, so bidding order is 1→2→3→0.
-/// Waits for a GameState confirmation after each bid.
-/// Returns the final GameState payload (phase should be "Playing").
-pub async fn complete_bidding(streams: &mut [WsStream; 4]) -> Value {
-    // Bidding starts left of dealer (position 1) and wraps: 1, 2, 3, 0.
-    // pos 1 opens with Call(4), others Pass — total bids = 4 (under, not 13).
-    let order: [usize; 4] = [1, 2, 3, 0];
-    let bids: [Value; 4] = [
-        json!({"Call": {"num": 4, "suit": null}}), // player 1 opens
-        json!("Pass"),
-        json!("Pass"),
-        json!("Pass"),
-    ];
+/// `POST /api/rooms`.
+pub async fn create_room(app: &TestApp, token: &str, body: Value) -> (u16, Value) {
+    api(app, reqwest::Method::POST, "/api/rooms", token, Some(body)).await
+}
 
-    let mut last_gs = Value::Null;
-    for (step, &pos) in order.iter().enumerate() {
-        send_json(
-            &mut streams[pos],
-            json!({
-                "type": "PlaceBid",
-                "payload": { "bid": bids[step] }
-            }),
-        )
-        .await;
+/// `POST /api/rooms/:id/join`.
+pub async fn join_room(app: &TestApp, token: &str, room_id: &str) -> (u16, Value) {
+    api(app, reqwest::Method::POST, &format!("/api/rooms/{room_id}/join"), token, Some(json!({}))).await
+}
 
-        // Each bid broadcasts GameState to all players, so streams accumulate
-        // stale GameStates from earlier bids. Drain until no more arrive within
-        // 100 ms, keeping the latest one (which reflects this bid's outcome).
-        if let Some(mut gs) =
-            recv_until(&mut streams[pos], "GameState", 2_000).await
-        {
-            loop {
-                match recv_next(&mut streams[pos], 100).await {
-                    Some(v) if v["type"] == "GameState" => { gs = v; }
-                    Some(_) => {}
-                    None => break,
-                }
-            }
-            last_gs = gs;
-        }
-    }
-    last_gs
+/// `POST /api/rooms/quick-join`.
+pub async fn quick_join(app: &TestApp, token: &str) -> (u16, Value) {
+    api(app, reqwest::Method::POST, "/api/rooms/quick-join", token, Some(json!({}))).await
+}
+
+/// `GET /api/rooms/:id`.
+pub async fn get_room(app: &TestApp, token: &str, room_id: &str) -> (u16, Value) {
+    api(app, reqwest::Method::GET, &format!("/api/rooms/{room_id}"), token, None).await
+}
+
+/// Grants closed-beta access to a user.
+pub async fn set_beta(db: &PgPool, user_id: &str) {
+    let id: Uuid = user_id.parse().expect("user id");
+    server::db::users::set_beta_access(db, id, true).await.expect("set beta");
+}
+
+/// Registers a user with beta access; returns `(user_id, token)`.
+pub async fn register_beta_user(app: &TestApp, name: &str) -> (String, String) {
+    let (id, token) = register_user(app, name).await;
+    set_beta(&app.db, &id).await;
+    (id, token)
 }

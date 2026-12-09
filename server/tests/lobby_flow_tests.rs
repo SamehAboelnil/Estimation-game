@@ -1,31 +1,11 @@
-//! Integration tests for the lobby join/start flow.
-//!
-//! Covered scenarios:
-//!   1. First player to join a room receives exactly one `PlayerJoined` message.
-//!   2. A reconnecting player does NOT receive an extra `PlayerJoined` broadcast
-//!      (fixes the "shows 2 players on create" bug).
-//!   3. When 4 players join sequentially, every player receives `GameState` and
-//!      the room transitions to InGame (fixes the "game never starts" bug).
-//!   4. A player that reconnects mid-game receives the current `GameState` as
-//!      a catch-up message instead of a spurious `PlayerJoined`.
-
+//! Lobby join/start/reconnect flow over the AD20 protocol.
 mod helpers;
 
-use std::time::Duration;
-use futures_util::StreamExt;
-use tokio_tungstenite::{connect_async, tungstenite::Message};
+use helpers::{connect_ws, create_room, join_room, recv_next, recv_until, register_user, TestApp};
+use serde_json::{json, Value};
 use uuid::Uuid;
 
-use helpers::{connect_ws, recv_next, recv_until, setup_full_room, TestApp};
-
-// ── helpers ───────────────────────────────────────────────────────────────────
-
-/// Drain all messages from `ws` that arrive within `window_ms`.
-/// Returns every message received as a Vec of JSON values.
-async fn drain(
-    ws: &mut helpers::WsStream,
-    window_ms: u64,
-) -> Vec<serde_json::Value> {
+async fn drain(ws: &mut helpers::WsStream, window_ms: u64) -> Vec<Value> {
     let mut msgs = Vec::new();
     while let Some(v) = recv_next(ws, window_ms).await {
         msgs.push(v);
@@ -33,177 +13,71 @@ async fn drain(
     msgs
 }
 
-/// Count messages of a given type in a slice.
-fn count_type(msgs: &[serde_json::Value], t: &str) -> usize {
+fn count_type(msgs: &[Value], t: &str) -> usize {
     msgs.iter().filter(|v| v["type"] == t).count()
 }
 
-// ── tests ─────────────────────────────────────────────────────────────────────
-
-/// The creator of a room connects and should see exactly **one** `PlayerJoined`
-/// for themselves — not two (which would happen if the server also sent one on
-/// reconnect, or the client opened the socket twice).
+/// Creator connects: exactly one `RoomState` showing themselves at seat 0, no `View`.
 #[tokio::test]
-async fn first_player_sees_exactly_one_player_joined() {
+async fn creator_connect_sends_one_room_state() {
     let app = TestApp::spawn().await;
-    let (_, token) = helpers::register_user(&app, "solo").await;
-    let room_id = Uuid::new_v4();
-
-    let mut ws = connect_ws(&app.ws_address, &token, room_id).await;
-
-    // Give the server time to process the join and send all messages.
-    let msgs = drain(&mut ws, 500).await;
-
-    assert_eq!(
-        count_type(&msgs, "PlayerJoined"),
-        1,
-        "creator must receive exactly 1 PlayerJoined, got: {:?}",
-        msgs.iter().map(|v| v["type"].as_str()).collect::<Vec<_>>()
-    );
+    let (uid, tok) = register_user(&app, "lf_solo").await;
+    let (_, created) = create_room(&app, &tok, json!({})).await;
+    let room_id: Uuid = created["data"]["room_id"].as_str().unwrap().parse().unwrap();
+    let mut ws = connect_ws(&app.ws_address, &tok, room_id).await;
+    let msgs = drain(&mut ws, 200).await;
+    assert_eq!(count_type(&msgs, "RoomState"), 1);
+    assert_eq!(count_type(&msgs, "View"), 0);
+    let seats = &msgs[0]["payload"]["seats"];
+    assert_eq!(seats[0]["Human"]["user_id"].as_str().unwrap(), uid);
+    assert_eq!(seats[0]["Human"]["connected"], true);
+    assert_eq!(seats[1], "Empty");
 }
 
-/// Simulating what happens when the React effect re-runs and calls connect()
-/// again on the same room: the second socket (same user, same room) is treated
-/// as a reconnect. The server must NOT broadcast another `PlayerJoined`.
+/// Four humans: every seat receives its own `View` with the right seat number.
 #[tokio::test]
-async fn reconnect_does_not_broadcast_player_joined() {
-    let app = TestApp::spawn().await;
-    let (_, token) = helpers::register_user(&app, "reconnector").await;
-    let room_id = Uuid::new_v4();
-
-    // First connection — should receive 1 PlayerJoined.
-    let mut ws1 = connect_ws(&app.ws_address, &token, room_id).await;
-    let msgs1 = drain(&mut ws1, 400).await;
-    assert_eq!(count_type(&msgs1, "PlayerJoined"), 1, "first connect: expected 1 PlayerJoined");
-
-    // Second connection (same user, same room — simulates effect re-run).
-    let url = format!("{}/ws?token={}&room_id={}", app.ws_address, token, room_id);
-    let (mut ws2, _) = connect_async(&url).await.expect("reconnect failed");
-
-    // Drain messages that arrive on the NEW socket (catch-up only).
-    let mut catchup = Vec::new();
-    for _ in 0..10 {
-        match tokio::time::timeout(Duration::from_millis(300), ws2.next()).await {
-            Ok(Some(Ok(Message::Text(t)))) => {
-                if let Ok(v) = serde_json::from_str::<serde_json::Value>(&t) {
-                    catchup.push(v);
-                }
-            }
-            _ => break,
-        }
+async fn four_players_all_receive_their_view() {
+    let app = TestApp::spawn_slow().await;
+    let (_, host) = register_user(&app, "lf_h").await;
+    let (_, created) = create_room(&app, &host, json!({})).await;
+    let room_id_s = created["data"]["room_id"].as_str().unwrap().to_string();
+    let room_id: Uuid = room_id_s.parse().unwrap();
+    let mut tokens = vec![host];
+    for i in 1..4 {
+        let (_, t) = register_user(&app, &format!("lf_{i}")).await;
+        assert_eq!(join_room(&app, &t, &room_id_s).await.0, 200);
+        tokens.push(t);
     }
-
-    assert_eq!(
-        count_type(&catchup, "PlayerJoined"),
-        0,
-        "reconnect must NOT send PlayerJoined, got: {:?}",
-        catchup.iter().map(|v| v["type"].as_str()).collect::<Vec<_>>()
-    );
-
-    // Also verify the first socket did NOT receive a second PlayerJoined.
-    let extra = drain(&mut ws1, 300).await;
-    assert_eq!(
-        count_type(&extra, "PlayerJoined"),
-        0,
-        "original socket must not receive a second PlayerJoined on peer reconnect"
-    );
-}
-
-/// When 4 distinct players join the same room sequentially, the server auto-
-/// starts the game and every player receives a `GameState` message.
-/// This is the primary "game never starts" regression test.
-#[tokio::test]
-async fn four_players_join_and_all_receive_game_state() {
-    let app = TestApp::spawn().await;
-    let room_id = Uuid::new_v4();
-
-    let mut streams = Vec::with_capacity(4);
-    for i in 0..4_usize {
-        let (_, token) = helpers::register_user(&app, &format!("player{i}")).await;
-        let ws = connect_ws(&app.ws_address, &token, room_id).await;
-        streams.push(ws);
-        // Small yield so the server processes each join before the next arrives.
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-
-    // Every player must receive GameState.
-    for (i, ws) in streams.iter_mut().enumerate() {
-        let gs = recv_until(ws, "GameState", 5_000).await;
-        assert!(
-            gs.is_some(),
-            "player {i} did not receive GameState after room became full"
-        );
+    for (i, t) in tokens.iter().enumerate() {
+        let mut ws = connect_ws(&app.ws_address, t, room_id).await;
+        let view = recv_until(&mut ws, "View", 5_000).await.expect("View");
+        assert_eq!(view["payload"]["view"]["seat"], i);
+        assert_eq!(view["payload"]["view"]["hand"].as_array().map(|h| h.len()), Some(13));
     }
 }
 
-/// After all 4 players receive `GameState`, the room is `InGame`. No player
-/// should see a spurious extra `PlayerJoined` that could inflate their lobby
-/// counter to 5 or confuse the UI.
+/// A reconnect mid-game gets `RoomState` and the current `View` (empty events), nothing else.
 #[tokio::test]
-async fn no_spurious_player_joined_after_game_start() {
-    let app = TestApp::spawn().await;
-    let (mut streams, _, _) = setup_full_room(&app).await;
-
-    for (i, ws) in streams.iter_mut().enumerate() {
-        // All catch-up has been drained by setup_full_room; nothing extra should arrive.
-        let leftover = drain(ws, 200).await;
-        assert_eq!(
-            count_type(&leftover, "PlayerJoined"),
-            0,
-            "player {i} received unexpected PlayerJoined after game start: {:?}",
-            leftover
-        );
+async fn reconnect_mid_game_receives_view() {
+    let app = TestApp::spawn_slow().await;
+    let (_, host) = register_user(&app, "lf_rc_h").await;
+    let (_, created) = create_room(&app, &host, json!({})).await;
+    let room_id_s = created["data"]["room_id"].as_str().unwrap().to_string();
+    let room_id: Uuid = room_id_s.parse().unwrap();
+    for i in 1..4 {
+        let (_, t) = register_user(&app, &format!("lf_rc_{i}")).await;
+        join_room(&app, &t, &room_id_s).await;
     }
-}
+    let ws1 = connect_ws(&app.ws_address, &host, room_id).await;
+    let mut ws1 = ws1;
+    recv_until(&mut ws1, "View", 5_000).await.expect("first View");
+    drop(ws1);
 
-/// A player that disconnects and reconnects mid-game must:
-///   a) receive `GameState` as catch-up so the UI can restore itself, and
-///   b) NOT cause a new `PlayerJoined` broadcast to the other players.
-///      (The reconnecting player may receive catch-up `PlayerJoined` messages
-///       for the *other* players — that is correct behaviour.)
-#[tokio::test]
-async fn reconnect_mid_game_receives_game_state() {
-    let app = TestApp::spawn().await;
-    let room_id = Uuid::new_v4();
-
-    let mut tokens = Vec::with_capacity(4);
-    for i in 0..4_usize {
-        let (_, token) = helpers::register_user(&app, &format!("mid{i}")).await;
-        tokens.push(token);
-    }
-
-    let mut streams = Vec::with_capacity(4);
-    for token in &tokens {
-        streams.push(connect_ws(&app.ws_address, token, room_id).await);
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-
-    // Wait for GameState on all streams (game has started).
-    for ws in streams.iter_mut() {
-        recv_until(ws, "GameState", 5_000).await;
-        while recv_next(ws, 100).await.is_some() {}
-    }
-
-    // Player 0 reconnects — streams[1..3] must NOT receive a new PlayerJoined.
-    let url = format!("{}/ws?token={}&room_id={}", app.ws_address, tokens[0], room_id);
-    let (mut reconnected, _) = connect_async(&url).await.expect("reconnect failed");
-
-    // (a) Reconnecting player gets GameState.
-    let catchup = drain(&mut reconnected, 800).await;
-    assert!(
-        catchup.iter().any(|v| v["type"] == "GameState"),
-        "reconnecting mid-game must deliver GameState catch-up, got: {:?}",
-        catchup.iter().map(|v| &v["type"]).collect::<Vec<_>>()
-    );
-
-    // (b) Other already-connected players must NOT get an extra PlayerJoined.
-    for (i, s) in streams.iter_mut().enumerate().skip(1) {
-        let extra = drain(s, 300).await;
-        assert_eq!(
-            count_type(&extra, "PlayerJoined"),
-            0,
-            "player {i} must not receive PlayerJoined when player 0 reconnects, got: {:?}",
-            extra
-        );
-    }
+    let mut ws2 = connect_ws(&app.ws_address, &host, room_id).await;
+    let msgs = drain(&mut ws2, 300).await;
+    assert!(count_type(&msgs, "RoomState") >= 1);
+    let views: Vec<&Value> = msgs.iter().filter(|m| m["type"] == "View").collect();
+    assert_eq!(views.len(), 1);
+    assert_eq!(views[0]["payload"]["events"], json!([]));
+    assert_eq!(views[0]["payload"]["view"]["seat"], 0);
 }

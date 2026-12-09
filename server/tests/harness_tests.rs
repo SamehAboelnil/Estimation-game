@@ -11,5 +11,5 @@ async fn test_pool_connects_and_has_migrations() {
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert!(n >= 7, "expected >= 7 migrations, got {n}");
+    assert!(n >= 8, "expected >= 8 migrations, got {n}");
 }

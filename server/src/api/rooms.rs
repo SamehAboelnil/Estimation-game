@@ -1,80 +1,41 @@
+//! Room REST endpoints (AD22). Identity comes from the JWT (`AuthUser`); the actor owns all
+//! seating rules, so these handlers only translate between HTTP and `RoomCmd`.
 use axum::{
     extract::{Path, State},
     Json,
 };
 use rand::distributions::Alphanumeric;
 use rand::{thread_rng, Rng};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use tokio::sync::oneshot;
 use uuid::Uuid;
 use crate::{
+    auth::AuthUser,
+    db,
     error::AppError,
+    room::{spawn_room, JoinError, RoomCmd, RoomConfig, RoomDeps, RoomHandle, RoomSummary, SeatUser, SeedSource},
     state::AppState,
-    ws::{
-        messages::SlotOccupant,
-        room::{Room, RoomStatus, RoomSummary},
-    },
+    ws::protocol::RoomStatus,
 };
 
 // ── Request bodies ────────────────────────────────────────────────────────────
 
+/// Body of `POST /rooms`. Unknown fields (legacy `username`, `user_id`) are ignored.
 #[derive(Deserialize)]
 pub struct CreateRoomBody {
     #[serde(default)]
     pub is_private: bool,
     #[serde(default = "default_turn_seconds")]
     pub turn_seconds: u16,
-    #[serde(default = "default_chat_enabled")]
-    pub chat_enabled: bool,
-    /// Creator's display name — used to fill slot 0 immediately (no WS required).
-    pub username: Option<String>,
-    /// Creator's UUID from their JWT — must match the `sub` claim so the WS
-    /// handler can recognise them as the room creator when they connect.
-    pub user_id: Option<Uuid>,
 }
 
 fn default_turn_seconds() -> u16 { 10 }
-fn default_chat_enabled() -> bool { true }
 
-/// Response body for `POST /rooms`.
-#[derive(Serialize)]
-struct CreateRoomResponse {
-    room_id: Uuid,
-    invite_code: Option<String>,
-    is_private: bool,
-    turn_seconds: u16,
-    status: &'static str,
-    /// Slot index the creator occupies (always 0).
-    slot: usize,
-}
-
-#[derive(Deserialize)]
-pub struct QuickJoinBody {
-    /// Display name of the joining player.
-    pub username: String,
-    /// UUID of the joining user (from JWT claims; passed by caller for now).
-    pub user_id: Option<Uuid>,
-}
-
+/// Body of the join-by-code endpoints.
 #[derive(Deserialize)]
 pub struct JoinByCodeBody {
     pub invite_code: String,
-    pub username: String,
-    pub user_id: Option<Uuid>,
-}
-
-#[derive(Deserialize)]
-pub struct JoinByRoomIdBody {
-    pub username: String,
-    pub user_id: Option<Uuid>,
-}
-
-#[derive(Deserialize)]
-pub struct JoinByCodeOnlyBody {
-    pub invite_code: String,
-    pub username: String,
-    pub user_id: Option<Uuid>,
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -92,546 +53,257 @@ fn generate_invite_code() -> String {
     format!("{}-{}", part(), part())
 }
 
-/// Generate an invite code that is unique across all active rooms.
-fn generate_unique_invite_code(rooms: &HashMap<Uuid, Room>) -> String {
+/// Snapshot of every live room's summary.
+async fn summaries(state: &AppState) -> Vec<(RoomHandle, RoomSummary)> {
+    let rooms = state.rooms.read().await;
+    rooms.values().map(|h| (h.clone(), h.summary.borrow().clone())).collect()
+}
+
+/// Generate an invite code that no live room uses.
+async fn generate_unique_invite_code(state: &AppState) -> String {
     loop {
         let code = generate_invite_code();
-        let taken = rooms.values().any(|r| {
-            matches!(r.status, RoomStatus::Waiting | RoomStatus::Starting | RoomStatus::InProgress)
-                && r.invite_code.as_deref() == Some(&code)
-        });
+        let taken = summaries(state).await.iter().any(|(_, s)| s.invite_code.as_deref() == Some(&code));
         if !taken { return code; }
+    }
+}
+
+/// Loads the caller as a seatable user; a token for a deleted account is a 401.
+async fn seat_user(state: &AppState, user_id: Uuid) -> Result<SeatUser, AppError> {
+    let row = db::users::get_by_id(&state.pool, user_id).await?.ok_or(AppError::Unauthorized)?;
+    let beta = db::users::has_beta_access(&state.pool, user_id).await?;
+    Ok(SeatUser { user_id, username: row.username, beta })
+}
+
+async fn handle_of(state: &AppState, room_id: Uuid) -> Result<RoomHandle, AppError> {
+    state.rooms.read().await.get(&room_id).cloned().ok_or(AppError::NotFound)
+}
+
+/// Asks the actor to seat `user`; a vanished actor counts as `Closed`.
+async fn join_room(handle: &RoomHandle, user: SeatUser) -> Result<usize, JoinError> {
+    let (reply, rx) = oneshot::channel();
+    handle.tx.send(RoomCmd::Join { user, reply }).await.map_err(|_| JoinError::Closed)?;
+    rx.await.map_err(|_| JoinError::Closed)?.map(|s| s.index())
+}
+
+fn conflict(e: JoinError) -> AppError {
+    match e {
+        JoinError::Full => AppError::Conflict("ROOM_FULL".into()),
+        JoinError::Started => AppError::Conflict("GAME_STARTED".into()),
+        JoinError::NotInRoom | JoinError::Closed => AppError::NotFound,
+    }
+}
+
+fn bad_request(e: JoinError) -> AppError {
+    match e {
+        JoinError::Full => AppError::BadRequest("ROOM_FULL".into()),
+        JoinError::Started => AppError::BadRequest("GAME_STARTED".into()),
+        JoinError::NotInRoom | JoinError::Closed => AppError::NotFound,
+    }
+}
+
+fn status_str(s: RoomStatus) -> &'static str {
+    match s {
+        RoomStatus::Starting => "starting",
+        _ => "waiting",
+    }
+}
+
+fn deps(state: &AppState) -> RoomDeps {
+    RoomDeps {
+        registry: state.rooms.clone(),
+        timings: state.timings,
+        seeds: SeedSource::Os,
+        recorder: state.recorder.clone(),
     }
 }
 
 // ── Handlers ──────────────────────────────────────────────────────────────────
 
 /// `GET /rooms` — lists all open (Waiting) public rooms.
-pub async fn list_rooms(State(state): State<AppState>) -> Result<Json<Value>, AppError> {
-    let rooms = state.rooms.read().await;
-    let summaries: Vec<RoomSummary> = rooms
-        .values()
-        .filter(|r| r.status == RoomStatus::Waiting && !r.private)
-        .map(RoomSummary::from)
+pub async fn list_rooms(
+    State(state): State<AppState>,
+    AuthUser(_): AuthUser,
+) -> Result<Json<Value>, AppError> {
+    let open: Vec<RoomSummary> = summaries(&state)
+        .await
+        .into_iter()
+        .map(|(_, s)| s)
+        .filter(|s| s.status == RoomStatus::Waiting && !s.private)
         .collect();
-    Ok(Json(json!({ "data": summaries, "error": null })))
+    Ok(Json(json!({ "data": open, "error": null })))
 }
 
-/// `GET /rooms/:id` — returns the full summary of a specific room.
+/// `GET /rooms/:id` — returns the summary of a specific room.
 pub async fn get_room(
     State(state): State<AppState>,
+    AuthUser(_): AuthUser,
     Path(room_id): Path<Uuid>,
 ) -> Result<Json<Value>, AppError> {
-    let rooms = state.rooms.read().await;
-    let room = rooms.get(&room_id).ok_or(AppError::NotFound)?;
-    let summary = RoomSummary::from(room);
+    let handle = handle_of(&state, room_id).await?;
+    let summary = handle.summary.borrow().clone();
     Ok(Json(json!({ "data": summary, "error": null })))
 }
 
-/// `POST /rooms` — creates a new room and immediately fills slot 0 with the creator.
+/// `POST /rooms` — creates a room; the caller takes seat 0.
 pub async fn create_room(
     State(state): State<AppState>,
+    AuthUser(user_id): AuthUser,
     Json(body): Json<CreateRoomBody>,
 ) -> Result<Json<Value>, AppError> {
-    let id = Uuid::new_v4();
-    // Use the caller-supplied UUID so the WS handler (which gets user_id from
-    // the JWT) can recognise the creator as already in `order` and call
-    // `reconnect_player` rather than `add_player` (which would put them at slot 1).
-    let creator_id = body.user_id.unwrap_or_else(Uuid::new_v4);
-
-    let mut rooms = state.rooms.write().await;
-    let invite_code = if body.is_private {
-        Some(generate_unique_invite_code(&rooms))
-    } else {
-        None
+    let creator = seat_user(&state, user_id).await?;
+    let invite_code = if body.is_private { Some(generate_unique_invite_code(&state).await) } else { None };
+    let cfg = RoomConfig {
+        id: Uuid::new_v4(),
+        name: "Game".into(),
+        private: body.is_private,
+        invite_code: invite_code.clone(),
+        turn_seconds: body.turn_seconds,
+        creator,
     };
-
-    let mut room = Room::new(id, "Game".into(), body.is_private, creator_id, body.turn_seconds, body.chat_enabled);
-    room.invite_code = invite_code;
-
-    // Fill slot 0 with the creator's info (they'll connect over WS shortly).
-    let username = body.username.unwrap_or_else(|| "Host".into());
-    room.slots[0] = SlotOccupant::Human { user_id: creator_id, username };
-    room.order.push(creator_id);
-
-    let response = CreateRoomResponse {
-        room_id: id,
-        invite_code: room.invite_code.clone(),
-        is_private: room.private,
-        turn_seconds: room.turn_seconds,
-        status: "Waiting",
-        slot: 0,
-    };
-    // Start the 60-second bot auto-fill timer before inserting so we hold one lock.
-    let rooms_arc = state.rooms.clone();
-    room.schedule_bot_fill(id, rooms_arc, 60);
-    rooms.insert(id, room);
-
-    Ok(Json(json!({ "data": response, "error": null })))
+    let room_id = cfg.id;
+    spawn_room(cfg, deps(&state)).await;
+    Ok(Json(json!({
+        "data": {
+            "room_id": room_id,
+            "invite_code": invite_code,
+            "is_private": body.is_private,
+            "turn_seconds": body.turn_seconds,
+            "status": "Waiting",
+            "slot": 0,
+        },
+        "error": null
+    })))
 }
 
-/// `POST /rooms/quick-join` — atomically claims a slot in an existing Waiting room,
-/// or creates a new public room if none are available.
-///
-/// Returns `{ room_id, slot, invite_code }` so the caller can open a WebSocket.
+/// `POST /rooms/quick-join` — beta users only (D23). Seats the caller in an all-beta public
+/// Waiting room, or creates a new public room.
 pub async fn quick_join(
     State(state): State<AppState>,
-    Json(body): Json<QuickJoinBody>,
+    AuthUser(user_id): AuthUser,
 ) -> Result<Json<Value>, AppError> {
-    let user_id = body.user_id.unwrap_or_else(Uuid::new_v4);
-
-    // Try to find a joinable public Waiting room (not already containing this user).
-    let joined = {
-        let mut rooms = state.rooms.write().await;
-
-        // Find a waiting public room with a free slot, that this user isn't already in.
-        let target = rooms.values_mut().find(|r| {
-            r.status == RoomStatus::Waiting
-                && !r.private
-                && r.human_count() < 4
-                && r.slot_of(user_id).is_none()
-        });
-
-        if let Some(room) = target {
-            let slot = room.slots.iter().position(|s| matches!(s, SlotOccupant::Empty))
-                .expect("human_count < 4 guarantees an empty slot");
-            room.slots[slot] = SlotOccupant::Human { user_id, username: body.username.clone() };
-            while room.order.len() <= slot {
-                room.order.push(Uuid::nil());
-            }
-            room.order[slot] = user_id;
-
-            Some((room.id, slot, room.invite_code.clone()))
-        } else {
-            None
-        }
-    };
-
-    // If we joined an existing room, return immediately.
-    if let Some((room_id, slot, invite_code)) = joined {
-        return Ok(Json(json!({
-            "data": { "room_id": room_id, "slot": slot, "invite_code": invite_code },
-            "error": null
-        })));
+    let user = seat_user(&state, user_id).await?;
+    if !user.beta {
+        return Err(AppError::Forbidden("BETA_ONLY"));
     }
 
-    // No available room — create a new public one.
-    let room_id = Uuid::new_v4();
-    let mut new_room = Room::new(room_id, "Quick Game".into(), false, user_id, 10, true);
-    new_room.slots[0] = SlotOccupant::Human { user_id, username: body.username.clone() };
-    new_room.order.push(user_id);
+    for (handle, s) in summaries(&state).await {
+        let candidate = s.status == RoomStatus::Waiting
+            && !s.private
+            && s.open_seats > 0
+            && s.all_beta
+            && !s.members.contains(&user_id);
+        if !candidate {
+            continue;
+        }
+        match join_room(&handle, user.clone()).await {
+            Ok(slot) => {
+                return Ok(Json(json!({
+                    "data": { "room_id": s.id, "slot": slot, "invite_code": s.invite_code },
+                    "error": null
+                })));
+            }
+            Err(_) => continue, // raced to full/started/closed: try the next room
+        }
+    }
 
-    let rooms_arc = state.rooms.clone();
-    new_room.schedule_bot_fill(room_id, rooms_arc, 60);
-    state.rooms.write().await.insert(room_id, new_room);
-
+    let cfg = RoomConfig {
+        id: Uuid::new_v4(),
+        name: "Quick Game".into(),
+        private: false,
+        invite_code: None,
+        turn_seconds: default_turn_seconds(),
+        creator: user,
+    };
+    let room_id = cfg.id;
+    spawn_room(cfg, deps(&state)).await;
     Ok(Json(json!({
         "data": { "room_id": room_id, "slot": 0, "invite_code": null },
         "error": null
     })))
 }
 
-/// `POST /rooms/:id/join-by-code` — join a private room using its invite code.
+/// `POST /rooms/:id/join-by-code` — join a room using its invite code.
 pub async fn join_by_code(
     State(state): State<AppState>,
+    AuthUser(user_id): AuthUser,
     Path(room_id): Path<Uuid>,
     Json(body): Json<JoinByCodeBody>,
 ) -> Result<Json<Value>, AppError> {
-    let user_id = body.user_id.unwrap_or_else(Uuid::new_v4);
-    let mut rooms = state.rooms.write().await;
-
-    let room = rooms.get_mut(&room_id).ok_or(AppError::NotFound)?;
-
-    // Verify invite code.
-    let code_matches = room.invite_code.as_deref() == Some(body.invite_code.trim());
-    if !code_matches {
+    let user = seat_user(&state, user_id).await?;
+    let handle = handle_of(&state, room_id).await?;
+    if handle.summary.borrow().invite_code.as_deref() != Some(body.invite_code.trim()) {
         return Err(AppError::BadRequest("Invalid invite code".into()));
     }
-
-    if room.status != RoomStatus::Waiting {
-        return Err(AppError::BadRequest("Room is not waiting for players".into()));
-    }
-
-    if room.human_count() >= 4 {
-        return Err(AppError::BadRequest("Room is full".into()));
-    }
-
-    let slot = room.slots.iter().position(|s| matches!(s, SlotOccupant::Empty))
-        .expect("human_count < 4 guarantees an empty slot");
-
-    room.slots[slot] = SlotOccupant::Human { user_id, username: body.username.clone() };
-    while room.order.len() <= slot {
-        room.order.push(Uuid::nil());
-    }
-    room.order[slot] = user_id;
-
-    let summary = RoomSummary::from(&*room);
+    let slot = join_room(&handle, user).await.map_err(bad_request)?;
+    let summary = handle.summary.borrow().clone();
     Ok(Json(json!({
         "data": { "room_id": room_id, "slot": slot, "summary": summary },
         "error": null
     })))
 }
 
-/// `POST /rooms/join-by-code` — find a room by invite code and join it.
-/// Used by the join link flow: the caller only has the invite code, not the room ID.
+/// `POST /rooms/join-by-code` — find a room by invite code and join it (join-link flow).
 pub async fn join_by_code_only(
     State(state): State<AppState>,
-    Json(body): Json<JoinByCodeOnlyBody>,
+    AuthUser(user_id): AuthUser,
+    Json(body): Json<JoinByCodeBody>,
 ) -> Result<Json<Value>, AppError> {
-    let user_id = body.user_id.unwrap_or_else(Uuid::new_v4);
-    let mut rooms = state.rooms.write().await;
-
-    // Find room by invite code.
-    let room_id = rooms
-        .iter()
-        .find(|(_, r)| {
-            r.invite_code.as_deref() == Some(body.invite_code.trim())
-                && matches!(r.status, RoomStatus::Waiting | RoomStatus::Starting | RoomStatus::InProgress)
-        })
-        .map(|(id, _)| *id)
+    let user = seat_user(&state, user_id).await?;
+    let code = body.invite_code.trim();
+    let (handle, summary) = summaries(&state)
+        .await
+        .into_iter()
+        .find(|(_, s)| s.invite_code.as_deref() == Some(code))
         .ok_or_else(|| AppError::BadRequest("ROOM_NOT_FOUND".into()))?;
-
-    let room = rooms.get_mut(&room_id).ok_or(AppError::NotFound)?;
-
-    if room.status != RoomStatus::Waiting {
-        return Err(AppError::BadRequest("GAME_STARTED".into()));
-    }
-
-    if room.human_count() >= 4 {
-        return Err(AppError::BadRequest("ROOM_FULL".into()));
-    }
-
-    let slot = room
-        .slots
-        .iter()
-        .position(|s| matches!(s, SlotOccupant::Empty))
-        .ok_or_else(|| AppError::BadRequest("ROOM_FULL".into()))?;
-
-    room.slots[slot] = SlotOccupant::Human { user_id, username: body.username.clone() };
-    while room.order.len() <= slot {
-        room.order.push(Uuid::nil());
-    }
-    room.order[slot] = user_id;
-
-    let invite_code = room.invite_code.clone();
-    let turn_seconds = room.turn_seconds;
-
+    let slot = join_room(&handle, user).await.map_err(bad_request)?;
     Ok(Json(json!({
         "data": {
-            "room_id": room_id,
+            "room_id": summary.id,
             "slot": slot,
-            "invite_code": invite_code,
-            "turn_seconds": turn_seconds,
+            "invite_code": summary.invite_code,
+            "turn_seconds": summary.turn_seconds,
         },
         "error": null
     })))
 }
 
-/// `POST /rooms/:room_id/join` — join a room by room ID alone (no invite code required).
-///
-/// Works for both public and private rooms. The join URL shared by hosts uses this endpoint.
-/// Returns 409 GAME_STARTED if the game is already in progress.
-/// Returns 409 ROOM_FULL if all 4 slots are occupied.
+/// `POST /rooms/:id/join` — join a room by id alone (public or private).
+/// 409 `GAME_STARTED` once the game is running, 409 `ROOM_FULL` with no empty seat.
 pub async fn join_by_room_id(
     State(state): State<AppState>,
+    AuthUser(user_id): AuthUser,
     Path(room_id): Path<Uuid>,
-    Json(body): Json<JoinByRoomIdBody>,
 ) -> Result<Json<Value>, AppError> {
-    let user_id = body.user_id.unwrap_or_else(Uuid::new_v4);
-    let mut rooms = state.rooms.write().await;
-
-    let room = rooms.get_mut(&room_id).ok_or(AppError::NotFound)?;
-
-    if room.status == RoomStatus::InProgress {
-        return Err(AppError::Conflict("GAME_STARTED".into()));
-    }
-
-    if room.human_count() >= 4 {
-        return Err(AppError::Conflict("ROOM_FULL".into()));
-    }
-
-    let slot = room
-        .slots
-        .iter()
-        .position(|s| matches!(s, SlotOccupant::Empty))
-        .ok_or_else(|| AppError::Conflict("ROOM_FULL".into()))?;
-
-    room.slots[slot] = SlotOccupant::Human { user_id, username: body.username.clone() };
-    while room.order.len() <= slot {
-        room.order.push(Uuid::nil());
-    }
-    room.order[slot] = user_id;
-
-    let turn_seconds = room.turn_seconds;
-    let status = match room.status {
-        RoomStatus::Waiting => "waiting",
-        RoomStatus::Starting => "starting",
-        _ => "waiting",
-    };
-
+    let user = seat_user(&state, user_id).await?;
+    let handle = handle_of(&state, room_id).await?;
+    let slot = join_room(&handle, user).await.map_err(conflict)?;
+    let summary = handle.summary.borrow().clone();
     Ok(Json(json!({
         "data": {
             "room_id": room_id,
             "slot": slot,
-            "turn_seconds": turn_seconds,
-            "status": status,
+            "turn_seconds": summary.turn_seconds,
+            "status": status_str(summary.status),
         },
         "error": null
     })))
 }
 
-/// `DELETE /rooms/:id/leave` — remove the caller from a room.
-///
-/// - In Waiting rooms: frees the slot entirely.
-/// - In InProgress rooms: replaces slot with Bot (game continues).
-/// - Broadcasts `PlayerLeftRoom` + `RoomState` to remaining players via stored senders.
+/// `DELETE /rooms/:id/leave` — gives up the caller's seat (the actor decides what that means
+/// for a running game).
 pub async fn leave_room(
     State(state): State<AppState>,
+    AuthUser(user_id): AuthUser,
     Path(room_id): Path<Uuid>,
-    Json(body): Json<QuickJoinBody>,
 ) -> Result<Json<Value>, AppError> {
-    let user_id = body.user_id.unwrap_or(Uuid::nil());
-    let mut rooms = state.rooms.write().await;
-
-    let room = rooms.get_mut(&room_id).ok_or(AppError::NotFound)?;
-
-    let slot = room.slot_of(user_id).ok_or(AppError::NotFound)?;
-
-    if room.status == RoomStatus::Waiting {
-        // Simply free the slot.
-        room.slots[slot] = SlotOccupant::Empty;
-        if slot < room.order.len() {
-            room.order[slot] = Uuid::nil();
-        }
-    } else {
-        // InProgress: replace with bot.
-        room.remove_player(user_id);
-    }
-
-    // Notify remaining connected players.
-    use crate::ws::messages::{PlayerLeftRoomPayload, WsMessage};
-    room.broadcast(WsMessage::PlayerLeftRoom(PlayerLeftRoomPayload { room_id, slot }));
-    room.broadcast_room_state();
-
+    let handle = handle_of(&state, room_id).await?;
+    let (reply, rx) = oneshot::channel();
+    handle
+        .tx
+        .send(RoomCmd::Leave { user_id, reply })
+        .await
+        .map_err(|_| AppError::NotFound)?;
+    rx.await.map_err(|_| AppError::NotFound)?.map_err(|_| AppError::NotFound)?;
     Ok(Json(json!({ "data": { "left": true }, "error": null })))
-}
-
-// ── Integration tests ─────────────────────────────────────────────────────────
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use axum::{
-        body::Body,
-        http::{Request, StatusCode},
-    };
-    use tower::ServiceExt;
-    use crate::{config::Config, create_app, state::AppState};
-
-    #[allow(dead_code)]
-    fn test_app() -> axum::Router {
-        create_app(AppState::new_test(Config::test_default()))
-    }
-
-    async fn post_json(app: axum::Router, uri: &str, body: serde_json::Value) -> serde_json::Value {
-        let req = Request::builder()
-            .method("POST")
-            .uri(uri)
-            .header("content-type", "application/json")
-            .body(Body::from(serde_json::to_string(&body).unwrap()))
-            .unwrap();
-        let resp = app.oneshot(req).await.unwrap();
-        let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
-        serde_json::from_slice(&bytes).unwrap()
-    }
-
-    async fn get_json(app: axum::Router, uri: &str) -> serde_json::Value {
-        let req = Request::builder()
-            .method("GET")
-            .uri(uri)
-            .body(Body::empty())
-            .unwrap();
-        let resp = app.oneshot(req).await.unwrap();
-        let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
-        serde_json::from_slice(&bytes).unwrap()
-    }
-
-    /// Creating a public room then quick-joining places the second player in that room.
-    #[tokio::test]
-    async fn create_public_room_appears_in_quick_join() {
-        let state = AppState::new_test(Config::test_default());
-        let app1 = create_app(state.clone());
-        let app2 = create_app(state.clone());
-
-        let created = post_json(
-            app1,
-            "/api/rooms",
-            json!({ "is_private": false, "turn_seconds": 10, "username": "Creator" }),
-        ).await;
-        let created_room_id = created["data"]["room_id"].as_str().unwrap().to_string();
-
-        let joined = post_json(
-            app2,
-            "/api/rooms/quick-join",
-            json!({ "username": "Joiner" }),
-        ).await;
-        let joined_room_id = joined["data"]["room_id"].as_str().unwrap().to_string();
-
-        assert_eq!(created_room_id, joined_room_id, "Quick join should land in the existing public room");
-    }
-
-    /// Creating a private room must NOT appear in quick-join results.
-    #[tokio::test]
-    async fn create_private_room_not_in_quick_join() {
-        let state = AppState::new_test(Config::test_default());
-        let app1 = create_app(state.clone());
-        let app2 = create_app(state.clone());
-
-        let created = post_json(
-            app1,
-            "/api/rooms",
-            json!({ "is_private": true, "turn_seconds": 10, "username": "Host" }),
-        ).await;
-        let private_room_id = created["data"]["room_id"].as_str().unwrap().to_string();
-
-        let joined = post_json(
-            app2,
-            "/api/rooms/quick-join",
-            json!({ "username": "Stranger" }),
-        ).await;
-        let joined_room_id = joined["data"]["room_id"].as_str().unwrap().to_string();
-
-        assert_ne!(joined_room_id, private_room_id, "Quick join must not land in a private room");
-    }
-
-    /// Creating 100 private rooms must produce 100 distinct invite codes.
-    #[tokio::test]
-    async fn invite_code_is_unique() {
-        let state = AppState::new_test(Config::test_default());
-        let mut codes = std::collections::HashSet::new();
-
-        for i in 0..100 {
-            let app = create_app(state.clone());
-            let resp = post_json(
-                app,
-                "/api/rooms",
-                json!({ "is_private": true, "turn_seconds": 10, "username": format!("Host{i}") }),
-            ).await;
-            let code = resp["data"]["invite_code"].as_str().unwrap().to_string();
-            assert!(!code.is_empty(), "invite_code must not be empty for private rooms");
-            codes.insert(code);
-        }
-
-        assert_eq!(codes.len(), 100, "All 100 invite codes must be distinct");
-    }
-
-    /// `turn_seconds` set on creation must be returned by `GET /rooms/:id`.
-    #[tokio::test]
-    async fn turn_seconds_stored() {
-        let state = AppState::new_test(Config::test_default());
-        let app1 = create_app(state.clone());
-        let app2 = create_app(state.clone());
-
-        let created = post_json(
-            app1,
-            "/api/rooms",
-            json!({ "is_private": false, "turn_seconds": 15, "username": "Host" }),
-        ).await;
-        let room_id = created["data"]["room_id"].as_str().unwrap().to_string();
-
-        let room = get_json(app2, &format!("/api/rooms/{room_id}")).await;
-        let stored = room["data"]["turn_seconds"].as_u64().unwrap();
-
-        assert_eq!(stored, 15, "turn_seconds must be persisted and returned by GET /rooms/:id");
-    }
-
-    // ── POST /rooms/:id/join tests ─────────────────────────────────────────────
-
-    async fn post_raw(app: axum::Router, uri: &str, body: serde_json::Value) -> (StatusCode, serde_json::Value) {
-        let req = Request::builder()
-            .method("POST")
-            .uri(uri)
-            .header("content-type", "application/json")
-            .body(Body::from(serde_json::to_string(&body).unwrap()))
-            .unwrap();
-        let resp = app.oneshot(req).await.unwrap();
-        let status = resp.status();
-        let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
-        let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-        (status, json)
-    }
-
-    /// Second user can join an existing room using only the room ID.
-    #[tokio::test]
-    async fn join_by_room_id_succeeds() {
-        let state = AppState::new_test(Config::test_default());
-        let app1 = create_app(state.clone());
-        let app2 = create_app(state.clone());
-
-        let created = post_json(
-            app1,
-            "/api/rooms",
-            json!({ "is_private": false, "turn_seconds": 10, "username": "Host" }),
-        ).await;
-        let room_id = created["data"]["room_id"].as_str().unwrap();
-
-        let (status, joined) = post_raw(
-            app2,
-            &format!("/api/rooms/{room_id}/join"),
-            json!({ "username": "Player2" }),
-        ).await;
-
-        assert_eq!(status, StatusCode::OK);
-        assert_eq!(joined["data"]["room_id"].as_str().unwrap(), room_id);
-        assert!(joined["data"]["slot"].as_u64().is_some());
-    }
-
-    /// Joining a non-existent room returns 404.
-    #[tokio::test]
-    async fn join_by_room_id_not_found_returns_404() {
-        let state = AppState::new_test(Config::test_default());
-        let app = create_app(state);
-
-        let (status, _) = post_raw(
-            app,
-            "/api/rooms/00000000-0000-0000-0000-000000000000/join",
-            json!({ "username": "Player" }),
-        ).await;
-
-        assert_eq!(status, StatusCode::NOT_FOUND);
-    }
-
-    /// Joining a full room (4 humans) returns 409 ROOM_FULL.
-    #[tokio::test]
-    async fn join_full_room_returns_409() {
-        let state = AppState::new_test(Config::test_default());
-
-        // Create room (Host occupies slot 0).
-        let created = post_json(
-            create_app(state.clone()),
-            "/api/rooms",
-            json!({ "is_private": false, "turn_seconds": 10, "username": "Host" }),
-        ).await;
-        let room_id = created["data"]["room_id"].as_str().unwrap().to_string();
-
-        // Fill slots 1, 2, 3.
-        for name in ["P2", "P3", "P4"] {
-            let (status, _) = post_raw(
-                create_app(state.clone()),
-                &format!("/api/rooms/{room_id}/join"),
-                json!({ "username": name }),
-            ).await;
-            assert_eq!(status, StatusCode::OK, "filling slot for {name}");
-        }
-
-        // 5th attempt must be rejected.
-        let (status, body) = post_raw(
-            create_app(state.clone()),
-            &format!("/api/rooms/{room_id}/join"),
-            json!({ "username": "P5" }),
-        ).await;
-
-        assert_eq!(status, StatusCode::CONFLICT);
-        assert_eq!(body["error"]["code"].as_str().unwrap(), "ROOM_FULL");
-    }
 }

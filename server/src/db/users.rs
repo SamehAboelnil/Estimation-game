@@ -111,3 +111,19 @@ pub struct LeaderboardRow {
     pub coins: i32,
     pub avatar_config: serde_json::Value,
 }
+
+/// Whether the user has closed-beta access (AD22). Unknown users have none.
+pub async fn has_beta_access(pool: &PgPool, id: Uuid) -> sqlx::Result<bool> {
+    let row = sqlx::query!("SELECT beta_access FROM users WHERE id = $1", id)
+        .fetch_optional(pool)
+        .await?;
+    Ok(row.is_some_and(|r| r.beta_access))
+}
+
+/// Grants or revokes closed-beta access.
+pub async fn set_beta_access(pool: &PgPool, id: Uuid, beta: bool) -> sqlx::Result<()> {
+    sqlx::query!("UPDATE users SET beta_access = $2 WHERE id = $1", id, beta)
+        .execute(pool)
+        .await?;
+    Ok(())
+}

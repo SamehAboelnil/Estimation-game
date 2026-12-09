@@ -1,6 +1,7 @@
 //! Room actor (AD3, AD21): one tokio task per room owning seats, connections and the game.
 mod actor;
 pub mod bot;
+pub mod recorder;
 
 use crate::ws::protocol::{ClientMsg, RoomStatus, ServerMsg};
 use chrono::{DateTime, Utc};

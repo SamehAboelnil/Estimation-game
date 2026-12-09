@@ -1,225 +1,144 @@
-//! Integration tests for POST /api/rooms/join-by-code (code-only, no room ID in URL).
-
-use axum::{body::Body, http::{Request, StatusCode}};
-use serde_json::{json, Value};
-use tower::ServiceExt;
-use uuid::Uuid;
-
+//! Integration tests for POST /api/rooms/join-by-code (code only) with bearer auth.
 mod helpers;
 
-fn test_state() -> server::state::AppState {
-    use std::collections::HashMap;
-    use std::sync::Arc;
-    use tokio::sync::RwLock;
+use helpers::{api, create_room, register_user, TestApp};
+use reqwest::Method;
+use serde_json::json;
 
-    let cfg = server::config::Config {
-        database_url: helpers::test_database_url(),
-        redis_url: helpers::test_redis_url(),
-        jwt_secret: "test-secret-32-bytes-xxxxxxxxxxx".into(),
-        jwt_expiry_seconds: 900,
-        refresh_token_expiry_days: 30,
-        revenuecat_api_key: String::new(),
-        fcm_server_key: String::new(),
-        port: 0,
-    };
-
-    let pool = sqlx::postgres::PgPoolOptions::new()
-        .max_connections(1)
-        .connect_lazy(&cfg.database_url)
-        .expect("Failed to build test pool");
-    let redis = redis::Client::open(cfg.redis_url.as_str()).expect("Invalid Redis URL");
-
-    server::state::AppState {
-        pool,
-        redis,
-        rooms: Arc::new(RwLock::new(HashMap::new())),
-        cfg,
-    }
+async fn join_code(app: &TestApp, token: &str, code: &str) -> (u16, serde_json::Value) {
+    api(app, Method::POST, "/api/rooms/join-by-code", token, Some(json!({ "invite_code": code }))).await
 }
 
-fn app(state: server::state::AppState) -> axum::Router {
-    server::create_app(state)
+async fn private_room(app: &TestApp) -> (String, String) {
+    let (_, host) = register_user(app, "jbc_host").await;
+    let (_, created) = create_room(app, &host, json!({ "is_private": true })).await;
+    (
+        created["data"]["room_id"].as_str().unwrap().to_string(),
+        created["data"]["invite_code"].as_str().unwrap().to_string(),
+    )
 }
-
-async fn post_json(app: &axum::Router, path: &str, body: Value) -> (StatusCode, Value) {
-    let req = Request::builder()
-        .method("POST")
-        .uri(path)
-        .header("content-type", "application/json")
-        .body(Body::from(serde_json::to_string(&body).unwrap()))
-        .unwrap();
-    let res = app.clone().oneshot(req).await.unwrap();
-    let status = res.status();
-    let bytes = axum::body::to_bytes(res.into_body(), usize::MAX).await.unwrap();
-    let json: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-    (status, json)
-}
-
-// ── 1. valid invite code joins the room ───────────────────────────────────────
 
 #[tokio::test]
-async fn valid_code_joins_room() {
-    let state = test_state();
-    let app = app(state.clone());
-
-    let (_, create_res) = post_json(&app, "/api/rooms", json!({
-        "is_private": true, "username": "Host"
-    })).await;
-    let invite_code = create_res["data"]["invite_code"].as_str().unwrap();
-
-    let (status, body) = post_json(
-        &app,
-        "/api/rooms/join-by-code",
-        json!({ "invite_code": invite_code, "username": "Alice" }),
-    ).await;
-
-    assert_eq!(status, StatusCode::OK);
-    assert!(body["data"]["room_id"].is_string());
-    assert!(body["data"]["slot"].is_number());
+async fn valid_code_joins_room_in_slot_1() {
+    let app = TestApp::spawn_slow().await;
+    let (room_id, code) = private_room(&app).await;
+    let (_, tok) = register_user(&app, "jbc_alice").await;
+    let (status, body) = join_code(&app, &tok, &code).await;
+    assert_eq!(status, 200);
+    assert_eq!(body["data"]["room_id"].as_str().unwrap(), room_id);
+    assert_eq!(body["data"]["slot"], 1);
+    assert_eq!(body["data"]["invite_code"].as_str().unwrap(), code);
 }
-
-// ── 2. unknown invite code returns 400 ────────────────────────────────────────
 
 #[tokio::test]
 async fn invalid_code_returns_400() {
-    let state = test_state();
-    let app = app(state.clone());
-
-    let (status, _) = post_json(
-        &app,
-        "/api/rooms/join-by-code",
-        json!({ "invite_code": "BAD-000", "username": "Alice" }),
-    ).await;
-
-    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let app = TestApp::spawn_slow().await;
+    let (_, tok) = register_user(&app, "jbc_bad").await;
+    let (status, _) = join_code(&app, &tok, "BAD-000").await;
+    assert_eq!(status, 400);
 }
-
-// ── 3. full room (4 players) returns 400 ─────────────────────────────────────
 
 #[tokio::test]
 async fn full_room_returns_400() {
-    let state = test_state();
-    let app = app(state.clone());
-
-    let (_, create_res) = post_json(&app, "/api/rooms", json!({
-        "is_private": true, "username": "Host"
-    })).await;
-    let invite_code = create_res["data"]["invite_code"].as_str().unwrap().to_string();
-
-    // Fill remaining 3 slots.
-    for i in 0..3usize {
-        post_json(
-            &app,
-            "/api/rooms/join-by-code",
-            json!({ "invite_code": &invite_code, "username": format!("Player{i}") }),
-        ).await;
+    let app = TestApp::spawn_slow().await;
+    let (_, code) = private_room(&app).await;
+    for i in 0..3 {
+        let (_, tok) = register_user(&app, &format!("jbc_p{i}")).await;
+        let (status, _) = join_code(&app, &tok, &code).await;
+        assert_eq!(status, 200);
     }
-
-    // 5th join attempt should fail.
-    let (status, _) = post_json(
-        &app,
-        "/api/rooms/join-by-code",
-        json!({ "invite_code": &invite_code, "username": "Extra" }),
-    ).await;
-
-    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (_, extra) = register_user(&app, "jbc_extra").await;
+    let (status, _) = join_code(&app, &extra, &code).await;
+    // Full rooms start their game, so the fifth caller sees either condition.
+    assert_eq!(status, 400);
 }
-
-// ── 4. game already started returns 400 ──────────────────────────────────────
 
 #[tokio::test]
 async fn started_game_returns_400() {
-    let state = test_state();
-    let app = app(state.clone());
-
-    let (_, create_res) = post_json(&app, "/api/rooms", json!({
-        "is_private": true, "username": "Host"
-    })).await;
-    let room_id_str = create_res["data"]["room_id"].as_str().unwrap().to_string();
-    let invite_code = create_res["data"]["invite_code"].as_str().unwrap().to_string();
-    let room_id: uuid::Uuid = room_id_str.parse().unwrap();
-
-    // Forcibly mark the room as in-progress.
-    {
-        use server::ws::room::RoomStatus;
-        let mut rooms = state.rooms.write().await;
-        if let Some(room) = rooms.get_mut(&room_id) {
-            room.status = RoomStatus::InProgress;
-        }
+    let app = TestApp::spawn_slow().await;
+    let (room_id, code) = private_room(&app).await;
+    for i in 0..3 {
+        let (_, tok) = register_user(&app, &format!("jbc_s{i}")).await;
+        join_code(&app, &tok, &code).await;
     }
-
-    let (status, _) = post_json(
-        &app,
-        "/api/rooms/join-by-code",
-        json!({ "invite_code": &invite_code, "username": "LateJoiner" }),
-    ).await;
-
-    assert_eq!(status, StatusCode::BAD_REQUEST);
+    // Four seats filled and instant timings: the game starts.
+    let (_, tok) = register_user(&app, "jbc_late").await;
+    let (_, host) = register_user(&app, "jbc_poll").await;
+    let mut started = false;
+    for _ in 0..50 {
+        let (_, r) = helpers::get_room(&app, &host, &room_id).await;
+        if r["data"]["status"] == "InProgress" { started = true; break; }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert!(started, "room should be InProgress");
+    let (status, body) = join_code(&app, &tok, &code).await;
+    assert_eq!(status, 400);
+    assert_eq!(body["error"]["message"], "GAME_STARTED");
 }
 
-// ── 5. first joiner occupies slot 1 ──────────────────────────────────────────
-
 #[tokio::test]
-async fn joiner_occupies_slot_1() {
-    let state = test_state();
-    let app = app(state.clone());
-
-    let (_, create_res) = post_json(&app, "/api/rooms", json!({
-        "is_private": true, "username": "Host"
-    })).await;
-    let invite_code = create_res["data"]["invite_code"].as_str().unwrap();
-
-    let (status, body) = post_json(
-        &app,
-        "/api/rooms/join-by-code",
-        json!({ "invite_code": invite_code, "username": "Bob" }),
-    ).await;
-
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["data"]["slot"].as_u64().unwrap(), 1);
+async fn join_by_code_requires_auth() {
+    let app = TestApp::spawn_slow().await;
+    let res = app
+        .http
+        .post(format!("{}/api/rooms/join-by-code", app.address))
+        .json(&json!({ "invite_code": "ABC-123" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status().as_u16(), 401);
 }
 
-// ── 6. invite code is echoed back in response ─────────────────────────────────
-
 #[tokio::test]
-async fn code_is_returned_in_response() {
-    let state = test_state();
-    let app = app(state.clone());
+async fn join_by_id_and_code_variants() {
+    let app = TestApp::spawn_slow().await;
+    let (room_id, code) = private_room(&app).await;
+    let (_, a) = register_user(&app, "jbc_id").await;
+    let (status, body) = helpers::join_room(&app, &a, &room_id).await;
+    assert_eq!(status, 200);
+    assert_eq!(body["data"]["slot"], 1);
 
-    let (_, create_res) = post_json(&app, "/api/rooms", json!({
-        "is_private": true, "username": "Host"
-    })).await;
-    let invite_code = create_res["data"]["invite_code"].as_str().unwrap().to_string();
-
-    let (status, body) = post_json(
+    let (_, b) = register_user(&app, "jbc_idcode").await;
+    let (status, body) = api(
         &app,
-        "/api/rooms/join-by-code",
-        json!({ "invite_code": &invite_code, "username": "Carol" }),
-    ).await;
+        Method::POST,
+        &format!("/api/rooms/{room_id}/join-by-code"),
+        &b,
+        Some(json!({ "invite_code": code })),
+    )
+    .await;
+    assert_eq!(status, 200);
+    assert_eq!(body["data"]["slot"], 2);
 
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["data"]["invite_code"].as_str().unwrap(), invite_code);
+    let (_, c) = register_user(&app, "jbc_wrong").await;
+    let (status, _) = api(
+        &app,
+        Method::POST,
+        &format!("/api/rooms/{room_id}/join-by-code"),
+        &c,
+        Some(json!({ "invite_code": "WRN-G12" })),
+    )
+    .await;
+    assert_eq!(status, 400);
 }
 
-// ── 7. returned room_id matches the created room ──────────────────────────────
-
 #[tokio::test]
-async fn returned_room_id_matches_created_room() {
-    let state = test_state();
-    let app = app(state.clone());
+async fn join_by_room_id_errors() {
+    let app = TestApp::spawn_slow().await;
+    let (_, tok) = register_user(&app, "jbc_err").await;
+    let (status, _) = helpers::join_room(&app, &tok, "00000000-0000-0000-0000-000000000000").await;
+    assert_eq!(status, 404);
 
-    let (_, create_res) = post_json(&app, "/api/rooms", json!({
-        "is_private": true, "username": "Host", "user_id": Uuid::new_v4()
-    })).await;
-    let created_room_id = create_res["data"]["room_id"].as_str().unwrap().to_string();
-    let invite_code = create_res["data"]["invite_code"].as_str().unwrap().to_string();
-
-    let (status, body) = post_json(
-        &app,
-        "/api/rooms/join-by-code",
-        json!({ "invite_code": &invite_code, "username": "Dave" }),
-    ).await;
-
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["data"]["room_id"].as_str().unwrap(), created_room_id);
+    let (_, host) = register_user(&app, "jbc_errhost").await;
+    let (_, created) = create_room(&app, &host, json!({ "is_private": false })).await;
+    let room_id = created["data"]["room_id"].as_str().unwrap().to_string();
+    for i in 0..3 {
+        let (_, t) = register_user(&app, &format!("jbc_f{i}")).await;
+        assert_eq!(helpers::join_room(&app, &t, &room_id).await.0, 200);
+    }
+    // The room is now full and started.
+    let (status, body) = helpers::join_room(&app, &tok, &room_id).await;
+    assert_eq!(status, 409);
+    let code = body["error"]["code"].as_str().unwrap();
+    assert!(code == "ROOM_FULL" || code == "GAME_STARTED", "got {code}");
 }

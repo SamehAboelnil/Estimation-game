@@ -1,7 +1,10 @@
-use std::{collections::HashMap, net::SocketAddr, sync::Arc};
-use tokio::sync::RwLock;
+use std::net::SocketAddr;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
-use server::{config, db, state::AppState, create_app};
+use server::{
+    config, create_app, db,
+    room::{recorder::spawn_recorder, RoomTimings},
+    state::AppState,
+};
 
 #[tokio::main]
 async fn main() {
@@ -32,10 +35,13 @@ async fn main() {
         .expect("Redis PING failed");
     tracing::info!("Connected to Redis");
 
+    let recorder = spawn_recorder(pool.clone());
     let state = AppState {
         pool,
         redis,
-        rooms: Arc::new(RwLock::new(HashMap::new())),
+        rooms: Default::default(),
+        timings: RoomTimings::default(),
+        recorder,
         cfg: cfg.clone(),
     };
 

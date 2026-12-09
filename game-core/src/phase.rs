@@ -3,6 +3,7 @@ use crate::types::Seat;
 use serde::{Deserialize, Serialize};
 
 /// The current phase of the game. `turn`/`leader` is the seat that must decide.
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(tag = "type", content = "payload")]
 pub enum Phase {

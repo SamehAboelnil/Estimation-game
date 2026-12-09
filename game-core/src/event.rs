@@ -5,6 +5,7 @@ use crate::types::{Call, CompletedTrick, OverUnder, Risk, Seat, Trump};
 use serde::{Deserialize, Serialize};
 
 /// Something that happened as a result of a deal or an action.
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "type", content = "payload")]
 pub enum Event {

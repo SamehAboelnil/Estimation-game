@@ -10,6 +10,7 @@ use crate::types::{
 use serde::{Deserialize, Serialize};
 
 /// Public information about one seat.
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct SeatInfo {
     /// The seat.
@@ -37,6 +38,7 @@ pub struct SeatInfo {
 }
 
 /// Everything one seat may know about the game. Contains only the seat's own cards.
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct PlayerView {
     /// The viewing seat.

@@ -9,6 +9,8 @@ use thiserror::Error;
 pub struct InvalidSeat(pub u8);
 
 /// A table seat 0..=3. Play order is increasing index (wrapping).
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(type = "number"))]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[serde(try_from = "u8", into = "u8")]
 pub struct Seat(u8);
@@ -51,6 +53,7 @@ impl From<Seat> for u8 {
 }
 
 /// Trump declaration. Declaration order is call strength (weakest first).
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Trump {
     /// Clubs trump (weakest call).
@@ -91,6 +94,7 @@ impl Trump {
 }
 
 /// An auction call. Derived `Ord` (number, then trump) is exactly "beats".
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Call {
     /// Tricks called.
@@ -127,6 +131,7 @@ impl GameConfig {
 }
 
 /// A seat's role in a round.
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
     /// Contract winner.
@@ -140,6 +145,7 @@ pub enum Role {
 }
 
 /// Whether total estimates are above or below 13.
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OverUnder {
     /// Total above 13.
@@ -149,6 +155,7 @@ pub enum OverUnder {
 }
 
 /// Risk taken by the last estimator.
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Risk {
     /// The risking seat.
@@ -158,6 +165,7 @@ pub struct Risk {
 }
 
 /// A card played by a seat.
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlayedCard {
     /// Who played it.
@@ -167,6 +175,7 @@ pub struct PlayedCard {
 }
 
 /// A finished trick.
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct CompletedTrick {
     /// Seat that led.

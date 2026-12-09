@@ -3,6 +3,7 @@ use serde::Serialize;
 use thiserror::Error;
 
 /// Reasons an action or setup request is rejected. Unit variants serialize as their name.
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[derive(Debug, Error, Clone, PartialEq, Eq, Serialize)]
 pub enum GameError {
     /// The acting seat is not the seat to act.

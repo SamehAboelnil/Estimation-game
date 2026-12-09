@@ -15,6 +15,7 @@ const MAX_MULTIPLIER: u8 = 4;
 const MAX_RISK_LEVEL: u8 = 3;
 
 /// One seat's score for a round, broken down by component.
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlayerRoundScore {
     /// The seat.
@@ -44,6 +45,7 @@ pub struct PlayerRoundScore {
 }
 
 /// The scored result of one round.
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct RoundResult {
     /// Round number (1-based).
@@ -65,6 +67,7 @@ pub struct RoundResult {
 }
 
 /// Final standings after the last round.
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct FinalResult {
     /// Final scores by seat.

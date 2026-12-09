@@ -1,4 +1,4 @@
-//! Game lifecycle and the `apply` reducer (T3: up to Estimation entry).
+//! Game lifecycle and the `apply` reducer (round lifecycle through scoring and game over).
 use crate::action::Action;
 use crate::auction::{beating_calls, call_in_range, first_non_dasher, next_bidder};
 use crate::card::Card;

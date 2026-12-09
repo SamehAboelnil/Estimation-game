@@ -4,6 +4,7 @@ use crate::types::{Call, Trump};
 use serde::{Deserialize, Serialize};
 
 /// A decision made by a seat.
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(tag = "type", content = "payload")]
 pub enum Action {

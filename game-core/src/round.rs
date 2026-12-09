@@ -1,5 +1,5 @@
 //! Per-round state.
-use crate::types::{Call, Seat, Trump};
+use crate::types::{Call, Risk, Role, Seat, Trump};
 use serde::{Deserialize, Serialize};
 
 /// State that is reset at the start of every round.
@@ -13,12 +13,20 @@ pub(crate) struct RoundState {
     pub passed: [bool; 4],
     /// Current auction leader and call.
     pub high: Option<(Seat, Call)>,
-    /// Trump fixed by the confirmed contract (read from T4 on).
-    #[allow(dead_code)]
+    /// Trump fixed by the confirmed contract or, in color rounds, by estimation.
     pub trump: Option<Trump>,
-    /// Contract winner (read from T4 on).
-    #[allow(dead_code)]
+    /// Contract winner (auction winner, or the D10 caller in color rounds).
     pub caller: Option<Seat>,
+    /// Estimate per seat (`None` = not yet estimated; the caller's is filled at the end).
+    pub estimates: [Option<u8>; 4],
+    /// Super Call trump named with each estimate (color rounds only).
+    pub super_trump: [Option<Trump>; 4],
+    /// Roles, fixed when estimation ends.
+    pub roles: Option<[Role; 4]>,
+    /// Automatic Risk of the last estimator.
+    pub risk: Option<Risk>,
+    /// Sum of all estimates, fixed when estimation ends.
+    pub estimate_total: Option<u8>,
 }
 
 impl RoundState {
@@ -31,6 +39,11 @@ impl RoundState {
             high: None,
             trump: None,
             caller: None,
+            estimates: [None; 4],
+            super_trump: [None; 4],
+            roles: None,
+            risk: None,
+            estimate_total: None,
         }
     }
 

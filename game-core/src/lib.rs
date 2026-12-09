@@ -4,6 +4,7 @@ pub(crate) mod auction;
 pub mod card;
 pub mod deck;
 pub mod error;
+pub(crate) mod estimation;
 pub mod event;
 pub mod game;
 pub mod legacy;

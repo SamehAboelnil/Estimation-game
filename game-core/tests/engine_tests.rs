@@ -164,12 +164,9 @@ fn confirm_fixes_contract_and_enters_estimation() {
     let ev = ap(&mut g, 1, Action::Confirm);
     assert_eq!(ev, vec![Event::Confirmed { seat: s(1), call: Call { num: 5, trump: Trump::Spades } }]);
     assert_eq!(g.phase(), Phase::Estimation { turn: s(2) });
-    // Estimation/Playing are not implemented until T4/T5.
-    assert!(g.legal_actions(s(2)).is_empty());
-    assert_eq!(
-        g.apply(s(2), Action::Estimate { num: 1, super_trump: None }),
-        Err(GameError::WrongPhase)
-    );
+    // Estimation is implemented (T4): range 0..=5, no Super Call in rounds 1-13.
+    assert_eq!(g.legal_actions(s(2)).len(), 6);
+    assert!(g.apply(s(2), Action::Estimate { num: 1, super_trump: None }).is_ok());
 }
 
 #[test]

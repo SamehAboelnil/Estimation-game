@@ -15,12 +15,12 @@ use std::collections::HashSet;
 /// Full game state. Never sent to clients (AD2).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Game {
-    cfg: GameConfig,
-    round: u8,
-    phase: Phase,
+    pub(crate) cfg: GameConfig,
+    pub(crate) round: u8,
+    pub(crate) phase: Phase,
     #[allow(dead_code)] // read from T5 (play) and T6 (view)
     hands: [Vec<Card>; 4],
-    rs: RoundState,
+    pub(crate) rs: RoundState,
     /// Opener of the next round (D5).
     next_opener: Seat,
     /// Multiplier armed for the next round (D11).
@@ -139,7 +139,7 @@ impl Game {
     }
 
     /// Every action `seat` may legally take now; empty unless it is `seat`'s decision.
-    /// Estimation and play are added in T4/T5.
+    /// Play is added in T5.
     pub fn legal_actions(&self, seat: Seat) -> Vec<Action> {
         if self.to_act() != Some(seat) {
             return Vec::new();
@@ -164,6 +164,7 @@ impl Game {
                 }
                 v
             }
+            Phase::Estimation { .. } => self.legal_estimates(seat),
             _ => Vec::new(),
         }
     }
@@ -185,6 +186,9 @@ impl Game {
             (Phase::Auction { .. }, Action::Pass) => Ok(self.do_pass(seat)),
             (Phase::Confirm { .. }, Action::Confirm) => Ok(self.do_confirm(seat)),
             (Phase::Confirm { .. }, Action::Raise { num }) => self.do_raise(seat, num),
+            (Phase::Estimation { .. }, Action::Estimate { num, super_trump }) => {
+                self.do_estimate(seat, num, super_trump)
+            }
             _ => Err(GameError::WrongPhase),
         }
     }

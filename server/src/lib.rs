@@ -4,6 +4,7 @@ pub mod config;
 pub mod db;
 pub mod error;
 pub mod notifications;
+pub mod room;
 pub mod state;
 pub mod ws;
 

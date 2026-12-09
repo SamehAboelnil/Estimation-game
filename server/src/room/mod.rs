@@ -1,0 +1,270 @@
+//! Room actor (AD3, AD21): one tokio task per room owning seats, connections and the game.
+mod actor;
+pub mod bot;
+
+use crate::ws::protocol::{ClientMsg, RoomStatus, ServerMsg};
+use chrono::{DateTime, Utc};
+use game_core::{FinalResult, Seat};
+use rand::{RngCore, SeedableRng};
+use rand_chacha::ChaCha20Rng;
+use serde::Serialize;
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::{mpsc, oneshot, watch, RwLock};
+use uuid::Uuid;
+
+/// Live rooms by id.
+pub type Registry = Arc<RwLock<HashMap<Uuid, RoomHandle>>>;
+
+/// Handle to a running room actor.
+#[derive(Clone)]
+pub struct RoomHandle {
+    /// Command channel into the actor.
+    pub tx: mpsc::Sender<RoomCmd>,
+    /// Latest lobby metadata, for REST listing without locking the actor.
+    pub summary: watch::Receiver<RoomSummary>,
+}
+
+/// A human who can take a seat.
+#[derive(Clone, Debug)]
+pub struct SeatUser {
+    /// Account id.
+    pub user_id: Uuid,
+    /// Display name.
+    pub username: String,
+    /// Whether the account has beta access (AD22).
+    pub beta: bool,
+}
+
+/// A client connection attached to a seat.
+#[derive(Clone, Debug)]
+pub struct Conn {
+    /// Unique connection id (to ignore stale disconnects).
+    pub id: u64,
+    /// Outgoing message channel.
+    pub tx: mpsc::UnboundedSender<ServerMsg>,
+}
+
+/// Commands accepted by the actor.
+pub enum RoomCmd {
+    /// Reserve a seat (REST); idempotent.
+    Join {
+        /// The joining user.
+        user: SeatUser,
+        /// Reply with the seat.
+        reply: oneshot::Sender<Result<Seat, JoinError>>,
+    },
+    /// Give up the seat (REST or `ClientMsg::Leave`).
+    Leave {
+        /// The leaving user.
+        user_id: Uuid,
+        /// Reply.
+        reply: oneshot::Sender<Result<(), JoinError>>,
+    },
+    /// Attach a connection to a reserved seat.
+    Connect {
+        /// The user.
+        user_id: Uuid,
+        /// The connection.
+        conn: Conn,
+        /// Reply with the seat.
+        reply: oneshot::Sender<Result<Seat, JoinError>>,
+    },
+    /// A connection closed.
+    Disconnect {
+        /// The user.
+        user_id: Uuid,
+        /// Which connection closed.
+        conn_id: u64,
+    },
+    /// A parsed client message.
+    Client {
+        /// The sender.
+        user_id: Uuid,
+        /// The message.
+        msg: ClientMsg,
+    },
+}
+
+/// Why a join, leave or connect failed.
+#[derive(thiserror::Error, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JoinError {
+    /// No empty seat.
+    #[error("room is full")]
+    Full,
+    /// The game has already started.
+    #[error("game already started")]
+    Started,
+    /// The user holds no seat here.
+    #[error("not in room")]
+    NotInRoom,
+    /// The room no longer exists.
+    #[error("room closed")]
+    Closed,
+}
+
+/// Static room configuration.
+#[derive(Clone, Debug)]
+pub struct RoomConfig {
+    /// Room id.
+    pub id: Uuid,
+    /// Display name.
+    pub name: String,
+    /// Private rooms are joinable by code only.
+    pub private: bool,
+    /// Invite code.
+    pub invite_code: Option<String>,
+    /// Turn timer in seconds.
+    pub turn_seconds: u16,
+    /// The creator; takes seat 0.
+    pub creator: SeatUser,
+}
+
+/// Everything the actor needs from the outside.
+#[derive(Clone)]
+pub struct RoomDeps {
+    /// Registry to insert into and remove from.
+    pub registry: Registry,
+    /// Timings.
+    pub timings: RoomTimings,
+    /// Seed source.
+    pub seeds: SeedSource,
+    /// Finished games go here.
+    pub recorder: mpsc::UnboundedSender<FinishedGame>,
+}
+
+/// Actor timings.
+#[derive(Clone, Copy, Debug)]
+pub struct RoomTimings {
+    /// Wait before empty seats are filled with bots.
+    pub bot_fill: Duration,
+    /// Countdown once four seats are filled.
+    pub start_countdown: Duration,
+    /// Pause before a bot moves.
+    pub bot_move: Duration,
+    /// Pause after a trick completes.
+    pub after_trick: Duration,
+    /// Pause before the next round (D25).
+    pub next_round: Duration,
+}
+
+impl Default for RoomTimings {
+    fn default() -> Self {
+        RoomTimings {
+            bot_fill: Duration::from_secs(60),
+            start_countdown: Duration::from_secs(3),
+            bot_move: Duration::from_millis(900),
+            after_trick: Duration::from_secs(2),
+            next_round: Duration::from_secs(5),
+        }
+    }
+}
+
+impl RoomTimings {
+    /// All zero except `bot_fill` (one hour), for tests.
+    pub fn instant() -> Self {
+        RoomTimings {
+            bot_fill: Duration::from_secs(3600),
+            start_countdown: Duration::ZERO,
+            bot_move: Duration::ZERO,
+            after_trick: Duration::ZERO,
+            next_round: Duration::ZERO,
+        }
+    }
+}
+
+/// Where per-round and per-bot seeds come from.
+#[derive(Clone, Copy, Debug)]
+pub enum SeedSource {
+    /// Operating-system randomness (AD5).
+    Os,
+    /// A master ChaCha20 stream seeded from these bytes (tests).
+    Fixed([u8; 32]),
+}
+
+/// Stateful seed generator derived from a [`SeedSource`].
+pub(crate) struct Seeds(Option<ChaCha20Rng>);
+
+impl Seeds {
+    pub(crate) fn new(src: SeedSource) -> Self {
+        match src {
+            SeedSource::Os => Seeds(None),
+            SeedSource::Fixed(s) => Seeds(Some(ChaCha20Rng::from_seed(s))),
+        }
+    }
+
+    /// Draws the next 32-byte seed.
+    pub(crate) fn next(&mut self) -> [u8; 32] {
+        let mut out = [0u8; 32];
+        match &mut self.0 {
+            Some(r) => r.fill_bytes(&mut out),
+            None => rand::rngs::OsRng.fill_bytes(&mut out),
+        }
+        out
+    }
+}
+
+/// Lobby metadata published by the actor for REST listing.
+#[derive(Serialize, Clone, Debug)]
+pub struct RoomSummary {
+    /// Room id.
+    pub id: Uuid,
+    /// Display name.
+    pub name: String,
+    /// Seated humans.
+    pub player_count: usize,
+    /// Private flag.
+    pub private: bool,
+    /// Lifecycle status.
+    pub status: RoomStatus,
+    /// Invite code.
+    pub invite_code: Option<String>,
+    /// Turn timer in seconds.
+    pub turn_seconds: u16,
+    /// Empty seats.
+    #[serde(skip)]
+    pub open_seats: usize,
+    /// Whether every seated human has beta access.
+    #[serde(skip)]
+    pub all_beta: bool,
+    /// Seated human user ids.
+    #[serde(skip)]
+    pub members: Vec<Uuid>,
+}
+
+/// A completed game, handed to the recorder.
+#[derive(Clone, Debug)]
+pub struct FinishedGame {
+    /// Room id.
+    pub room_id: Uuid,
+    /// Four seat records.
+    pub seats: Vec<SeatRecord>,
+    /// Final result.
+    pub result: FinalResult,
+    /// Start time.
+    pub started_at: DateTime<Utc>,
+    /// End time.
+    pub finished_at: DateTime<Utc>,
+}
+
+/// Who sat where in a finished game.
+#[derive(Clone, Debug, Serialize)]
+pub struct SeatRecord {
+    /// Seat.
+    pub seat: Seat,
+    /// Account id; `None` for a bot.
+    pub user_id: Option<Uuid>,
+    /// Display name.
+    pub username: String,
+}
+
+/// Spawns the actor task, inserts the handle into the registry, returns it.
+pub async fn spawn_room(cfg: RoomConfig, deps: RoomDeps) -> RoomHandle {
+    let (tx, rx) = mpsc::channel(64);
+    let (actor, summary) = actor::Actor::new(cfg, deps.clone(), rx);
+    let handle = RoomHandle { tx, summary };
+    deps.registry.write().await.insert(actor.id(), handle.clone());
+    tokio::spawn(actor.run());
+    handle
+}

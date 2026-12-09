@@ -45,4 +45,7 @@ pub enum GameError {
     /// The supplied deal is not 4 hands of 13 unique cards.
     #[error("invalid deal")]
     InvalidDeal,
+    /// A seed is not 64 hexadecimal characters.
+    #[error("invalid seed")]
+    InvalidSeed,
 }

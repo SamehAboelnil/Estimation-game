@@ -74,6 +74,20 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Install wasm-bindgen 0.2.130
+        working-directory: ${{ github.workspace }}
+        run: |
+          curl -sSfL https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/wasm-bindgen-0.2.130-x86_64-unknown-linux-musl.tar.gz | tar -xz
+          sudo cp wasm-bindgen-0.2.130-x86_64-unknown-linux-musl/wasm-bindgen /usr/local/bin/
+          wasm-bindgen --version
+      - name: Build wasm
+        env:
+          WASM_PROFILE: release
+        run: npm run wasm
       - run: npm run lint
       - run: npx vitest run
       - run: npx tsc --noEmit

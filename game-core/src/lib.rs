@@ -7,6 +7,7 @@ pub mod deck;
 pub mod error;
 pub(crate) mod estimation;
 pub mod event;
+pub mod fairness;
 pub mod game;
 pub mod phase;
 pub mod rng;

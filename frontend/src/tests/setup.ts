@@ -1,4 +1,7 @@
 import '@testing-library/jest-dom'
 
 // JSDOM doesn't implement scrollIntoView
-window.HTMLElement.prototype.scrollIntoView = () => {}
+// (node-environment tests have no window)
+if (typeof window !== 'undefined') {
+  window.HTMLElement.prototype.scrollIntoView = () => {}
+}

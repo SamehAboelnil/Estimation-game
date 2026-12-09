@@ -9,7 +9,7 @@ module.exports = {
     'plugin:react-hooks/recommended',
   ],
   env: { browser: true, es2022: true },
-  ignorePatterns: ['dist', 'src/types/generated', 'src/components/ui'],
+  ignorePatterns: ['dist', 'src/wasm/pkg', 'src/types/generated', 'src/components/ui'],
   rules: {
     '@typescript-eslint/no-explicit-any': 'error',
   },

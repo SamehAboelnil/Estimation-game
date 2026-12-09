@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "wasm": "node scripts/build-wasm.mjs",
+    "predev": "npm run wasm",
+    "prebuild": "npm run wasm",
+    "pretest": "npm run wasm",
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
@@ -68,6 +72,7 @@
   "devDependencies": {
     "@testing-library/jest-dom": "^6.0.0",
     "@testing-library/react": "^14.0.0",
+    "@types/node": "^20.19.43",
     "@types/react": "^18.2.0",
     "@types/react-dom": "^18.2.0",
     "@typescript-eslint/eslint-plugin": "^6.0.0",

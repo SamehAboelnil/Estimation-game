@@ -1,5 +1,6 @@
 //! Pure game logic for the Estimation card game. No I/O, no networking.
 pub mod action;
+pub mod ai;
 pub(crate) mod auction;
 pub mod card;
 pub mod deck;

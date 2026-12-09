@@ -13,11 +13,16 @@ use uuid::Uuid;
 async fn writer_appends_entries_with_ttl() {
     let client = redis::Client::open(test_redis_url().as_str()).expect("redis url");
     let mut con = client.get_multiplexed_async_connection().await.expect("redis connection");
-    // Streams need Redis >= 5. Older servers (e.g. the Windows 3.0 port) cannot run this test.
+    // Streams need Redis >= 5. Older servers (e.g. the local Windows 3.0 port) cannot run this
+    // test, so it skips locally; in CI (env `CI` set, Redis 7 service) a skip is a failure.
     let probe: Result<i64, redis::RedisError> =
         redis::cmd("XLEN").arg(log_key(Uuid::new_v4())).query_async(&mut con).await;
     if let Err(e) = probe {
         if e.to_string().contains("unknown command") {
+            assert!(
+                std::env::var_os("CI").is_none(),
+                "CI Redis must support streams (Redis >= 5): {e}"
+            );
             eprintln!("SKIPPED writer_appends_entries_with_ttl: Redis has no streams ({e})");
             return;
         }

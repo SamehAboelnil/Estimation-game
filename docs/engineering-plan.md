@@ -3,12 +3,42 @@
 Owner: Principal Engineer. Rules: `docs/decisions.md`. Current goal: finish M0 → M4.
 M5 (frontend rewire, WASM offline) and M6 (fairness, soak) are out of the current scope.
 
+## Status (2026-12-10, branch `feat/r0-m0-m4`)
+
+**M0–M4 accepted.** Done: CI (Postgres 15 + Redis 7, offline sqlx, clippy, tests, 2k release
+props; nightly 10k), deduped components, codename brand; rules engine with golden + property
+tests (M1); Expert bot, 1,000 legal deterministic games (M2); ts-rs types + drift test, room
+actor, REST/WS protocol, game persistence + XP once, beta-gated Quick Join (M3); controllers
+Human/Away/Bot, per-decision deadlines with safe actions, `deadline_ms`, 60 s takeover, Leave =
+bot at once (AD27, AD33), Redis action log + `replay` (AD29), heartbeat (AD30), account purge
+(AD31) (M4).
+
+**Known gaps / deferred:**
+- M5: frontend still renders the legacy types; the online game screen does not work against the
+  new server (AD24). No UI for `deadline_ms`, Away/Bot badges or invite flows on the new protocol.
+  WASM offline play and the Tauri game commands (AD6, AD24). Quarantined `ChatPanel` and
+  `ProfileScreen` suites (`describe.skip`, `TODO(M5)`).
+- R1: restore a live room from the action log after a server restart (the log is written but
+  never read in production); rating.
+- M6: fairness audit, soak/load test, multi-instance rooms (registry is in-process).
+- `cargo fmt --check` is still non-blocking in CI (no local rustfmt; AD7).
+- Action-log writes on a Redis without streams fail per record (logged, non-fatal).
+
+**Local-environment caveats:**
+- Local Redis is the Windows 3.0 port (no streams). `action_log_tests` skips locally with a
+  `SKIPPED` line and **fails** when env `CI` is set; CI runs `redis:7`. The live server logs an
+  error per action-log write locally; games are unaffected.
+- The repo-root `.env` has a stale `DATABASE_URL`; the server tests read
+  `server/.env` (`tests/helpers.rs`), which must stay present. Do not rely on the root file
+  until it is fixed.
+
 ## Environment (Windows, Git Bash)
 
 ```bash
 export PATH="$HOME/.rustup/toolchains/stable-x86_64-pc-windows-msvc/bin:$PATH"   # cargo, clippy (no rustfmt installed)
-# sqlx macros compile against the live local Postgres (DATABASE_URL in .env). Do NOT set SQLX_OFFLINE:
-# the .sqlx cache is empty. After changing queries, run `cargo sqlx prepare --workspace` (sqlx-cli is in ~/.cargo/bin) so CI can build offline.
+# sqlx macros compile against the live local Postgres (DATABASE_URL from server/.env). The .sqlx cache is
+# complete and CI builds with SQLX_OFFLINE=true. After changing queries, run `cargo sqlx prepare --workspace`
+# (sqlx-cli is in ~/.cargo/bin) and commit .sqlx/.
 cargo test -p game-core            # fast loop for M1/M2
 cargo test --workspace             # full
 cargo clippy --workspace --all-targets -- -D warnings

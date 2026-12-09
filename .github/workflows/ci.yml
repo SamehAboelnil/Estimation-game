@@ -34,6 +34,8 @@ jobs:
       SQLX_OFFLINE: "true"
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/estimation
       REDIS_URL: redis://127.0.0.1:6379
+      # GitHub sets CI=true already; explicit because action_log_tests fails (not skips) on it.
+      CI: "true"
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable

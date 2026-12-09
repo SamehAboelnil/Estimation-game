@@ -82,6 +82,8 @@ pub(super) struct Actor {
     bot_rngs: Vec<ChaCha20Rng>,
     seeds: Seeds,
     timer: Option<(Instant, Wake)>,
+    /// End of the UI pause (deal preview / trick sweep) before the pending turn (D28, AD33).
+    turn_ready: Instant,
     started_at: Option<DateTime<Utc>>,
     last_phrase: [Option<Instant>; 4],
     left_early: [bool; 4],
@@ -122,6 +124,7 @@ impl Actor {
             bot_rngs: Vec::new(),
             seeds,
             timer,
+            turn_ready: Instant::now(),
             started_at: None,
             last_phrase: [None; 4],
             left_early: [false; 4],
@@ -257,10 +260,32 @@ impl Actor {
                 }
                 self.controllers[i] = Controller::Bot;
                 self.announce();
+                self.hand_pending_turn_to_bot(i);
             }
             RoomStatus::Finished => self.announce(),
         }
         Ok(())
+    }
+
+    /// D27: a leaver's seat is the bot's at once. If the leaver holds the pending turn, it
+    /// becomes a bot turn: a human deadline is cut to bot pace (never before the UI pause
+    /// ends) and views are re-sent so clients drop the stale countdown (AD33).
+    fn hand_pending_turn_to_bot(&mut self, i: usize) {
+        let to_act = self.game.as_ref().and_then(Game::to_act).map(Seat::index);
+        if to_act != Some(i) {
+            return;
+        }
+        match self.timer {
+            Some((_, Wake::Turn(TurnKind::Deadline))) => {
+                let at = (Instant::now() + self.deps.timings.bot_move).max(self.turn_ready);
+                self.timer = Some((at, Wake::Turn(TurnKind::Bot)));
+                self.send_views(&[]);
+            }
+            Some((at, Wake::Turn(TurnKind::Safe))) => {
+                self.timer = Some((at, Wake::Turn(TurnKind::Bot)));
+            }
+            _ => {}
+        }
     }
 
     fn connect(&mut self, user_id: Uuid, conn: Conn) -> Result<Seat, JoinError> {
@@ -402,18 +427,26 @@ impl Actor {
             Phase::GameOver => {}
             _ => {
                 let Some(s) = game.to_act() else { return };
-                let (kind, mut d) = match self.controllers[s.index()] {
-                    Controller::Human => (TurnKind::Deadline, turn_duration(self.cfg.turn_seconds)),
-                    Controller::Away { .. } => (TurnKind::Safe, t.bot_move),
-                    Controller::Bot => (TurnKind::Bot, t.bot_move),
-                };
+                // UI pause before anyone decides: deal preview and/or trick sweep (D28).
+                let mut pause = std::time::Duration::ZERO;
                 if after_trick {
-                    d += t.after_trick;
+                    pause += t.after_trick;
                 }
                 if first_decision {
-                    d += t.deal_preview;
+                    pause += t.deal_preview;
                 }
-                self.timer = Some((Instant::now() + d, Wake::Turn(kind)));
+                // Humans get the full turn after the pause (D28); bot-paced seats move when the
+                // pause is over, never faster than bot pace (AD33).
+                let (kind, d) = match self.controllers[s.index()] {
+                    Controller::Human => {
+                        (TurnKind::Deadline, pause + turn_duration(self.cfg.turn_seconds))
+                    }
+                    Controller::Away { .. } => (TurnKind::Safe, pause.max(t.bot_move)),
+                    Controller::Bot => (TurnKind::Bot, pause.max(t.bot_move)),
+                };
+                let now = Instant::now();
+                self.turn_ready = now + pause;
+                self.timer = Some((now + d, Wake::Turn(kind)));
             }
         }
     }
@@ -555,9 +588,12 @@ impl Actor {
         let game = Game::new(GameConfig::default(), seed);
         self.log(LogEntry::Start { v: LOG_VERSION, cfg: GameConfig::default(), seed, turn_seconds: self.cfg.turn_seconds });
         self.bot_rngs = (0..4).map(|_| ChaCha20Rng::from_seed(self.seeds.next())).collect();
+        let now = Instant::now();
         for (i, o) in self.seats.iter().enumerate() {
             self.controllers[i] = match o {
                 Occupant::Human(u) if self.conns.contains_key(&u.user_id) => Controller::Human,
+                // A seated human who is not connected is Away (D13): safe actions, bot at 60 s.
+                Occupant::Human(_) => Controller::Away { since: now },
                 _ => Controller::Bot,
             };
         }
@@ -992,6 +1028,7 @@ mod tests {
             bot_move: Duration::from_millis(1000),
             after_trick: Duration::from_millis(2000),
             next_round: Duration::from_millis(5000),
+            deal_preview: Duration::from_millis(3000),
             ..RoomTimings::instant()
         }
     }
@@ -1007,12 +1044,12 @@ mod tests {
         prefer_pass: bool,
         seed: [u8; 32],
         mut stop: impl FnMut(&[Event]) -> bool,
-    ) -> (u32, u32, u32) {
+    ) -> (u32, u32, u32, u32) {
         let a = user("a");
         let f = room_rec_seeded(&a, pacing_timings(), seed).await.0;
         let (_, mut rx) = connect(&f, &a, 1).await;
         let mut prev: Option<(Instant, Vec<Event>)> = None;
-        let (mut bot_checked, mut after_trick_checked, mut round_checked) = (0, 0, 0);
+        let (mut bot_checked, mut after_trick_checked, mut round_checked, mut deal_checked) = (0, 0, 0, 0);
         for _ in 0..40_000 {
             tokio::time::sleep(Duration::from_millis(10)).await;
             let msgs = drain(&mut rx);
@@ -1029,8 +1066,19 @@ mod tests {
                         assert!(near(gap, Duration::from_millis(5000)), "next round gap {gap:?}");
                         round_checked += 1;
                     } else if actor_seat(&v.events).is_some_and(|s| s != 0) {
+                        // AD33: bots move after the UI pause or at bot pace, whichever is longer.
                         let tricked = pe.iter().any(|e| matches!(e, Event::TrickWon { .. }));
-                        let want = Duration::from_millis(if tricked { 3000 } else { 1000 });
+                        let dealt = pe.is_empty() || pe.iter().any(|e| matches!(e, Event::RoundStarted { .. }));
+                        if dealt {
+                            deal_checked += 1;
+                        }
+                        let want = Duration::from_millis(if dealt {
+                            3000
+                        } else if tricked {
+                            2000
+                        } else {
+                            1000
+                        });
                         assert!(near(gap, want), "bot gap {gap:?}, expected {want:?}");
                         bot_checked += 1;
                         if tricked {
@@ -1040,7 +1088,7 @@ mod tests {
                 }
                 prev = Some((now, v.events.clone()));
                 if stop(&v.events) {
-                    return (bot_checked, after_trick_checked, round_checked);
+                    return (bot_checked, after_trick_checked, round_checked, deal_checked);
                 }
                 if let Some(action) = pick(&v.view, prefer_pass) {
                     act(&f, &a, action).await;
@@ -1053,7 +1101,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn bot_pacing_and_next_round_after_scored_round() {
         let mut rounds_started = 0;
-        let (bots, tricks, rounds) = run_pacing(false, [7; 32], |ev| {
+        let (bots, tricks, rounds, deals) = run_pacing(false, [7; 32], |ev| {
             if ev.iter().any(|e| matches!(e, Event::RoundStarted { .. })) {
                 rounds_started += 1;
             }
@@ -1062,13 +1110,14 @@ mod tests {
         .await;
         assert!(bots > 10, "bot moves checked: {bots}");
         assert!(tricks > 0, "after-trick gaps checked: {tricks}");
+        assert!(deals > 0, "deal-preview gaps checked: {deals}");
         assert_eq!(rounds, 1);
     }
 
     #[tokio::test(start_paused = true)]
     async fn next_round_after_void_round() {
         let mut saw_void = false;
-        let (_, _, rounds) = run_pacing(true, [VOID_SEED; 32], |ev| {
+        let (_, _, rounds, _) = run_pacing(true, [VOID_SEED; 32], |ev| {
             if ev.iter().any(|e| matches!(e, Event::RoundVoid { .. })) {
                 saw_void = true;
             }
@@ -1560,6 +1609,53 @@ mod tests {
             .expect("send");
         assert_eq!(controllers(&t.f).await, ["Human", "Human", "Bot", "Human"]);
         drain_all(&mut t);
+    }
+
+    fn seat_acted(ev: &[Event], seat: usize) -> bool {
+        ev.iter().any(|e| actor_seat(std::slice::from_ref(e)) == Some(seat))
+    }
+
+    /// D27/AD33: a leaver's pending deadline becomes a bot turn, never before the deal preview ends.
+    #[tokio::test(start_paused = true)]
+    async fn leave_cuts_pending_deadline_after_preview() {
+        let mut t = table().await;
+        at(t.t0, 1000).await;
+        drain_all(&mut t);
+        leave(&t.f, &t.users[1]).await.expect("leave");
+        settle().await;
+        let msgs = drain(&mut t.rxs[0]);
+        let vs = views(&msgs);
+        assert!(!vs.is_empty() && vs.iter().all(|v| v.deadline_ms.is_none()), "stale countdown");
+        at(t.t0, 9_999).await;
+        assert!(!seat_acted(&all_events(&drain(&mut t.rxs[0])), 1));
+        at(t.t0, 10_001).await;
+        assert!(seat_acted(&all_events(&drain(&mut t.rxs[0])), 1));
+    }
+
+    /// D27/AD33: leaving during one's own running turn hands it to the bot at bot pace.
+    #[tokio::test(start_paused = true)]
+    async fn leave_cuts_pending_deadline_to_bot_pace() {
+        let mut t = table().await;
+        at(t.t0, 12_000).await;
+        drain_all(&mut t);
+        leave(&t.f, &t.users[1]).await.expect("leave");
+        at(t.t0, 12_899).await;
+        assert!(!seat_acted(&all_events(&drain(&mut t.rxs[0])), 1));
+        at(t.t0, 12_901).await;
+        assert!(seat_acted(&all_events(&drain(&mut t.rxs[0])), 1));
+    }
+
+    /// D13: a seated human who is not connected when the game starts is Away, then Bot at 60 s.
+    #[tokio::test(start_paused = true)]
+    async fn unconnected_human_at_start_is_away() {
+        let a = user("a");
+        let t = RoomTimings { bot_fill: Duration::from_secs(1), bot_move: Duration::from_secs(1), ..RoomTimings::instant() };
+        let f = room(&a, t).await;
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        assert_eq!(f.handle.summary.borrow().status, RoomStatus::InProgress);
+        assert_eq!(controllers(&f).await, ["Away", "Bot", "Bot", "Bot"]);
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        assert_eq!(controllers(&f).await[0], "Bot");
     }
 
     #[tokio::test(start_paused = true)]

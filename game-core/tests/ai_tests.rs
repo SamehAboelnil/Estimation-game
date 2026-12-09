@@ -649,6 +649,9 @@ fn follow_cheapest_winner_trump_in_or_discard() {
     // Void: lowest winning trump (S3 does not beat S9).
     let v = play_view("S3 SJ SK C2", Trump::Spades, "1:H5 2:S9", vec![], 3, 0, false);
     assert_eq!(played(&v), one("SJ"));
+    // Void, trumps cannot beat an over-trump: discard a side card, keep the trumps.
+    let v = play_view("S3 S5 C9 D4", Trump::Spades, "1:H5 2:SA", vec![], 3, 0, false);
+    assert_eq!(played(&v), one("D4"));
     // Void, no trump held: lowest card.
     let v = play_view("C7 D2", Trump::Spades, "1:H5", vec![], 3, 0, false);
     assert_eq!(played(&v), one("D2"));

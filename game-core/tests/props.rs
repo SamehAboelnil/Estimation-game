@@ -66,7 +66,8 @@ struct Played {
     actions: usize,
 }
 
-/// Plays a whole game choosing `legal_actions[rng % len]`, checking invariants on the way.
+/// Plays a whole game choosing a random action kind, then a random legal action of that kind,
+/// checking invariants on the way.
 fn play_game(seed: [u8; 32], pick_seed: u64, checks: bool) -> Played {
     let mut rng = ChaCha20Rng::seed_from_u64(pick_seed);
     let mut g = Game::new(GameConfig::default(), round_seed(seed, 0));
@@ -110,7 +111,18 @@ fn play_game(seed: [u8; 32], pick_seed: u64, checks: bool) -> Played {
             check_views(&g);
         }
 
-        let action = legal[rng.gen_range(0..legal.len())];
+        // Pick an action kind uniformly, then a member: a uniform pick over ~50 auction Calls
+        // would almost never Pass, Confirm or Dash.
+        let mut kinds = Vec::new();
+        for d in legal.iter().map(std::mem::discriminant) {
+            if !kinds.contains(&d) {
+                kinds.push(d);
+            }
+        }
+        let kind = kinds[rng.gen_range(0..kinds.len())];
+        let pool: Vec<Action> =
+            legal.iter().copied().filter(|a| std::mem::discriminant(a) == kind).collect();
+        let action = pool[rng.gen_range(0..pool.len())];
         let before = if checks { hand_total(&g) } else { 0 };
         let ev = g.apply(who, action).expect("legal action applies");
         actions += 1;

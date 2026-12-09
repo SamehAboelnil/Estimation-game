@@ -128,8 +128,10 @@ fn follow(legal: &[Card], view: &PlayerView, trump: Option<Suit>) -> Card {
         return lowest(&winners(&in_suit)).or_else(|| lowest(&in_suit)).unwrap_or(legal[0]);
     }
     let trumps: Vec<Card> = legal.iter().copied().filter(|c| Some(c.suit) == trump).collect();
-    if !trumps.is_empty() {
-        return lowest(&winners(&trumps)).or_else(|| lowest(&trumps)).unwrap_or(legal[0]);
+    if let Some(c) = lowest(&winners(&trumps)) {
+        return c;
     }
-    lowest(legal).unwrap_or(legal[0])
+    // Cannot win: discard the lowest side card rather than waste a trump.
+    let side: Vec<Card> = legal.iter().copied().filter(|c| Some(c.suit) != trump).collect();
+    lowest(&side).or_else(|| lowest(legal)).unwrap_or(legal[0])
 }

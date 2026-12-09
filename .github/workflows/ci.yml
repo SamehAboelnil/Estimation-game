@@ -34,7 +34,6 @@ jobs:
       SQLX_OFFLINE: "true"
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/estimation
       REDIS_URL: redis://127.0.0.1:6379
-      PROPTEST_CASES: "2000"
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -48,8 +47,17 @@ jobs:
       - name: cargo clippy
         run: cargo clippy --workspace --exclude tauri-app --all-targets -- -D warnings
       # Tests apply migrations themselves via test_pool() (sqlx::migrate!).
+      # Plain test run uses the small LOCAL_CASES default for props (AD25).
       - name: cargo test
         run: cargo test --workspace --exclude tauri-app
+      # Property tests at 2,000 cases, optimised but with debug assertions and
+      # overflow checks kept on so release does not hide panics (AD25).
+      - name: property tests (2k cases, release)
+        env:
+          PROPTEST_CASES: "2000"
+          CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: "true"
+          CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS: "true"
+        run: cargo test -p game-core --release --test props
 
   frontend:
     runs-on: ubuntu-latest

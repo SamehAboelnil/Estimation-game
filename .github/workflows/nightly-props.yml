@@ -8,12 +8,16 @@ on:
 jobs:
   props:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     env:
       SQLX_OFFLINE: "true"
       PROPTEST_CASES: "10000"
+      # Release speed, but keep debug assertions and overflow checks (AD25).
+      CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: "true"
+      CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS: "true"
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: Property tests (10k cases)
-        run: cargo test -p game-core --test props
+      - name: Property tests (10k cases, release)
+        run: cargo test -p game-core --release --test props

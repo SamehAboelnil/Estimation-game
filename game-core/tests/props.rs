@@ -1,4 +1,5 @@
-//! Property tests (M1 invariants 1-8). Case count comes from `PROPTEST_CASES` (AD15).
+//! Property tests (M1 invariants 1-8). Case count: `PROPTEST_CASES` if set, else
+//! `LOCAL_CASES` (AD15, AD25). CI runs these in a separate `--release` step.
 use game_core::{
     Action, Call, Card, Event, Game, GameConfig, Phase, Rank, Seat, Suit, Trump,
 };
@@ -8,6 +9,18 @@ use rand_chacha::ChaCha20Rng;
 
 /// Upper bound on actions in one full game (invariant 1).
 const MAX_ACTIONS: usize = 3000;
+/// Cases per property when `PROPTEST_CASES` is unset: a quick local smoke run
+/// (~0.3 s per case in debug). CI sets `PROPTEST_CASES` explicitly (AD25).
+const LOCAL_CASES: u32 = 16;
+
+/// Proptest config: `PROPTEST_CASES` wins, otherwise `LOCAL_CASES`.
+fn config() -> ProptestConfig {
+    let cases = std::env::var("PROPTEST_CASES")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(LOCAL_CASES);
+    ProptestConfig { cases, ..ProptestConfig::default() }
+}
 const SUITS: [Suit; 4] = [Suit::Spades, Suit::Hearts, Suit::Diamonds, Suit::Clubs];
 const RANKS: [Rank; 13] = [
     Rank::Two, Rank::Three, Rank::Four, Rank::Five, Rank::Six, Rank::Seven, Rank::Eight,
@@ -164,6 +177,8 @@ fn check_views(g: &Game) {
 }
 
 proptest! {
+    #![proptest_config(config())]
+
     /// Invariants 1-7: random legal games reach GameOver at round 18.
     #[test]
     fn random_games_hold_all_invariants(seed in any::<[u8; 32]>(), pick_seed in any::<u64>()) {

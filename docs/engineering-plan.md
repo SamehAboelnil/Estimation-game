@@ -1,7 +1,8 @@
-# Engineering plan — R0 milestones M0–M4 (current scope)
+# Engineering plan — R0 milestones M0–M6
 
-Owner: Principal Engineer. Rules: `docs/decisions.md`. Current goal: finish M0 → M4.
-M5 (frontend rewire, WASM offline) and M6 (fairness, soak) are out of the current scope.
+Owner: Principal Engineer. Rules: `docs/decisions.md`. M0–M4 done. Current goal: M5 (frontend
+rewire, WASM offline; brief `docs/milestones/M5.md`), then M6 (fairness, metrics, soak; brief
+`docs/milestones/M6.md`).
 
 ## Status (2026-12-10, branch `feat/r0-m0-m4`)
 
@@ -45,6 +46,9 @@ cargo clippy --workspace --all-targets -- -D warnings
 cd frontend && npx vitest run && npx tsc --noEmit
 ```
 
+- WASM (M5, AD34): no `rustup` here. The wasm32 `rust-std` (must equal rustc 1.94.0) and
+  `wasm-bindgen` 0.2.130 are installed by hand (M5 "S0"); `cd frontend && npm run wasm` builds
+  `src/wasm/pkg/` (gitignored) and must run before vitest/tsc. Playwright: `npx playwright install chromium`.
 - PostgreSQL 17 (service `postgresql-x64-17`) and Redis (service `Redis`) run locally on the
   default ports. Never print `.env` values.
 - Disk is tight. Never build `--release`; run `cargo clean -p <crate>` if `target/` passes ~10 GB.
@@ -144,7 +148,7 @@ player only ever gets safe actions; log replay reproduces live state hash; purge
 Tests for every new rule; clippy clean; no game logic outside `game-core`; doc comments
 on public Rust items; no `unwrap()` in production paths; generated types updated.
 
-## M5 — Frontend rewire (from the original plan)
+## M5 — Frontend rewire — brief `docs/milestones/M5.md` (AD34–AD37)
 
 - `GameTransport` interface with `WsTransport` and `LocalTransport` (WASM game-core + bots in a Web Worker).
 - gameStore holds the latest PlayerView and an event queue for animations; uiPhase is derived from view.phase, never set by hand.
@@ -157,9 +161,9 @@ on public Rust items; no `unwrap()` in production paths; generated types updated
 - Un-quarantine or rewrite the TODO(M5) tests; real OAuth link flow (AD16) only if small, else defer.
 - **Acceptance:** `grep -r "calculateRoundScores\|isValid" frontend/src` returns nothing; the same Playwright flow passes against LocalTransport and a real server.
 
-## M6 — Fairness and soak (from the original plan)
+## M6 — Fairness and soak — brief `docs/milestones/M6.md` (AD38–AD40)
 
 - Commit–reveal: send sha256(seed) with the deal, reveal the seed in RoundScored; a "Verify deal" link that replays the shuffle client-side.
-- Soak harness: `cargo run -p soak -- --games 100 --bots 4` and a mixed run with 1–4 scripted WS clients that drop and rejoin.
+- Soak harness: `cargo run -p soak -- --games 100 --clients 1` (all four seats Expert-driven, AD40) and a mixed run with 1–4 scripted WS clients that drop and rejoin.
 - Metrics via tracing + Prometheus: decision latency, timeouts, autopilot seats, games finished vs abandoned.
 - **Acceptance:** golden suite at 100%; 100 bot-only games with zero stalls and zero score disputes. The "20 moderated human games" part of the R0 gate needs real people and is the user's to run after M6.

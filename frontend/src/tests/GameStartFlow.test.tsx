@@ -28,10 +28,12 @@ vi.mock('../lib/api', () => ({
 }))
 
 vi.mock('../transport/WsTransport', () => ({ WsTransport: class { open() {} close() {} send() {} onMessage() { return () => {} } onStatus() { return () => {} } } }))
-vi.mock('../store/authStore', () => ({
-  useAuthStore: (sel: (s: unknown) => unknown) =>
-    sel({ user: { username: 'Player1' } }),
-}))
+vi.mock('../store/authStore', () => {
+  const state = { user: { username: 'Player1' }, accessToken: 'test-token' }
+  const useAuthStore = (sel: (s: typeof state) => unknown) => sel(state)
+  useAuthStore.getState = () => state
+  return { useAuthStore }
+})
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -109,6 +111,7 @@ describe('GameStartFlow integration', () => {
     // createRoom must have been called with is_private:true and turn_seconds:15
     expect(mockCreate).toHaveBeenCalledWith(
       expect.objectContaining({ is_private: true, turn_seconds: 15 }),
+      'test-token',
     )
   })
 

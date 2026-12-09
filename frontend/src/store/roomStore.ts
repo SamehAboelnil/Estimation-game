@@ -75,6 +75,11 @@ const INITIAL = {
   showInvitePanel: false,
 }
 
+/** Bearer token for room REST calls (the server requires it). */
+function authToken(): string | undefined {
+  return useAuthStore.getState().accessToken ?? undefined
+}
+
 function wsBaseUrl(): string {
   const env: unknown = import.meta.env.VITE_SERVER_URL
   if (typeof env === 'string' && env !== '') return env.replace(/^http/, 'ws')
@@ -112,7 +117,7 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
         username: opts.username,
         chat_enabled: opts.chat_enabled,
         user_id: opts.user_id,
-      })
+      }, authToken())
       const mySlot = result.slot ?? 0
       set({
         phase: 'joined',
@@ -147,11 +152,11 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
       }
     }, 1000)
     try {
-      const result = await api.rooms.quickJoin({ username, user_id: userId })
+      const result = await api.rooms.quickJoin({ username, user_id: userId }, authToken())
       stopSearchTimer()
       if (get().phase !== 'searching') {
         // Cancelled while the request was in flight: free the seat (best effort).
-        void api.rooms.leave(result.room_id, { username, user_id: userId }).catch(() => undefined)
+        void api.rooms.leave(result.room_id, { username, user_id: userId }, authToken()).catch(() => undefined)
         return
       }
       set({
@@ -170,7 +175,7 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
   createPrivateRoom: async (_name, username) => {
     set({ phase: 'searching', errorMessage: null })
     try {
-      const result = await api.rooms.create({ is_private: true, turn_seconds: 10, username })
+      const result = await api.rooms.create({ is_private: true, turn_seconds: 10, username }, authToken())
       set({
         phase: 'joined',
         roomId: result.room_id,
@@ -187,7 +192,7 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
   joinByCode: async (roomId, inviteCode, username) => {
     set({ phase: 'searching', errorMessage: null })
     try {
-      const result = await api.rooms.joinByCode(roomId, { invite_code: inviteCode, username })
+      const result = await api.rooms.joinByCode(roomId, { invite_code: inviteCode, username }, authToken())
       set({
         phase: 'joined',
         roomId: result.room_id,
@@ -203,7 +208,7 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
   joinByRoomId: async (roomId, username) => {
     set({ phase: 'searching', errorMessage: null })
     try {
-      const result = await api.rooms.joinByRoomId(roomId, { username })
+      const result = await api.rooms.joinByRoomId(roomId, { username }, authToken())
       set({
         phase: 'joined',
         roomId: result.room_id,
@@ -219,7 +224,7 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
   joinByInviteCode: async (code, username) => {
     set({ phase: 'searching', errorMessage: null })
     try {
-      const result = await api.rooms.joinByInviteCode(code, { username })
+      const result = await api.rooms.joinByInviteCode(code, { username }, authToken())
       set({
         phase: 'joined',
         roomId: result.room_id,

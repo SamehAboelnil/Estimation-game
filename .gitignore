@@ -23,3 +23,7 @@ Thumbs.db
 
 # WASM build output (npm run wasm)
 frontend/src/wasm/pkg/
+
+# Playwright
+frontend/test-results/
+frontend/playwright-report/

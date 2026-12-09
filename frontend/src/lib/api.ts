@@ -108,26 +108,26 @@ export const api = {
   },
 
   rooms: {
-    list: () => request<RoomSummary[]>('/api/rooms'),
-    get: (roomId: string) => request<RoomSummary>(`/api/rooms/${roomId}`),
-    create: (body: { is_private: boolean; turn_seconds: number; username?: string; chat_enabled?: boolean; user_id?: string }) =>
-      request<CreateRoomResult>('/api/rooms', { method: 'POST', body: JSON.stringify(body) }),
-    quickJoin: (body: { username: string; user_id?: string }) =>
-      request<QuickJoinResult>('/api/rooms/quick-join', { method: 'POST', body: JSON.stringify(body) }),
-    joinByCode: (roomId: string, body: { invite_code: string; username: string; user_id?: string }) =>
-      request<{ room_id: string; slot: number }>(`/api/rooms/${roomId}/join-by-code`, { method: 'POST', body: JSON.stringify(body) }),
-    joinByInviteCode: (code: string, body: { username: string; user_id?: string }) =>
+    list: (token?: string) => request<RoomSummary[]>('/api/rooms', undefined, token),
+    get: (roomId: string, token?: string) => request<RoomSummary>(`/api/rooms/${roomId}`, undefined, token),
+    create: (body: { is_private: boolean; turn_seconds: number; username?: string; chat_enabled?: boolean; user_id?: string }, token?: string) =>
+      request<CreateRoomResult>('/api/rooms', { method: 'POST', body: JSON.stringify(body) }, token),
+    quickJoin: (body: { username: string; user_id?: string }, token?: string) =>
+      request<QuickJoinResult>('/api/rooms/quick-join', { method: 'POST', body: JSON.stringify(body) }, token),
+    joinByCode: (roomId: string, body: { invite_code: string; username: string; user_id?: string }, token?: string) =>
+      request<{ room_id: string; slot: number }>(`/api/rooms/${roomId}/join-by-code`, { method: 'POST', body: JSON.stringify(body) }, token),
+    joinByInviteCode: (code: string, body: { username: string; user_id?: string }, token?: string) =>
       request<{ room_id: string; slot: number; invite_code: string | null; turn_seconds: number }>(
         '/api/rooms/join-by-code',
-        { method: 'POST', body: JSON.stringify({ invite_code: code, ...body }) }
+        { method: 'POST', body: JSON.stringify({ invite_code: code, ...body }) }, token
       ),
-    joinByRoomId: (roomId: string, body: { username: string; user_id?: string }) =>
+    joinByRoomId: (roomId: string, body: { username: string; user_id?: string }, token?: string) =>
       request<{ room_id: string; slot: number; turn_seconds: number; status: string }>(
         `/api/rooms/${roomId}/join`,
-        { method: 'POST', body: JSON.stringify(body) }
+        { method: 'POST', body: JSON.stringify(body) }, token
       ),
-    leave: (roomId: string, body: { username: string; user_id?: string }) =>
-      request<{ left: boolean }>(`/api/rooms/${roomId}/leave`, { method: 'DELETE', body: JSON.stringify(body) }),
+    leave: (roomId: string, body: { username: string; user_id?: string }, token?: string) =>
+      request<{ left: boolean }>(`/api/rooms/${roomId}/leave`, { method: 'DELETE', body: JSON.stringify(body) }, token),
   },
 
   store: {

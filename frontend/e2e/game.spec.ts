@@ -1,0 +1,30 @@
+import { expect, test } from '@playwright/test'
+import { createPublicGame, loginViaUi, playRoundToScoreboard, registerUser } from './helpers'
+
+const TRANSPORT = process.env.E2E_TRANSPORT === 'server' ? 'server' : 'local'
+const SERVER_URL = process.env.E2E_SERVER_URL ?? 'http://localhost:8080'
+
+test(`plays round 1 through the scoreboard and starts round 2 (${TRANSPORT})`, async ({ page }) => {
+  if (TRANSPORT === 'local') {
+    await page.goto('/offline')
+  } else {
+    const user = await registerUser(SERVER_URL)
+    await loginViaUi(page, user.email, user.password)
+    await createPublicGame(page)
+    // Bots fill the empty seats after the (fast) bot-fill delay; the game then starts.
+    await expect(page.getByTestId('my-hand')).toBeVisible({ timeout: 30_000 })
+  }
+
+  const obs = await playRoundToScoreboard(page)
+  expect(obs.handFaceUpAtDeal, 'hand shows 13 face-up cards at deal').toBe(13)
+
+  // Round 1 may be void (no rows); a scored round lists all four seats.
+  const board = page.getByTestId('round-end-scoreboard')
+  await expect(board).toBeVisible()
+  if ((await page.getByTestId('void-notice').count()) === 0) {
+    await expect(page.locator('[data-testid^="round-row-"]')).toHaveCount(4)
+    expect(obs.trumpSeen, 'trump indicator visible during play').toBe(true)
+  }
+
+  await expect(page.getByTestId('round-label')).toContainText('2', { timeout: 60_000 })
+})

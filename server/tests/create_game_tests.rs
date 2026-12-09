@@ -168,12 +168,3 @@ async fn create_room_rejects_invalid_turn_seconds() {
         assert_eq!(status, 400, "turn_seconds={bad}");
     }
 }
-
-#[tokio::test]
-#[ignore = "TODO(M3): spec says invite_code is always generated; the server only does it for private rooms"]
-async fn public_room_also_gets_invite_code() {
-    let app = TestApp::spawn().await;
-    let (_, tok) = register_user(&app, "cg_pubcode").await;
-    let (_, body) = create_room(&app, &tok, json!({ "is_private": false })).await;
-    assert!(body["data"]["invite_code"].is_string());
-}

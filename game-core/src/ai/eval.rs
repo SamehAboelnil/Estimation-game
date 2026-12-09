@@ -1,4 +1,4 @@
-//! Hand evaluation, ported from `legacy::ai::evaluate_hand`.
+//! Hand evaluation.
 use crate::card::{Card, Rank, Suit};
 use crate::types::Trump;
 
@@ -22,7 +22,7 @@ fn count(hand: &[Card], suit: Suit) -> usize {
     hand.iter().filter(|c| c.suit == suit).count()
 }
 
-/// Port of `legacy::ai::evaluate_hand` with the AD26 long-trump term; `trump = None` means No Trump.
+/// Port of the original hand evaluation with the AD26 long-trump term; `trump = None` means No Trump.
 pub fn evaluate_hand(hand: &[Card], trump: Option<Suit>) -> HandEval {
     let mut side: usize = 0;
     let mut honours: usize = 0;

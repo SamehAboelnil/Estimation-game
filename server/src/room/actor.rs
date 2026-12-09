@@ -57,6 +57,7 @@ pub(super) struct Actor {
     timer: Option<(Instant, Wake)>,
     started_at: Option<DateTime<Utc>>,
     last_phrase: [Option<Instant>; 4],
+    left_early: [bool; 4],
 }
 
 fn protocol_error(code: &str, message: &str) -> ServerMsg {
@@ -94,6 +95,7 @@ impl Actor {
             timer,
             started_at: None,
             last_phrase: [None; 4],
+            left_early: [false; 4],
         };
         (actor, summary_rx)
     }
@@ -185,6 +187,9 @@ impl Actor {
                 self.lobby_changed();
             }
             RoomStatus::InProgress => {
+                if self.game.as_ref().is_some_and(|g| g.round() < 18) {
+                    self.left_early[i] = true; // D27
+                }
                 self.controllers[i] = Controller::Bot;
                 self.announce();
                 self.schedule(false);
@@ -367,9 +372,14 @@ impl Actor {
                 let seat = Seat::new(i as u8)?;
                 Some(match o {
                     Occupant::Human(u) => {
-                        SeatRecord { seat, user_id: Some(u.user_id), username: u.username.clone() }
+                        SeatRecord {
+                            seat,
+                            user_id: Some(u.user_id),
+                            username: u.username.clone(),
+                            left_early: self.left_early[i],
+                        }
                     }
-                    _ => SeatRecord { seat, user_id: None, username: "Bot".to_string() },
+                    _ => SeatRecord { seat, user_id: None, username: "Bot".to_string(), left_early: false },
                 })
             })
             .collect();
@@ -542,6 +552,8 @@ fn summarize(cfg: &RoomConfig, seats: &[Occupant; 4], status: RoomStatus) -> Roo
 
 #[cfg(test)]
 mod tests {
+    /// A master seed whose round 1 is void when the human passes (found by scanning; Expert bots all pass too).
+    const VOID_SEED: u8 = 1;
     use super::super::*;
     use crate::ws::protocol::{RoomStatus, SeatOccupant, ServerMsg};
     use std::time::Duration;
@@ -576,6 +588,14 @@ mod tests {
         creator: &SeatUser,
         t: RoomTimings,
     ) -> (Fixture, UnboundedReceiver<FinishedGame>) {
+        room_rec_seeded(creator, t, [7; 32]).await
+    }
+
+    async fn room_rec_seeded(
+        creator: &SeatUser,
+        t: RoomTimings,
+        seed: [u8; 32],
+    ) -> (Fixture, UnboundedReceiver<FinishedGame>) {
         let registry: Registry = Default::default();
         let (rec, rec_rx) = mpsc::unbounded_channel();
         let id = Uuid::new_v4();
@@ -590,7 +610,7 @@ mod tests {
         let deps = RoomDeps {
             registry: registry.clone(),
             timings: t,
-            seeds: SeedSource::Fixed([7; 32]),
+            seeds: SeedSource::Fixed(seed),
             recorder: rec,
         };
         let handle = spawn_room(cfg, deps).await;
@@ -863,9 +883,13 @@ mod tests {
     }
 
     /// Drives a lone human at seat 0 (3 bots) in 10 ms steps and checks every gap.
-    async fn run_pacing(prefer_pass: bool, mut stop: impl FnMut(&[Event]) -> bool) -> (u32, u32, u32) {
+    async fn run_pacing(
+        prefer_pass: bool,
+        seed: [u8; 32],
+        mut stop: impl FnMut(&[Event]) -> bool,
+    ) -> (u32, u32, u32) {
         let a = user("a");
-        let f = room(&a, pacing_timings()).await;
+        let f = room_rec_seeded(&a, pacing_timings(), seed).await.0;
         let (_, mut rx) = connect(&f, &a, 1).await;
         let mut prev: Option<(Instant, Vec<Event>)> = None;
         let (mut bot_checked, mut after_trick_checked, mut round_checked) = (0, 0, 0);
@@ -909,7 +933,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn bot_pacing_and_next_round_after_scored_round() {
         let mut rounds_started = 0;
-        let (bots, tricks, rounds) = run_pacing(false, |ev| {
+        let (bots, tricks, rounds) = run_pacing(false, [7; 32], |ev| {
             if ev.iter().any(|e| matches!(e, Event::RoundStarted { .. })) {
                 rounds_started += 1;
             }
@@ -924,7 +948,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn next_round_after_void_round() {
         let mut saw_void = false;
-        let (_, _, rounds) = run_pacing(true, |ev| {
+        let (_, _, rounds) = run_pacing(true, [VOID_SEED; 32], |ev| {
             if ev.iter().any(|e| matches!(e, Event::RoundVoid { .. })) {
                 saw_void = true;
             }
@@ -1051,10 +1075,25 @@ mod tests {
         assert_eq!(g.seats.len(), 4);
         assert_eq!(g.seats[0].user_id, Some(a.user_id));
         assert!(g.seats[1..].iter().all(|s| s.user_id.is_none()));
+        assert!(!g.seats[0].left_early, "a dropped human is not an early leaver");
         assert_eq!(g.result.scores.len(), 4);
         assert!(rec.try_recv().is_err());
         // Finished with nobody connected: the room leaves the registry.
         assert!(!f.registry.read().await.contains_key(&f.id));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn explicit_leave_in_game_marks_left_early_d27() {
+        let a = user("a");
+        let t = RoomTimings { bot_fill: Duration::from_secs(1), ..RoomTimings::instant() };
+        let (f, mut rec) = room_rec(&a, t).await;
+        let (_, _rx) = connect(&f, &a, 1).await;
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        leave(&f, &a).await.expect("leave");
+        tokio::time::sleep(Duration::from_secs(600)).await;
+        let g = rec.try_recv().expect("one finished game");
+        assert!(g.seats[0].left_early);
+        assert!(g.seats[1..].iter().all(|s| !s.left_early));
     }
 
     #[tokio::test(start_paused = true)]

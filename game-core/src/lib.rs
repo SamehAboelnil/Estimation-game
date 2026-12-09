@@ -8,7 +8,6 @@ pub mod error;
 pub(crate) mod estimation;
 pub mod event;
 pub mod game;
-pub mod legacy;
 pub mod phase;
 pub mod rng;
 pub(crate) mod round;

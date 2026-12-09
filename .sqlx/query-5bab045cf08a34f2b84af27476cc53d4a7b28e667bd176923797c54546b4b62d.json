@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO games (players, scores, winner_id, duration_seconds, room_id, seats)\n           VALUES ($1, $2, $3, $4, $5, $6)\n           ON CONFLICT (room_id) DO NOTHING\n           RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Jsonb",
+        "Uuid",
+        "Int4",
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5bab045cf08a34f2b84af27476cc53d4a7b28e667bd176923797c54546b4b62d"
+}

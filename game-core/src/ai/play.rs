@@ -1,4 +1,4 @@
-//! Card play strategy (M2-T3), ported from `legacy::ai::choose_card`.
+//! Card play strategy (M2-T3).
 //!
 //! Dasher: never trump in off-suit, dump the highest non-winning card. Target met: duck with the
 //! lowest non-trump. Otherwise lead a master card or follow with the cheapest winner. Unseen

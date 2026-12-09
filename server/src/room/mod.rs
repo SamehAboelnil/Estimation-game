@@ -258,6 +258,8 @@ pub struct SeatRecord {
     pub user_id: Option<Uuid>,
     /// Display name.
     pub username: String,
+    /// The human explicitly left before round 18 (D27): XP floor only.
+    pub left_early: bool,
 }
 
 /// Spawns the actor task, inserts the handle into the registry, returns it.

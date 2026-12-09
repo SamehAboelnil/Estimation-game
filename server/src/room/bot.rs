@@ -1,8 +1,8 @@
-//! Bot decision switch point. Placeholder until M3-T5 swaps in `ai::decide`.
-use game_core::{Action, Game, Seat};
+//! Bot decisions: the Expert AI from `game_core::ai` (M2).
+use game_core::{ai, Action, Game, Seat};
 use rand_chacha::ChaCha20Rng;
 
-/// Chooses a bot action for `seat`. M3-T2/T3: the engine's safe action.
-pub fn bot_action(game: &Game, seat: Seat, _rng: &mut ChaCha20Rng) -> Option<Action> {
-    game.safe_action(seat)
+/// Chooses a bot action for `seat` from that seat's own view; `None` when it has no legal action.
+pub fn bot_action(game: &Game, seat: Seat, rng: &mut ChaCha20Rng) -> Option<Action> {
+    ai::decide(&game.view(seat), rng)
 }

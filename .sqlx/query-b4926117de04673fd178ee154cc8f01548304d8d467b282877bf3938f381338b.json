@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users\n                   SET xp = xp + $2,\n                       level = LEAST(1 + (xp + $2) / 1000, 100),\n                       games_played = games_played + 1,\n                       games_won = games_won + $3\n                   WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b4926117de04673fd178ee154cc8f01548304d8d467b282877bf3938f381338b"
+}

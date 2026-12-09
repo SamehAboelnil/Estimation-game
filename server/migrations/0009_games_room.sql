@@ -1,0 +1,3 @@
+ALTER TABLE games
+    ADD COLUMN room_id UUID UNIQUE,
+    ADD COLUMN seats JSONB NOT NULL DEFAULT '[]';

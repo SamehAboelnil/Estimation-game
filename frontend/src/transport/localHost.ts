@@ -1,0 +1,223 @@
+import type { Action } from '../types/generated/Action'
+import type { ClientMsg } from '../types/generated/ClientMsg'
+import type { Event } from '../types/generated/Event'
+import type { PlayerView } from '../types/generated/PlayerView'
+import type { RoomStatus } from '../types/generated/RoomStatus'
+import type { ServerMsg } from '../types/generated/ServerMsg'
+
+/** The engine surface LocalHost needs; `WasmEngine` satisfies it. */
+export interface Engine {
+  view(seat: number): PlayerView
+  apply(seat: number, a: Action): Event[]
+  startRound(seedHex: string): Event[]
+  toAct(): number | null
+  safeAction(seat: number): Action | null
+  botAction(seat: number): Action | null
+}
+
+/** Injectable timer source (a fake queue in tests). */
+export interface Clock {
+  setTimeout(fn: () => void, ms: number): unknown
+  clearTimeout(h: unknown): void
+}
+
+/** Pacing in milliseconds (AD33, D25). */
+export interface LocalPacing {
+  botMove: number
+  afterTrick: number
+  dealPreview: number
+  nextRound: number
+}
+
+/** Production pacing. */
+export const DEFAULT_PACING: LocalPacing = {
+  botMove: 900,
+  afterTrick: 2000,
+  dealPreview: 10000,
+  nextRound: 5000,
+}
+
+/** Fast pacing for end-to-end runs. */
+export const FAST_PACING: LocalPacing = { botMove: 10, afterTrick: 50, dealPreview: 0, nextRound: 200 }
+
+/** D22: at most one phrase per 3 s. */
+const PHRASE_COOLDOWN_MS = 3000
+const HUMAN_SEAT = 0
+const LOCAL_ID = 'local'
+
+/** Constructor options for LocalHost. */
+export interface LocalHostOptions {
+  engine: Engine
+  username: string
+  clock: Clock
+  pacing: LocalPacing
+  newSeedHex: () => string
+  emit: (m: ServerMsg) => void
+}
+
+function errorShape(e: unknown): { code: string; message: string } {
+  if (typeof e === 'object' && e !== null) {
+    const r = e as { code?: unknown; message?: unknown }
+    if (typeof r.code === 'string') {
+      return { code: r.code, message: typeof r.message === 'string' ? r.message : r.code }
+    }
+  }
+  return { code: 'Internal', message: e instanceof Error ? e.message : 'unknown error' }
+}
+
+/**
+ * Offline room: one human at seat 0, three bots. Sequences engine calls, AD33 pacing and bot
+ * turns, and emits the server's messages. Contains no game rules.
+ */
+export class LocalHost {
+  private readonly o: LocalHostOptions
+  private timer: unknown = null
+  private phraseCooling = false
+  private phraseTimer: unknown = null
+  private stopped = false
+
+  constructor(o: LocalHostOptions) {
+    this.o = o
+  }
+
+  /** Announces the room and the first view, then schedules the first decision. */
+  start(): void {
+    this.room('InProgress')
+    this.sendView([])
+    this.schedule(true, false)
+  }
+
+  /** Handles a message from the human client. */
+  receive(m: ClientMsg): void {
+    if (this.stopped) return
+    switch (m.type) {
+      case 'Act':
+        this.act(m.payload.action)
+        return
+      case 'Phrase':
+        if (this.phraseCooling) return
+        this.phraseCooling = true
+        this.phraseTimer = this.o.clock.setTimeout(() => {
+          this.phraseCooling = false
+        }, PHRASE_COOLDOWN_MS)
+        this.o.emit({ type: 'Phrase', payload: { seat: HUMAN_SEAT, phrase: m.payload.phrase } })
+        return
+      case 'Leave':
+        this.stop()
+        return
+      case 'Ping':
+        return
+    }
+  }
+
+  /** Cancels all timers; no more messages are emitted. */
+  stop(): void {
+    this.stopped = true
+    this.clear()
+    if (this.phraseTimer !== null) this.o.clock.clearTimeout(this.phraseTimer)
+    this.phraseTimer = null
+  }
+
+  private clear(): void {
+    if (this.timer !== null) this.o.clock.clearTimeout(this.timer)
+    this.timer = null
+  }
+
+  private room(status: RoomStatus): void {
+    this.o.emit({
+      type: 'RoomState',
+      payload: {
+        room_id: LOCAL_ID,
+        status,
+        seats: [
+          { Human: { user_id: LOCAL_ID, username: this.o.username, connected: true } },
+          'Bot',
+          'Bot',
+          'Bot',
+        ],
+        private: true,
+        invite_code: null,
+        turn_seconds: 0,
+        starts_in_ms: null,
+      },
+    })
+  }
+
+  private sendView(events: Event[]): void {
+    this.o.emit({
+      type: 'View',
+      payload: { view: this.o.engine.view(HUMAN_SEAT), events, deadline_ms: null },
+    })
+  }
+
+  private act(a: Action): void {
+    let events: Event[]
+    try {
+      events = this.o.engine.apply(HUMAN_SEAT, a)
+    } catch (e) {
+      this.o.emit({ type: 'Error', payload: errorShape(e) })
+      return
+    }
+    this.changed(events)
+  }
+
+  /** Emits the new view and arms the next timer (schedule first, like the actor). */
+  private changed(events: Event[]): void {
+    const phase = this.o.engine.view(HUMAN_SEAT).phase.type
+    this.sendView(events)
+    if (phase === 'GameOver') {
+      this.clear()
+      this.room('Finished')
+      return
+    }
+    this.schedule(
+      events.some((e) => e.type === 'RoundStarted'),
+      events.some((e) => e.type === 'TrickWon'),
+    )
+  }
+
+  private schedule(first: boolean, afterTrick: boolean): void {
+    this.clear()
+    const p = this.o.pacing
+    if (this.o.engine.view(HUMAN_SEAT).phase.type === 'RoundOver') {
+      this.timer = this.o.clock.setTimeout(() => this.nextRound(), p.nextRound)
+      return
+    }
+    const seat = this.o.engine.toAct()
+    if (seat === null || seat === HUMAN_SEAT) return // offline: the human has no deadline (D30)
+    let pause = 0
+    if (afterTrick) pause += p.afterTrick
+    if (first) pause += p.dealPreview
+    this.timer = this.o.clock.setTimeout(() => this.botTurn(), Math.max(pause, p.botMove))
+  }
+
+  private botTurn(): void {
+    this.timer = null
+    const seat = this.o.engine.toAct()
+    if (seat === null || seat === HUMAN_SEAT) return
+    const candidates = [this.o.engine.botAction(seat), this.o.engine.safeAction(seat)]
+    for (const a of candidates) {
+      if (a === null) continue
+      let events: Event[]
+      try {
+        events = this.o.engine.apply(seat, a)
+      } catch {
+        continue
+      }
+      this.changed(events)
+      return
+    }
+  }
+
+  private nextRound(): void {
+    this.timer = null
+    let events: Event[]
+    try {
+      events = this.o.engine.startRound(this.o.newSeedHex())
+    } catch (e) {
+      this.o.emit({ type: 'Error', payload: errorShape(e) })
+      return
+    }
+    this.changed(events)
+  }
+}

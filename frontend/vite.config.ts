@@ -14,6 +14,7 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./src/tests/setup.ts'],
   },
+  worker: { format: 'es' },
   server: {
     port: 5173,
     proxy: {

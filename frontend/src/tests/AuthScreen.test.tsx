@@ -7,6 +7,7 @@
 import { it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
+import { selectorMock } from './mockStore';
 import { AuthScreen } from '../components/screens/AuthScreen';
 
 // ── mock state (mutated between tests) ───────────────────────────────────────
@@ -21,7 +22,7 @@ const mockState = {
 };
 
 vi.mock('../store/authStore', () => ({
-  useAuthStore: () => mockState,
+  useAuthStore: (sel?: (s: typeof mockState) => unknown) => selectorMock(mockState)(sel),
 }));
 
 // ── mock react-router navigate ────────────────────────────────────────────────
@@ -140,7 +141,7 @@ it('Continue with Google redirects to accounts.google.com when client ID is set'
   renderAuth();
   fireEvent.click(screen.getByText(/continue with google/i));
 
-  expect((window.location as any).href).toMatch(/accounts\.google\.com/);
+  expect(window.location.href).toMatch(/accounts\.google\.com/);
   vi.unstubAllEnvs();
 });
 
@@ -156,7 +157,7 @@ it('Continue with Apple redirects to appleid.apple.com when client ID is set', (
   renderAuth();
   fireEvent.click(screen.getByText(/continue with apple/i));
 
-  expect((window.location as any).href).toMatch(/appleid\.apple\.com/);
+  expect(window.location.href).toMatch(/appleid\.apple\.com/);
   vi.unstubAllEnvs();
 });
 

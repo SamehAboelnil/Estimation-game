@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH deducted AS (\n               UPDATE users SET coins = coins - $2\n               WHERE id = $1 AND coins >= $2\n               RETURNING id\n           )\n           INSERT INTO user_inventory (user_id, item_id)\n           SELECT id, $3 FROM deducted\n           ON CONFLICT DO NOTHING\n           RETURNING user_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c3a3b16829792624fb17f4f4271a95c0d1276325ddfd42a47969c51b1fdecb72"
+}

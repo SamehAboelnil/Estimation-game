@@ -16,15 +16,17 @@ use uuid::Uuid;
 
 use server::{auth::jwt, config::Config, create_app, state::AppState};
 
+mod helpers;
+
 const JWT_SECRET: &str = "test_secret_32_bytes_padding_xxxx";
 
 fn make_test_state() -> AppState {
     // connect_lazy defers the actual TCP dial until a query is issued.
     // When the handler's username lookup fires, it will fail silently
     // and fall back to using the user UUID as the display name.
-    let pool = PgPool::connect_lazy("postgres://localhost/estimation_integration_test_nonexistent")
+    let pool = PgPool::connect_lazy(&helpers::test_database_url())
         .expect("connect_lazy failed");
-    let redis = redis::Client::open("redis://127.0.0.1").expect("invalid redis URL");
+    let redis = redis::Client::open(helpers::test_redis_url().as_str()).expect("invalid redis URL");
     AppState {
         pool,
         redis,

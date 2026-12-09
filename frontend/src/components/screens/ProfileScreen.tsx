@@ -8,7 +8,6 @@ export function ProfileScreen() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
-  const linkProvider = useAuthStore((s) => s.linkProvider);
   const unlinkProvider = useAuthStore((s) => s.unlinkProvider);
 
   const username = user?.username ?? 'Player';
@@ -30,12 +29,9 @@ export function ProfileScreen() {
 
   const linkedProviders = user?.linked_providers ?? [];
 
-  const handleLinkAccount = async (provider: "apple" | "google") => {
-    if (linkedProviders.includes(provider)) {
-      await unlinkProvider(provider);
-    } else {
-      await linkProvider(provider, 'mock-id-token');
-    }
+  // Linking needs a real provider id token (OAuth redirect flow); not wired yet (AD16, M5).
+  const handleUnlinkAccount = async (provider: "apple" | "google") => {
+    await unlinkProvider(provider);
   };
 
   const handleLogout = async () => {
@@ -149,9 +145,9 @@ export function ProfileScreen() {
                             <span style={{ color: p === "google" ? "#dc2626" : "#fff", fontSize: 12 }}>{p === "apple" ? "🍎" : "G"}</span>
                           </div>
                           {isLinked ? (
-                            <button onClick={() => void handleLinkAccount(p)} className="flex items-center gap-1" style={{ color: "#22c55e", fontSize: 13 }}><Check className="w-4 h-4" /> Linked</button>
+                            <button onClick={() => void handleUnlinkAccount(p)} className="flex items-center gap-1" style={{ color: "#22c55e", fontSize: 13 }}><Check className="w-4 h-4" /> Linked</button>
                           ) : (
-                            <button onClick={() => void handleLinkAccount(p)} className="flex items-center gap-1" style={{ color: "#eab308", fontSize: 13 }}><LinkIcon className="w-4 h-4" /> Link</button>
+                            <button disabled aria-label={`Link ${p} (coming soon)`} className="flex items-center gap-1" style={{ color: "#666", fontSize: 13, cursor: "not-allowed" }}><LinkIcon className="w-4 h-4" /> Coming soon</button>
                           )}
                         </div>
                       </div>

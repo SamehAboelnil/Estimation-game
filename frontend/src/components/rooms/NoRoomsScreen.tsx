@@ -1,69 +1,60 @@
-import { useRoomStore } from '../../store/roomStore'
-import { useUserStore } from '../../store/userStore'
+import { useRoomStore } from '../../store/roomStore';
+import { useAuthStore } from '../../store/authStore';
 
-/**
- * No-rooms screen — shown when Quick Join timed out (60 s)
- * without finding / filling a room.
- */
 export default function NoRoomsScreen() {
-  const { quickJoin, reset } = useRoomStore()
-  const user = useUserStore((s) => s.user)
-
-  const username = user?.username ?? 'Player'
+  const quickJoin = useRoomStore((s) => s.quickJoin);
+  const reset = useRoomStore((s) => s.reset);
+  const navigateToCreateGame = useRoomStore((s) => s.navigateToCreateGame);
+  const user = useAuthStore((s) => s.user);
+  const username = user?.username ?? 'Player';
 
   return (
-    <div style={{
-      position: 'fixed', inset: 0, zIndex: 1000,
-      background: 'linear-gradient(135deg,#0d1b6e 0%,#1a2fa0 50%,#0d1b6e 100%)',
-      display: 'flex', flexDirection: 'column',
-      alignItems: 'center', justifyContent: 'center',
-      gap: 24, fontFamily: "'Cinzel', serif", padding: 20,
-      textAlign: 'center',
-    }}>
-      <div style={{ fontSize: 56 }}>😴</div>
-
-      <div>
-        <div style={{ fontSize: 20, fontWeight: 700, color: '#fff', letterSpacing: 2, marginBottom: 8 }}>
-          NO GAMES FOUND
-        </div>
-        <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.5)', maxWidth: 260, lineHeight: 1.6 }}>
-          No open games were found within 60 seconds. Try again or create a new room.
-        </div>
-      </div>
-
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: '100%', maxWidth: 240 }}>
-        <button
-          onClick={() => quickJoin(username)}
-          style={{
-            padding: '14px 0',
-            background: '#27ae60', border: 'none',
-            borderRadius: 12, color: '#fff',
-            fontFamily: "'Cinzel', serif", fontSize: 14, fontWeight: 700,
-            cursor: 'pointer', letterSpacing: 1,
-            boxShadow: '0 4px 16px rgba(39,174,96,0.3)',
-          }}
-          onMouseEnter={(e) => (e.currentTarget.style.background = '#2ecc71')}
-          onMouseLeave={(e) => (e.currentTarget.style.background = '#27ae60')}
+    <div
+      className="w-full h-full flex items-center justify-center px-5"
+      style={{ background: "radial-gradient(ellipse at center, #2d5a27 0%, #1a3a15 50%, #0f1f0d 100%)" }}
+    >
+      <div
+        className="rounded-2xl flex flex-col items-center overflow-hidden w-full"
+        style={{ background: "#1a1a1a", maxWidth: 400, boxShadow: "0 20px 60px rgba(0,0,0,0.7)", padding: "32px 24px" }}
+      >
+        <div
+          className="rounded-full flex items-center justify-center mb-4"
+          style={{ width: 64, height: 64, background: "rgba(239,68,68,0.1)", border: "2px solid #ef4444" }}
         >
-          TRY AGAIN
-        </button>
+          <span style={{ fontSize: 28 }}>🔍</span>
+        </div>
+
+        <h2 style={{ fontFamily: "'Cinzel', serif", color: "#fff", fontSize: 20, letterSpacing: 1 }}>
+          No Rooms Found
+        </h2>
+        <p style={{ color: "#a1a1aa", fontSize: 13, marginTop: 6, textAlign: "center" }}>
+          We couldn't find an available game. Create your own or search again.
+        </p>
+
+        <div className="flex gap-3 mt-6 w-full">
+          <button
+            onClick={navigateToCreateGame}
+            className="flex-1 py-3 rounded-xl"
+            style={{ background: "linear-gradient(135deg, #eab308, #ca8a04)", color: "#000", fontSize: 14, fontFamily: "'Cinzel', serif", border: "none", cursor: "pointer" }}
+          >
+            CREATE GAME
+          </button>
+          <button
+            onClick={() => void quickJoin(username)}
+            className="flex-1 py-3 rounded-xl"
+            style={{ background: "#2a2a2a", color: "#a1a1aa", fontSize: 14, fontFamily: "'Cinzel', serif", border: "1px solid #444", cursor: "pointer" }}
+          >
+            TRY AGAIN
+          </button>
+        </div>
 
         <button
           onClick={reset}
-          style={{
-            padding: '12px 0',
-            background: 'rgba(255,255,255,0.08)',
-            border: '1px solid rgba(255,255,255,0.2)',
-            borderRadius: 12, color: 'rgba(255,255,255,0.7)',
-            fontFamily: "'Cinzel', serif", fontSize: 13, fontWeight: 700,
-            cursor: 'pointer', letterSpacing: 1,
-          }}
-          onMouseEnter={(e) => (e.currentTarget.style.background = 'rgba(255,255,255,0.15)')}
-          onMouseLeave={(e) => (e.currentTarget.style.background = 'rgba(255,255,255,0.08)')}
+          style={{ marginTop: 12, color: "#666", fontSize: 13, background: "none", border: "none", cursor: "pointer" }}
         >
-          BACK TO HOME
+          ← Back to Home
         </button>
       </div>
     </div>
-  )
+  );
 }

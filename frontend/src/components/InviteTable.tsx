@@ -6,6 +6,7 @@ import { PlayingCard } from "./game/PlayingCard";
 import { playersFromSlots } from "../lib/tableHelpers";
 import { PlayerAvatar } from "./game/PlayerAvatar";
 import { ChatPanel } from "./ChatPanel";
+import { BRAND_NAME } from "../config/brand";
 
 export function InviteTable() {
   const slots = useRoomStore((s) => s.slots);
@@ -22,7 +23,7 @@ export function InviteTable() {
 
   const canShare = typeof navigator.share === "function";
   const joinUrl = `${window.location.origin}/join/${roomId}`;
-  const shareText = `Join my Pocket Estimation game: ${joinUrl}`;
+  const shareText = `Join my ${BRAND_NAME} game: ${joinUrl}`;
 
   useEffect(() => {
     const t = setInterval(() => setGameTime((p) => p + 1), 1000);
@@ -64,7 +65,7 @@ export function InviteTable() {
 
   async function handleInvite() {
     try {
-      await navigator.share({ title: "Pocket Estimation", text: shareText, url: joinUrl });
+      await navigator.share({ title: BRAND_NAME, text: shareText, url: joinUrl });
     } catch (err) {
       if (err instanceof Error && err.name !== "AbortError") {
         toast.error("Could not open share menu");

@@ -470,11 +470,9 @@ mod tests {
                 let mut bid_placed = false;
                 for &n in &bids_to_try {
                     let b = Bid::Call { num: n, suit: Some(Suit::Spades) };
-                    if state.is_valid_bid(0, b) {
-                        if game.place_bid(0, b).is_ok() {
-                            bid_placed = true;
-                            break;
-                        }
+                    if state.is_valid_bid(0, b) && game.place_bid(0, b).is_ok() {
+                        bid_placed = true;
+                        break;
                     }
                 }
                 if !bid_placed {

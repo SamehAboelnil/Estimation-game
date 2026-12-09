@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Share2, Copy, Check } from "lucide-react";
+import { BRAND_NAME } from "../config/brand";
 import {
   Sheet,
   SheetContent,
@@ -14,14 +15,14 @@ interface InviteSheetProps {
   onClose: () => void;
 }
 
-export function InviteSheet({ inviteCode, roomId: _roomId, isOpen, onClose }: InviteSheetProps) {
+export function InviteSheet({ inviteCode, roomId, isOpen, onClose }: InviteSheetProps) {
   const [copied, setCopied] = useState(false);
 
-  const inviteUrl = `${window.location.origin}/join/${inviteCode}`;
+  const inviteUrl = `${window.location.origin}/join/${roomId}`;
 
   async function handleNativeShare() {
     const shareData = {
-      title: "Join my Pocket Estimation game",
+      title: `Join my ${BRAND_NAME} game`,
       text: `Join my game! Use code ${inviteCode} or tap the link:`,
       url: inviteUrl,
     };

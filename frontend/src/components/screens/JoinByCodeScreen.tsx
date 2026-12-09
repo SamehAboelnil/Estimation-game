@@ -38,7 +38,8 @@ export default function JoinByCodeScreen() {
     joinByRoomId(roomId, username)
       .then(() => navigate("/game"))
       .catch((err: Error) => {
-        const msg = err.message;
+        // Server returns AppError::NotFound ("not found") for an unknown room id.
+        const msg = err.message === "not found" ? "ROOM_NOT_FOUND" : err.message;
         setJoinState("error");
         setErrorMessage(ERROR_MESSAGES[msg] ?? "Failed to join. Please try again.");
       });

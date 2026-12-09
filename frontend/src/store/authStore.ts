@@ -27,6 +27,11 @@ interface AuthState {
   error: string | null;
   _refreshTimer: ReturnType<typeof setTimeout> | null;
 
+  // Internal token helpers
+  _setTokens: (accessToken: string, refreshToken: string) => void;
+  _clearTokens: () => void;
+  _scheduleRefresh: (accessToken: string) => void;
+
   // Actions
   register: (username: string, email: string, password: string, avatarUrl?: string) => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
@@ -41,6 +46,11 @@ interface AuthState {
   loadFromStorage: () => Promise<void>;
   fetchWithAuth: <T>(url: string, init?: RequestInit) => Promise<T>;
   clearError: () => void;
+}
+
+/** Extracts a displayable message from an unknown thrown value. */
+function errorMessage(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
 }
 
 function parseJwtExp(token: string): number | null {
@@ -82,7 +92,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   _setTokens(accessToken: string, refreshToken: string) {
     localStorage.setItem(REFRESH_KEY, refreshToken);
     set({ accessToken });
-    (get() as any)._scheduleRefresh(accessToken);
+    get()._scheduleRefresh(accessToken);
   },
 
   _clearTokens() {
@@ -104,10 +114,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error?.message ?? 'Registration failed');
-      (get() as any)._setTokens(json.data.tokens.access_token, json.data.tokens.refresh_token);
+      get()._setTokens(json.data.tokens.access_token, json.data.tokens.refresh_token);
       set({ user: json.data.user, isLoading: false });
-    } catch (e: any) {
-      set({ error: e.message, isLoading: false });
+    } catch (e) {
+      set({ error: errorMessage(e), isLoading: false });
       throw e;
     }
   },
@@ -122,10 +132,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error?.message ?? 'Login failed');
-      (get() as any)._setTokens(json.data.tokens.access_token, json.data.tokens.refresh_token);
+      get()._setTokens(json.data.tokens.access_token, json.data.tokens.refresh_token);
       set({ user: json.data.user, isLoading: false });
-    } catch (e: any) {
-      set({ error: e.message, isLoading: false });
+    } catch (e) {
+      set({ error: errorMessage(e), isLoading: false });
       throw e;
     }
   },
@@ -140,10 +150,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error?.message ?? 'OAuth login failed');
-      (get() as any)._setTokens(json.data.tokens.access_token, json.data.tokens.refresh_token);
+      get()._setTokens(json.data.tokens.access_token, json.data.tokens.refresh_token);
       set({ user: json.data.user, isLoading: false });
-    } catch (e: any) {
-      set({ error: e.message, isLoading: false });
+    } catch (e) {
+      set({ error: errorMessage(e), isLoading: false });
       throw e;
     }
   },
@@ -161,7 +171,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         // best-effort
       }
     }
-    (get() as any)._clearTokens();
+    get()._clearTokens();
   },
 
   async deleteAccount() {
@@ -171,7 +181,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ refresh_token: refreshToken }),
     });
-    (get() as any)._clearTokens();
+    get()._clearTokens();
   },
 
   async changePassword(currentPassword, newPassword) {
@@ -183,8 +193,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
       });
       set({ isLoading: false });
-    } catch (e: any) {
-      set({ error: e.message, isLoading: false });
+    } catch (e) {
+      set({ error: errorMessage(e), isLoading: false });
       throw e;
     }
   },
@@ -198,8 +208,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         body: JSON.stringify(updates),
       });
       set({ user: json.data, isLoading: false });
-    } catch (e: any) {
-      set({ error: e.message, isLoading: false });
+    } catch (e) {
+      set({ error: errorMessage(e), isLoading: false });
       throw e;
     }
   },
@@ -232,14 +242,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         body: JSON.stringify({ refresh_token: refreshToken }),
       });
       if (!res.ok) {
-        (get() as any)._clearTokens();
+        get()._clearTokens();
         return null;
       }
       const json = await res.json();
-      (get() as any)._setTokens(json.data.access_token, json.data.refresh_token);
+      get()._setTokens(json.data.access_token, json.data.refresh_token);
       return json.data.access_token as string;
     } catch {
-      (get() as any)._clearTokens();
+      get()._clearTokens();
       return null;
     }
   },

@@ -3,6 +3,8 @@ import { ImageWithFallback } from "../game/figma/ImageWithFallback";
 import { Mail, Eye, EyeOff, User, Check } from "lucide-react";
 import { useNavigate, useLocation } from "react-router";
 import { useAuthStore } from "../../store/authStore";
+import { buildGoogleAuthUrl, buildAppleAuthUrl } from "../../lib/oauthProviders";
+import { BRAND_NAME } from "../../config/brand";
 
 type AuthMode = "login" | "signup";
 
@@ -28,7 +30,9 @@ export function AuthScreen() {
 
   const login = useAuthStore((s) => s.login);
   const register = useAuthStore((s) => s.register);
-  const loginOAuth = useAuthStore((s) => s.loginOAuth);
+  const isLoading = useAuthStore((s) => s.isLoading);
+  const error = useAuthStore((s) => s.error);
+  const clearError = useAuthStore((s) => s.clearError);
 
   const [mode, setMode] = useState<AuthMode>("login");
   const [email, setEmail] = useState("");
@@ -36,17 +40,15 @@ export function AuthScreen() {
   const [nickname, setNickname] = useState("");
   const [selectedAvatar, setSelectedAvatar] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (mode === "signup" && (!nickname.trim() || !selectedAvatar)) {
-      setError("Please choose a nickname and avatar.");
+      setFormError("Please choose a nickname and avatar.");
       return;
     }
-    setLoading(true);
-    setError(null);
+    setFormError(null);
     try {
       if (mode === "login") {
         await login(email, password);
@@ -55,24 +57,21 @@ export function AuthScreen() {
       }
       navigate(returnUrl, { replace: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Authentication failed.");
-    } finally {
-      setLoading(false);
+      setFormError(err instanceof Error ? err.message : "Authentication failed.");
     }
   };
 
-  const handleOAuth = async (provider: 'google' | 'apple') => {
-    setLoading(true);
-    setError(null);
+  const handleOAuth = (provider: 'google' | 'apple') => {
+    setFormError(null);
     try {
-      await loginOAuth(provider, 'mock-id-token');
-      navigate(returnUrl, { replace: true });
+      window.location.href = provider === 'google' ? buildGoogleAuthUrl() : buildAppleAuthUrl();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "OAuth failed.");
-    } finally {
-      setLoading(false);
+      setFormError(err instanceof Error ? err.message : "OAuth failed.");
     }
   };
+
+  const loading = isLoading;
+  const shownError = formError ?? error;
 
   return (
     <div
@@ -93,7 +92,7 @@ export function AuthScreen() {
           <div className="flex items-center justify-center gap-2 mb-2">
             <span style={{ fontSize: 36 }}>♠</span>
             <h1 style={{ fontFamily: "'Cinzel', serif", color: "#eab308", fontSize: 28, letterSpacing: 1 }}>
-              Pocket Estimation
+              {BRAND_NAME}
             </h1>
             <span style={{ fontSize: 36, color: "#ef4444" }}>♥</span>
           </div>
@@ -107,7 +106,7 @@ export function AuthScreen() {
             {(["login", "signup"] as const).map((m) => (
               <button
                 key={m}
-                onClick={() => { setMode(m); setError(null); }}
+                onClick={() => { setMode(m); setFormError(null); clearError(); }}
                 className="flex-1 py-3 transition-colors"
                 style={{
                   background: mode === m ? "linear-gradient(135deg, #22c55e, #16a34a)" : "#111",
@@ -126,7 +125,7 @@ export function AuthScreen() {
             {/* Social Login */}
             <div className="space-y-2 mb-5">
               <button
-                onClick={() => void handleOAuth('apple')}
+                onClick={() => handleOAuth('apple')}
                 className="w-full py-3 px-4 rounded-xl flex items-center justify-center gap-3"
                 style={{ background: "#000", color: "#fff", fontSize: 14, border: "1px solid #333" }}
               >
@@ -136,7 +135,7 @@ export function AuthScreen() {
                 Continue with Apple
               </button>
               <button
-                onClick={() => void handleOAuth('google')}
+                onClick={() => handleOAuth('google')}
                 className="w-full py-3 px-4 rounded-xl flex items-center justify-center gap-3"
                 style={{ background: "#222", color: "#e4e4e7", fontSize: 14, border: "1px solid #444" }}
               >
@@ -215,7 +214,7 @@ export function AuthScreen() {
                 </div>
               )}
 
-              {error && <p style={{ color: "#ef4444", fontSize: 12, textAlign: "center" }}>{error}</p>}
+              {shownError && <p style={{ color: "#ef4444", fontSize: 12, textAlign: "center" }}>{shownError}</p>}
 
               <button type="submit" disabled={loading} className="w-full py-3 rounded-xl" style={{
                 background: loading ? "#2a2a2a" : "linear-gradient(135deg, #22c55e, #16a34a)",
@@ -226,7 +225,7 @@ export function AuthScreen() {
                 border: "none",
                 cursor: loading ? "not-allowed" : "pointer",
               }}>
-                {loading ? "..." : mode === "login" ? "Login" : "Create Account"}
+                {mode === "login" ? "Login" : "Create Account"}
               </button>
             </form>
 

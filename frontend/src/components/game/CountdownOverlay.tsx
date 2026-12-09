@@ -13,6 +13,7 @@ export function CountdownOverlay({ count, visible }: CountdownOverlayProps) {
 
   return (
     <div
+      data-testid="countdown-overlay"
       className="absolute top-0 left-0 w-full flex items-center justify-center"
       style={{
         height: "65%",

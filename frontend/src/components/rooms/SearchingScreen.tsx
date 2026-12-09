@@ -1,69 +1,52 @@
-import { useRoomStore } from '../../store/roomStore'
+import { useRoomStore } from '../../store/roomStore';
 
-/**
- * Searching screen — shown while the HTTP quick-join request is in-flight
- * or while waiting for a room to become available (up to 60 s).
- *
- * Design: dark blue (#0d1b6e) background, green spinner, elapsed progress bar.
- */
 export default function SearchingScreen() {
-  const { searchElapsed, setShowExitConfirm } = useRoomStore()
+  const searchElapsed = useRoomStore((s) => s.searchElapsed);
+  const leaveRoom = useRoomStore((s) => s.leaveRoom);
 
-  const pct = Math.min(100, (searchElapsed / 60) * 100)
+  const pct = Math.min(100, (searchElapsed / 60) * 100);
 
   return (
-    <div style={{
-      position: 'fixed', inset: 0, zIndex: 1000,
-      background: 'linear-gradient(135deg,#0d1b6e 0%,#1a2fa0 50%,#0d1b6e 100%)',
-      display: 'flex', flexDirection: 'column',
-      alignItems: 'center', justifyContent: 'center',
-      gap: 32, fontFamily: "'Cinzel', serif",
-    }}>
-      {/* Spinner */}
-      <div style={{ position: 'relative', width: 80, height: 80 }}>
-        <div style={{
-          width: 80, height: 80, borderRadius: '50%',
-          border: '4px solid rgba(39,174,96,0.2)',
-          borderTopColor: '#27ae60',
-          animation: 'spin 1s linear infinite',
-        }} />
+    <div
+      className="w-full h-full flex items-center justify-center px-5"
+      style={{ background: "radial-gradient(ellipse at center, #2d5a27 0%, #1a3a15 50%, #0f1f0d 100%)" }}
+    >
+      <div
+        className="rounded-2xl flex flex-col items-center overflow-hidden w-full"
+        style={{ background: "#1a1a1a", maxWidth: 400, boxShadow: "0 20px 60px rgba(0,0,0,0.7)", padding: "32px 24px" }}
+      >
+        {/* Spinner */}
+        <div
+          className="rounded-full mb-5"
+          style={{
+            width: 64,
+            height: 64,
+            border: "3px solid #333",
+            borderTopColor: "#22c55e",
+            animation: "spin 1s linear infinite",
+          }}
+        />
+
+        <h2 style={{ fontFamily: "'Cinzel', serif", color: "#fff", fontSize: 20, letterSpacing: 1 }}>
+          Searching for a Game…
+        </h2>
+        <p style={{ color: "#a1a1aa", fontSize: 13, marginTop: 6 }}>{searchElapsed}s elapsed</p>
+
+        {/* Progress */}
+        <div className="w-full mt-4 rounded-full overflow-hidden" style={{ height: 4, background: "#2a2a2a" }}>
+          <div className="h-full rounded-full" style={{ width: `${pct}%`, background: "#22c55e", transition: "width 1s linear" }} />
+        </div>
+
+        <button
+          onClick={() => void leaveRoom()}
+          className="mt-5 px-8 py-2.5 rounded-xl"
+          style={{ background: "#2a2a2a", color: "#a1a1aa", fontSize: 14, fontFamily: "'Cinzel', serif", border: "1px solid #444", cursor: "pointer" }}
+        >
+          CANCEL
+        </button>
+
         <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
       </div>
-
-      <div style={{ textAlign: 'center' }}>
-        <div style={{ fontSize: 22, fontWeight: 700, color: '#fff', letterSpacing: 2, marginBottom: 8 }}>
-          SEARCHING FOR GAME
-        </div>
-        <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.5)', letterSpacing: 1 }}>
-          {searchElapsed}s elapsed
-        </div>
-      </div>
-
-      {/* Progress bar */}
-      <div style={{ width: 260, height: 6, background: 'rgba(255,255,255,0.1)', borderRadius: 3, overflow: 'hidden' }}>
-        <div style={{
-          height: '100%', width: `${pct}%`,
-          background: 'linear-gradient(90deg,#27ae60,#2ecc71)',
-          borderRadius: 3, transition: 'width 0.9s linear',
-        }} />
-      </div>
-
-      {/* Cancel button */}
-      <button
-        onClick={() => setShowExitConfirm(true)}
-        style={{
-          marginTop: 8, padding: '10px 28px',
-          background: 'rgba(231,76,60,0.15)',
-          border: '1px solid rgba(231,76,60,0.4)',
-          borderRadius: 10, color: '#e74c3c',
-          fontFamily: "'Cinzel', serif", fontSize: 13, fontWeight: 700,
-          cursor: 'pointer', letterSpacing: 1,
-        }}
-        onMouseEnter={(e) => (e.currentTarget.style.background = 'rgba(231,76,60,0.25)')}
-        onMouseLeave={(e) => (e.currentTarget.style.background = 'rgba(231,76,60,0.15)')}
-      >
-        CANCEL
-      </button>
     </div>
-  )
+  );
 }

@@ -35,8 +35,8 @@ async fn play_first_card(
 
     // Clear any buffered messages from all streams before this play so
     // recv_until below only sees the fresh GameState for this card.
-    for i in 0..4 {
-        while helpers::recv_next(&mut streams[i], 20).await.is_some() {}
+    for s in streams.iter_mut() {
+        while helpers::recv_next(s, 20).await.is_some() {}
     }
 
     send_json(

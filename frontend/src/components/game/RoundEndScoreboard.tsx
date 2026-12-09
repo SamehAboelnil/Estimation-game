@@ -26,12 +26,11 @@ export function RoundEndScoreboard({
   onNextRound,
 }: RoundEndScoreboardProps) {
   return (
-    <div className="w-full h-full flex items-center justify-center" style={{ background: "#0d0d0d" }}>
+    <div data-testid="round-end-scoreboard" className="w-full h-full flex items-center justify-center" style={{ background: "#0d0d0d" }}>
       <div
         className="rounded-2xl flex flex-col overflow-hidden"
         style={{ background: "#1a1a1a", maxWidth: 500, width: "94%", boxShadow: "0 20px 60px rgba(0,0,0,0.7)" }}
       >
-        {/* Header */}
         <div className="pt-5 pb-2 px-5 text-center">
           <span style={{ color: "#a1a1aa", fontSize: 12, letterSpacing: 2, textTransform: "uppercase" }}>
             Round {roundNumber} of {totalRounds}
@@ -41,7 +40,6 @@ export function RoundEndScoreboard({
           </h2>
         </div>
 
-        {/* Sa'aydeh Banner */}
         {isSaaydeh && (
           <div className="mx-5 mb-3 py-2 rounded-lg text-center" style={{ background: "linear-gradient(135deg, #b91c1c, #991b1b)", border: "1px solid #dc2626" }}>
             <span style={{ color: "#fca5a5", fontSize: 13, fontFamily: "'Cinzel', serif", letterSpacing: 2 }}>
@@ -50,7 +48,6 @@ export function RoundEndScoreboard({
           </div>
         )}
 
-        {/* Table Header */}
         <div className="px-5 pb-1">
           <div className="grid grid-cols-5 gap-1 py-2" style={{ borderBottom: "1px solid #333" }}>
             {["Player", "Bid", "Won", "±Pts", "Total"].map((h) => (
@@ -61,7 +58,6 @@ export function RoundEndScoreboard({
           </div>
         </div>
 
-        {/* Player Rows */}
         <div className="px-5 pb-4">
           {results.map((r) => (
             <div
@@ -73,15 +69,10 @@ export function RoundEndScoreboard({
                 padding: "8px 6px",
               }}
             >
-              <span className="text-center" style={{ color: "#e4e4e7", fontSize: 13 }}>
-                {r.name}
-              </span>
+              <span className="text-center" style={{ color: "#e4e4e7", fontSize: 13 }}>{r.name}</span>
               <span className="text-center" style={{ color: "#a1a1aa", fontSize: 13 }}>{r.bid}</span>
               <span className="text-center" style={{ color: "#a1a1aa", fontSize: 13 }}>{r.won}</span>
-              <span
-                className="text-center"
-                style={{ color: r.thisRound >= 0 ? "#22c55e" : "#ef4444", fontSize: 13 }}
-              >
+              <span className="text-center" style={{ color: r.thisRound >= 0 ? "#22c55e" : "#ef4444", fontSize: 13 }}>
                 {r.thisRound >= 0 ? "+" : ""}{r.thisRound}
               </span>
               <span className="text-center" style={{ color: "#eab308", fontSize: 13, fontFamily: "'Cinzel', serif" }}>
@@ -91,7 +82,6 @@ export function RoundEndScoreboard({
           ))}
         </div>
 
-        {/* Button */}
         <div className="px-5 pb-5">
           <button
             onClick={onNextRound}

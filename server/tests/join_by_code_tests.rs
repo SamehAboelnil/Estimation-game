@@ -5,14 +5,16 @@ use serde_json::{json, Value};
 use tower::ServiceExt;
 use uuid::Uuid;
 
+mod helpers;
+
 fn test_state() -> server::state::AppState {
     use std::collections::HashMap;
     use std::sync::Arc;
     use tokio::sync::RwLock;
 
     let cfg = server::config::Config {
-        database_url: "postgres://test:test@localhost/test_estimation".into(),
-        redis_url: "redis://127.0.0.1/".into(),
+        database_url: helpers::test_database_url(),
+        redis_url: helpers::test_redis_url(),
         jwt_secret: "test-secret-32-bytes-xxxxxxxxxxx".into(),
         jwt_expiry_seconds: 900,
         refresh_token_expiry_days: 30,

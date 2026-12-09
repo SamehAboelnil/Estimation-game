@@ -44,7 +44,7 @@ function toMessage(p: ChatMessagePayload): ChatMessage {
   }
 }
 
-export const useChatStore = create<ChatStore>((set, _get) => ({
+export const useChatStore = create<ChatStore>((set) => ({
   messages: [],
   unreadCount: 0,
   isPanelOpen: false,

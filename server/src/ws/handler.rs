@@ -76,7 +76,7 @@ async fn handle_socket(socket: WebSocket, state: AppState, user_id: Uuid, room_i
 
         if is_reconnect {
             room.reconnect_player(user_id, tx.clone());
-        } else if let Err(_) = room.add_player(user_id, username.clone(), tx.clone()) {
+        } else if room.add_player(user_id, username.clone(), tx.clone()).is_err() {
             return; // Room full.
         }
 

@@ -1,0 +1,19 @@
+name: Nightly property tests
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+jobs:
+  props:
+    runs-on: ubuntu-latest
+    env:
+      SQLX_OFFLINE: "true"
+      PROPTEST_CASES: "10000"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Property tests (10k cases)
+        run: cargo test -p game-core --test props

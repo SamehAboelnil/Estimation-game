@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, act } from '@testing-library/react'
 import { InviteTable } from '../components/InviteTable'
+import { BRAND_NAME } from '../config/brand'
 
 // ── Store mock ────────────────────────────────────────────────────────────────
 
@@ -139,8 +140,8 @@ describe('InviteTable', () => {
     })
 
     expect(mockShare).toHaveBeenCalledWith({
-      title: 'Pocket Estimation',
-      text: 'Join my Pocket Estimation game: http://localhost:3000/join/test-room-id',
+      title: BRAND_NAME,
+      text: `Join my ${BRAND_NAME} game: http://localhost:3000/join/test-room-id`,
       url: 'http://localhost:3000/join/test-room-id',
     })
   })

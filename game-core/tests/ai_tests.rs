@@ -5,7 +5,6 @@ use game_core::ai::{evaluate_hand, AiBot, AuctionState, EstimationState, RoundSt
 use game_core::bid::{Bid, BidState};
 use game_core::card::{Card, Rank, Suit};
 use game_core::trick::Trick;
-use rand::SeedableRng;
 
 fn c(suit: Suit, rank: Rank) -> Card { Card::new(suit, rank) }
 fn seeded() -> rand::rngs::StdRng { use rand::SeedableRng; rand::rngs::StdRng::seed_from_u64(1337) }

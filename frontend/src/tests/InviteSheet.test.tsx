@@ -44,7 +44,7 @@ describe('InviteSheet', () => {
     const copyButton = screen.getByText('Copy invite link').closest('button')!
     await act(async () => { fireEvent.click(copyButton) })
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
-      expect.stringContaining('/join/ABC-123')
+      expect.stringContaining('/join/room-1')
     )
   })
 
@@ -75,7 +75,7 @@ describe('InviteSheet', () => {
     const shareButton = screen.getByText(/Share via WhatsApp/).closest('button')!
     await act(async () => { fireEvent.click(shareButton) })
     expect(mockShare).toHaveBeenCalledWith(
-      expect.objectContaining({ url: expect.stringContaining('/join/ABC-123') })
+      expect.objectContaining({ url: expect.stringContaining('/join/room-1') })
     )
   })
 })

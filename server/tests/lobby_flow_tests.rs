@@ -197,8 +197,8 @@ async fn reconnect_mid_game_receives_game_state() {
     );
 
     // (b) Other already-connected players must NOT get an extra PlayerJoined.
-    for i in 1..4_usize {
-        let extra = drain(&mut streams[i], 300).await;
+    for (i, s) in streams.iter_mut().enumerate().skip(1) {
+        let extra = drain(s, 300).await;
         assert_eq!(
             count_type(&extra, "PlayerJoined"),
             0,

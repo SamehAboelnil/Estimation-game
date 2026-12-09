@@ -20,14 +20,16 @@ use server::{auth::jwt, config::Config, create_app, state::AppState};
 use server::ws::messages::SlotOccupant;
 use server::ws::room::{PlayerSession, Room};
 
+mod helpers;
+
 const JWT_SECRET: &str = "test_secret_32_bytes_padding_xxxx";
 
 fn make_test_state() -> AppState {
     let pool = PgPool::connect_lazy(
-        "postgres://localhost/estimation_integration_test_nonexistent",
+        &helpers::test_database_url(),
     )
     .expect("connect_lazy failed");
-    let redis = redis::Client::open("redis://127.0.0.1").expect("invalid redis url");
+    let redis = redis::Client::open(helpers::test_redis_url().as_str()).expect("invalid redis url");
     AppState {
         pool,
         redis,
@@ -381,7 +383,7 @@ async fn bot_fill_game_plays_full_round() {
         // Timeout is generous to account for up to 3 bot plays × 900ms each.
         gs = wait_for_human_turn(&mut ws, 15_000)
             .await
-            .expect(&format!("Expected human turn or round end after trick {trick_num}"));
+            .unwrap_or_else(|| panic!("Expected human turn or round end after trick {trick_num}"));
     }
 
     assert_eq!(

@@ -313,10 +313,7 @@ impl Room {
     /// Route an incoming client message to game logic, then broadcast.
     /// Returns `Some(xp_awards)` when the game ends — caller should persist XP to DB.
     pub fn handle_message(&mut self, user_id: Uuid, msg: WsMessage) -> Option<Vec<(Uuid, i32)>> {
-        let position = match self.order.iter().position(|u| *u == user_id) {
-            Some(p) => p,
-            None => return None,
-        };
+        let position = self.order.iter().position(|u| *u == user_id)?;
 
         match msg {
             WsMessage::PlaceBid { bid } => {

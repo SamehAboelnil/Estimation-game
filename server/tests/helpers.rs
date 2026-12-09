@@ -22,9 +22,40 @@ use sqlx::Row;
 // ── Constants ─────────────────────────────────────────────────────────────────
 
 pub const TEST_JWT_SECRET: &str = "test_secret_32_bytes_padding_xxxx";
-/// Re-use the dev database; tests create unique users per run so they don't
-/// conflict with each other or with live data.
+/// Legacy fallback DB URL, used only when neither the process env nor
+/// `server/.env` provides `DATABASE_URL`.
 pub const TEST_DB_URL: &str = "postgres://Sameh@localhost/estimation";
+/// Fallback Redis URL.
+pub const TEST_REDIS_URL: &str = "redis://127.0.0.1";
+
+fn load_server_env() {
+    // dotenvy never overrides variables that are already set, so CI env wins.
+    dotenvy::from_path(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(".env")).ok();
+}
+
+/// DB URL for tests: process env, then server/.env, then the legacy constant.
+pub fn test_database_url() -> String {
+    load_server_env();
+    std::env::var("DATABASE_URL").unwrap_or_else(|_| TEST_DB_URL.to_string())
+}
+
+/// Redis URL for tests: process env REDIS_URL, then server/.env, then "redis://127.0.0.1".
+pub fn test_redis_url() -> String {
+    load_server_env();
+    std::env::var("REDIS_URL").unwrap_or_else(|_| TEST_REDIS_URL.to_string())
+}
+
+/// Connects to the test DB and applies `sqlx::migrate!("./migrations")` (idempotent).
+pub async fn test_pool() -> PgPool {
+    let pool = PgPool::connect(&test_database_url())
+        .await
+        .expect("DB connect failed; check DATABASE_URL (process env or server/.env)");
+    sqlx::migrate!("./migrations")
+        .run(&pool)
+        .await
+        .expect("migrations failed");
+    pool
+}
 
 // ── Type alias ────────────────────────────────────────────────────────────────
 
@@ -48,12 +79,10 @@ impl TestApp {
     /// Spins up the full Axum server on a random port.
     /// Requires PostgreSQL (`estimation` DB) and Redis to be running.
     pub async fn spawn() -> Self {
-        let db = PgPool::connect(TEST_DB_URL)
-            .await
-            .expect("DB connect failed — ensure PostgreSQL is running with the `estimation` database");
+        let db = test_pool().await;
 
-        let redis =
-            redis::Client::open("redis://127.0.0.1").expect("Invalid Redis URL");
+        let redis_url = test_redis_url();
+        let redis = redis::Client::open(redis_url.as_str()).expect("Invalid Redis URL");
 
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
@@ -63,8 +92,8 @@ impl TestApp {
             redis,
             rooms: Arc::new(RwLock::new(HashMap::new())),
             cfg: Config {
-                database_url: TEST_DB_URL.into(),
-                redis_url: "redis://127.0.0.1".into(),
+                database_url: test_database_url(),
+                redis_url,
                 jwt_secret: TEST_JWT_SECRET.into(),
                 jwt_expiry_seconds: 3600,
                 refresh_token_expiry_days: 30,

@@ -39,6 +39,7 @@ export function EstimationModal({
 
   return (
     <div
+      data-testid="estimation-modal"
       className="absolute top-0 left-0 w-full flex items-center justify-center"
       style={{ height: "65%", background: "rgba(0,0,0,0.65)", backdropFilter: "blur(2px)", zIndex: 50 }}
     >

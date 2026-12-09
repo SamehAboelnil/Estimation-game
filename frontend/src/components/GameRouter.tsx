@@ -11,12 +11,12 @@ import { BiddingTable } from './BiddingTable'
 import { DashCallTable } from './DashCallTable'
 import { PlayingTable } from './PlayingTable'
 import { InviteTable } from './InviteTable'
-import { CountdownOverlay } from './CountdownOverlay'
-import { DealingScreen } from './DealingScreen'
-import { WinnerConfirmModal } from './WinnerConfirmModal'
-import { EstimationModal } from './EstimationModal'
-import { RoundEndScoreboard } from './RoundEndScoreboard'
-import { GameEndScoreboard } from './GameEndScoreboard'
+import { CountdownOverlay } from './game/CountdownOverlay'
+import { DealingScreen } from './game/DealingScreen'
+import { WinnerConfirmModal } from './game/WinnerConfirmModal'
+import { EstimationModal } from './game/EstimationModal'
+import { RoundEndScoreboard } from './game/RoundEndScoreboard'
+import { GameEndScoreboard } from './game/GameEndScoreboard'
 
 // Suit index → display symbol
 const SUIT_SYMBOLS = ['☀️', '♠', '♥', '♦', '♣']

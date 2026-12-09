@@ -1,0 +1,88 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, username, email, avatar_url, tier, online_status,\n                  xp, level, coins, games_played, games_won, best_streak\n           FROM users WHERE id = $1 AND deleted_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "username",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "email",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "avatar_url",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "tier",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "online_status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "xp",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 7,
+        "name": "level",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 8,
+        "name": "coins",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 9,
+        "name": "games_played",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 10,
+        "name": "games_won",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 11,
+        "name": "best_streak",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "7ccb453492a8a7a0427979cb0702ea2de7cebb65592834e303fabbda2b24364e"
+}

@@ -165,7 +165,7 @@ impl AiBot {
         // --- Dash check (normal bidding only) ---
         if !state.is_quick_bidding && bs.dash_count < 2 {
             let eval = evaluate_hand(hand, None);
-            let big_bid_exists = bs.highest_call.map_or(false, |(n, _, _)| n >= 8);
+            let big_bid_exists = bs.highest_call.is_some_and(|(n, _, _)| n >= 8);
             if eval.dash_viable && !big_bid_exists {
                 return Bid::Dash;
             }

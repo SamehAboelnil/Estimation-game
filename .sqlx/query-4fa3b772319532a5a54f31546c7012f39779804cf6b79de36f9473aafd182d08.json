@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users\n           SET xp    = xp + $2,\n               level = LEAST(1 + (xp + $2) / 1000, 100)\n           WHERE id = $1\n           RETURNING xp, level",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "xp",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 1,
+        "name": "level",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "4fa3b772319532a5a54f31546c7012f39779804cf6b79de36f9473aafd182d08"
+}

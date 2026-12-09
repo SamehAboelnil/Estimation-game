@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { BRAND_NAME } from '../../config/brand'
 
 interface SplashScreenProps {
   /** Called after the splash completes (default 2 s). */
@@ -8,7 +9,7 @@ interface SplashScreenProps {
 
 /**
  * Full-screen black splash shown on app launch.
- * Matches the Pocket Estimation style: card icon, title, animated loading bar.
+ * Card icon, title, animated loading bar.
  */
 export default function SplashScreen({ onDone, durationMs = 2000 }: SplashScreenProps) {
   const [fading, setFading] = useState(false)
@@ -48,7 +49,7 @@ export default function SplashScreen({ onDone, durationMs = 2000 }: SplashScreen
         fontSize: 28, fontWeight: 700, letterSpacing: 4,
         lineHeight: 1.3, textAlign: 'center',
       }}>
-        POCKET<br />ESTIMATION
+        {BRAND_NAME.toUpperCase()}
       </div>
 
       {/* Loading bar */}

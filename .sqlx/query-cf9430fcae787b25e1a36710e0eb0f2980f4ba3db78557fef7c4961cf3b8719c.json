@@ -1,0 +1,66 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users\n           SET username      = COALESCE($2, username),\n               avatar_config = COALESCE($3, avatar_config)\n           WHERE id = $1\n           RETURNING id, username, email, password_hash, xp, level, coins,\n                     avatar_config as \"avatar_config: serde_json::Value\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "username",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "email",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "password_hash",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "xp",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 5,
+        "name": "level",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 6,
+        "name": "coins",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 7,
+        "name": "avatar_config: serde_json::Value",
+        "type_info": "Jsonb"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "cf9430fcae787b25e1a36710e0eb0f2980f4ba3db78557fef7c4961cf3b8719c"
+}

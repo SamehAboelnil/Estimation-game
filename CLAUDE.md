@@ -1,4 +1,4 @@
-# CLAUDE.md — Estimation Card Game (Pocket Estimation Clone)
+# CLAUDE.md — Estimation card game (codename Thirteen)
 
 ## READ FIRST — decision log and team workflow
 
@@ -67,7 +67,7 @@ estimation-game/
 │   │   ├── round.rs           ← RoundState, round lifecycle
 │   │   ├── game.rs            ← GameState, full game lifecycle
 │   │   ├── scoring.rs         ← score calculation per player/team
-│   │   ├── ai.rs              ← AI bot logic (difficulty levels)
+│   │   ├── ai.rs              ← AI bot logic (single Expert level)
 │   │   └── error.rs           ← GameError enum
 │   └── tests/
 │       ├── bid_tests.rs
@@ -157,48 +157,9 @@ These types must stay in sync between Rust (`server/src/ws/messages.rs`) and
 TypeScript (`frontend/src/types/`). When you change one, always change the other
 in the same session.
 
-### WebSocket message envelope
+### Wire types
 
-```rust
-// Rust — server/src/ws/messages.rs
-#[derive(Serialize, Deserialize, Clone, Debug)]
-#[serde(tag = "type", content = "payload")]
-pub enum WsMessage {
-    // Server → Client
-    GameState(GameStatePayload),
-    PlayerJoined(PlayerPayload),
-    PlayerLeft { player_id: Uuid },
-    BidPlaced(BidPayload),
-    CardPlayed(CardPlayedPayload),
-    TrickWon(TrickWonPayload),
-    RoundEnd(RoundEndPayload),
-    GameEnd(GameEndPayload),
-    Error(ErrorPayload),
-    // Client → Server
-    PlaceBid { amount: i32, with: bool },
-    PlayCard { card: Card },
-    LeaveRoom,
-    Ping,
-}
-```
-
-```typescript
-// TypeScript mirror — frontend/src/types/ws.ts
-export type WsMessage =
-  | { type: 'GameState'; payload: GameStatePayload }
-  | { type: 'PlayerJoined'; payload: PlayerPayload }
-  | { type: 'PlayerLeft'; payload: { player_id: string } }
-  | { type: 'BidPlaced'; payload: BidPayload }
-  | { type: 'CardPlayed'; payload: CardPlayedPayload }
-  | { type: 'TrickWon'; payload: TrickWonPayload }
-  | { type: 'RoundEnd'; payload: RoundEndPayload }
-  | { type: 'GameEnd'; payload: GameEndPayload }
-  | { type: 'Error'; payload: ErrorPayload }
-  | { type: 'PlaceBid'; payload: { amount: number; with: boolean } }
-  | { type: 'PlayCard'; payload: { card: Card } }
-  | { type: 'LeaveRoom' }
-  | { type: 'Ping' }
-```
+Wire types are generated from Rust with ts-rs (AD4, M3); hand-written mirrors are legacy.
 
 ### Core game types
 
@@ -224,163 +185,9 @@ export interface Card { suit: Suit; rank: Rank }
 
 ---
 
-## Estimation game rules — implement exactly as specified
-## Source: https://blog.jawaker.com/en/estimation-rules-en/
+## Game rules
 
-### Setup
-- 4 players, standard 52-card deck
-- Deal 13 cards to each player **before** any decision is made
-- Players must see their full hand before the dash declaration screen appears
-- Card ranking low → high: 2 3 4 5 6 7 8 9 10 J Q K A
-- Gameplay proceeds **counterclockwise**
-- The game lasts **18 rounds** total:
-  - Rounds 1–13: Regular bidding (players choose the suit freely)
-  - Rounds 14–18: Quick bidding / "Color" (suit is predetermined, cannot change)
-- The player who won the bid in the previous round starts bidding in the next round
-
----
-
-### Phase 1 — Dash declaration (after cards are dealt, before bidding)
-
-**Cards are dealt first. Players see their full hand. Then the dash decision appears.**
-
-- Any player may request a **Dash Call** — committing to win zero tricks this round
-- **Maximum 2 players** can declare Dash in a single round
-- If a third player tries to declare Dash, it is rejected — they must bid
-- A Dash declarer does NOT participate in the bidding auction
-- Dash declarers still play cards each trick but must avoid winning any
-
----
-
-### Phase 2 — Bidding auction
-
-After Dash declarations, remaining players enter the bidding auction.
-
-**Each bid has two parts: a number AND a suit (trump declaration):**
-
-| Symbol | Name | Strength rank | Meaning |
-|--------|------|--------------|---------|
-| ☀️ | Open | 1 (strongest) | No trump — highest of led suit always wins |
-| ♠ | Spades | 2 | Spades are trump |
-| ♥ | Hearts | 3 | Hearts are trump |
-| ♦ | Diamonds | 4 | Diamonds are trump |
-| ♣ | Clubs | 5 (weakest) | Clubs are trump |
-
-**What counts as a higher bid:**
-A bid is higher than the current bid if:
-1. The number is higher, OR
-2. The number is the same AND the suit is stronger (lower rank number above)
-
-Example: 4♠ beats 4♥ because Spades (rank 2) > Hearts (rank 3).
-Example: 5♣ beats 4☀️ because 5 > 4 regardless of suit.
-
-**Auction flow:**
-- First non-Dash player opens with any bid
-- Each subsequent player (counterclockwise) can:
-  - **Raise** — bid higher (bigger number OR same number + stronger suit)
-  - **With** — match the current highest bid exactly → becomes partner of current leader
-  - **Pass** — drop out of the auction for this round
-- The auction keeps going in rounds until all players except the current leader have passed
-- The last player standing with the highest bid **wins the contract**
-- That player's declared suit becomes **trump for the entire round**
-- **The contract winner leads the first trick**
-
-**Constraints:**
-- Total of all bids (including With bidders) **cannot equal 13**
-- If it would equal 13, the last bidder must adjust up or down by 1
-- Last bidder may also call **Risk**, **Double Risk**, or **Triple Risk**:
-  - Risk depends on the difference between total bids and 13
-
-**After the auction — remaining players estimate:**
-- Players who passed now bid how many tricks they expect to win
-- Their estimate is capped at the contract winner's bid number
-- Trump suit is fixed — they cannot change it
-
----
-
-### Phase 3 — Play
-
-- **Contract winner leads the first trick**
-- Players must follow the led suit if they have it
-- If they cannot follow suit, they may play any card including trump
-- Trump beats all non-trump cards
-- Highest trump wins if multiple trumps played
-- Highest card of led suit wins if no trump played
-- In **Open** (☀️) rounds: no trump exists — highest of led suit always wins
-- Trick winner leads the next trick
-- Round ends when all 13 tricks are played
-
-**If a player lacks a suit they must announce "Avoid"** to inform other players
-
----
-
-### Phase 4 — Scoring
-
-Scoring applies to every player at round end.
-
-#### Win condition (tricks won = bid exactly)
-
-Base points for exact bid:
-```
-+ (10 + tricks_won)               always
-+ 10                              if player bid "Call" or "With"
-+ 10                              if player is the sole winner this round
-+ 10                              if player bid "Risk"
-```
-
-Dash Call success points:
-```
-+ 25    if the round is "Over" (total bids > 13)
-+ 33    if the round is "Under" (total bids < 13)
-```
-
-#### Loss condition (tricks won ≠ bid)
-
-Deductions for failing bid:
-```
-− (excess or missing tricks)       i.e. |tricks_won − bid|
-− 10                               if player bid "Call" or "With"
-− 10                               if player is the sole loser this round
-− 10                               if player bid "Risk"
-```
-
-Dash Call failure deductions:
-```
-− 25    if the round is "Over" (total bids > 13)
-− 33    if the round is "Under" (total bids < 13)
-```
-
-#### Round states — Over and Under
-
-After all bids are placed:
-- **Over**: total of all bids > 13 — harder to make, higher dash rewards
-- **Under**: total of all bids < 13 — easier to make, higher dash rewards
-
-#### Special round: Sa'aydeh (doubling)
-
-- If ALL players fail to win their estimated tricks in a round:
-  no points scored for that round, and points for the **next round are doubled**
-- If the same happens again in the doubled round:
-  that round is cancelled, and the **following round is quadrupled**
-
-#### Game end
-- The game ends after exactly **18 rounds**
-- Player with the highest total score wins
-- No mid-game elimination
-
----
-
-### Edge cases — implement all of these
-
-1. **Max 2 Dash declarers**: third request is rejected, player must bid
-2. **Total bids = 13**: last bidder must adjust, or choose Risk
-3. **All players pass auction**: not possible — at least one must hold the contract
-4. **"Avoid" announcement**: player must declare when they cannot follow suit
-5. **Sa'aydeh trigger**: track if ALL players failed — trigger doubled next round
-6. **Quick bidding rounds 14–18**: suit is predetermined, Super Call (8+ tricks)
-   can change the suit — implement as a special bid option in these rounds
-7. **Disconnection mid-round**: auto-play using safe card logic (lowest legal card);
-   score calculated normally at round end
+Game rules: see `docs/decisions.md` (canonical). Do not restate rules here.
 
 ---
 
@@ -411,48 +218,18 @@ When a player cannot follow the led suit they must announce "Avoid".
 **Waiting indicator:**
 Show "WAITING... / For Other Players" only during the bidding phase — specifically when it is another player's turn to bid in the auction. Do NOT show it during card-play (tricks), dash declaration, or any other phase. Hide immediately when it becomes the local player's turn to bid.
 
-**Minimum hand size to Call/With:**
-A player may not place a Call or With bid unless they hold at least 4 cards in their hand. If fewer than 4 cards remain, CALL and WITH buttons must be disabled and greyed out. PASS is always allowed regardless of hand size.
-
 **Post-bidding trump indicator (top-right corner):**
 After the auction ends, display a persistent badge in the top-right corner of the table showing:
 - The trump suit symbol (☀️ for Open, ♠ ♥ ♦ ♣ for the chosen suit)
 - A balance number showing distance from 13 with sign:
   - Total bids > 13 → +N in red  (N = totalBids − 13)  — Over round
   - Total bids < 13 → −N in blue (N = 13 − totalBids) — Under round
-  - Total bids = 13 → = in white — Balanced round
 - Persists for the entire playing phase; cleared when the next round starts
 - Example: trump ♥, total bids 16 → shows red "♥ +3"; total bids 10 → shows blue "♥ −3"
-- Example: trump ♥, total bids 16 → shows red "♥ +3"; total bids 10 → shows blue "♥ −3"
-
-**Winner bid raise (confirmation mode):**
-After all other players pass and a winner is determined, the auction does NOT end immediately. The winning player gets a final turn to confirm their bid or raise it:
-- Show the bid panel with title "You won! Confirm or raise?"
-- PASS and WITH buttons are hidden
-- Two action buttons shown: **✓ CONFIRM** and **↑ RAISE**
-- The number grid only allows selecting the current winning number or higher — lower numbers are disabled
-- The winning suit is locked — other suit buttons are disabled
-- **✓ CONFIRM** is always enabled — player confirms their current bid, auction ends, they lead
-- **↑ RAISE** is only enabled when the player selects a number strictly higher than their current bid
-- If the player raises: their bid updates, `auctionPassed` resets for all players, and every other active player gets another chance to respond (the auction loop continues)
-- If all others pass again after a raise, winner gets another confirm/raise opportunity — this repeats until winner confirms
-- If timer expires, auto-confirm at the current winning number
-- AI winners: 20% chance to raise by 1 (which resets others' passed state so they can respond); 80% chance to confirm immediately
-
-**Bidding auction — PASS / WITH / CALL rules:**
-The bid modal shows three actions depending on context:
-
-- **PASS** — always available. Removes you from the auction.
-- **WITH** — only available when there is an existing highest bid. Means you agree to play at exactly the same number and suit as the current leader. WITH is disabled if no one has bid yet, or if you select a different number/suit from the current bid.
-- **CALL** — available when you select a number greater than the current highest bid, OR the same number but with a stronger suit. Selecting a number equal to the current with the same suit is a WITH, not a CALL. Minimum call is 4.
-
-The number 0, 1, 2, 3 are always greyed out — minimum call is 4.
-
-There is NO final winner-confirmation step. Once all other players pass, the auction ends immediately and the winner leads the first trick.
 
 **App screens:**
-1. **Splash screen** — black background, app logo (card icon), "POCKET ESTIMATION" text, loading bar. Shows for ~2 seconds on app launch.
-2. **Home screen** — blue gradient background matching Pocket Estimation style. Shows leaderboard winners, player profile with XP bar, promotional banner, and two main action buttons: "Online New Game" and "Online Quick Join". Quick Join is the functional button that starts the game. Right sidebar has icon navigation.
+1. **Splash screen** — black background, app logo (card icon), the `BRAND_NAME` codename text, loading bar. Shows for ~2 seconds on app launch.
+2. **Home screen** — blue gradient background. Shows leaderboard winners, player profile with XP bar, promotional banner, and two main action buttons: "Online New Game" and "Online Quick Join". Quick Join is the functional button that starts the game. Right sidebar has icon navigation.
 3. **Game table** — shown after Quick Join is pressed.
 
 
@@ -472,111 +249,8 @@ shows on the table during this time, turning red at ≤3 seconds with tick sound
 | `avoid` | Avoid badge appears | Triangle tone (440Hz, 0.3s) |
 | `win` | Scoreboard, player positive | Four-note fanfare |
 | `fail` | Scoreboard, player negative | Descending sawtooth |
-**AI bot — Expert level only (single difficulty)**
 
-There is only one bot difficulty level: Expert.
-Do NOT create an AiDifficulty enum — all bots are Expert.
-Bot slot: `Bot { name: String }` where name is always "Bot".
-
-Expert bot behaviour:
-- **Bidding:** Evaluates full hand strength (Aces, Kings, void suits,
-  trump count). Opens only at 4+. Adjusts to avoid total=13.
-  Dashes with genuinely weak hands (no Aces/Kings, <3 trumps).
-  Never dashes if another player bid 8+ (trumps are distributed).
-- **Estimation:** Accurate hand evaluation with known trump.
-  Capped at winner's bid. Avoids total=13 by adjusting ±1.
-  Takes Risk (estimates same as winner) when hand strongly supports
-  it (trick_potential >= winner_bid+1 as buffer).
-  Takes Double Risk when gap from 13 is ≥4 and confidence is high.
-  Plays aggressively (always takes Risk) on the final round when losing.
-  Never risks when trick_potential < winner_bid.
-- **Card play:** Tracks all played cards each round to know remaining
-  cards. Leads master trump when needing tricks. Leads low to duck
-  when at target. Follows suit with cheapest winner. Trumps in with
-  lowest winning trump. Dashes by never playing trump off-suit and
-  playing highest non-winning card to dump dangerous cards.
-  Coordinates with other dashers — does not steal their ducked tricks.
-- **Seeded RNG:** All randomness uses a seeded RNG passed into
-  functions so AI decisions are deterministic and testable.
-
----
-
-
----
-
-## Corrected Jawaker Estimation rules (source: blog.jawaker.com/en/estimation-rules-en)
-
-### Game structure
-- 4 players, 52-card deck, 18 rounds total
-- Gameplay counterclockwise
-- Card rank low→high: 2 3 4 5 6 7 8 9 10 J Q K A
-- Suit strength high→low: No Trump (Open ☀️) > ♠ > ♥ > ♦ > ♣
-
-### Rounds 1–13: Normal bidding + estimation
-**Phase 1 — Dash declaration**
-After cards are dealt, any player may declare a Dash Call (zero tricks, no trump).
-Maximum 2 Dash declarations per round. Happens before bidding.
-
-**Phase 2 — Auction (bidding)**
-- Players bid counterclockwise starting from the game creator
-- Each bid must be higher than the previous (higher number OR same number with stronger suit)
-- Minimum call is 4 — bids of 0, 1, 2, 3 are disabled
-- The winner is the highest bidder; they choose the trump suit
-- After all others pass, the winner gets one chance to confirm or raise their bid
-- If winner raises, all others get another chance to respond; loop repeats until winner confirms
-
-**Phase 3 — Estimation**
-After the auction winner is confirmed:
-- Remaining players (non-bidders who didn't Dash) each declare how many tricks they estimate
-- Maximum any player can estimate = winner's number
-- A player who estimates the same number as the winner = "With"
-- Total of ALL bids (winner + estimators) CANNOT equal 13 — last player must adjust up or down
-- Over round: total > 13 | Under round: total < 13 | Balanced: total = 13 (forbidden)
-
-### Rounds 14–18: Fast bidding (no auction)
-Trump suits are predetermined — players skip the auction and go straight to estimation:
-- Round 14: No Trump (Open ☀️)
-- Round 15: Spades ♠
-- Round 16: Hearts ♥
-- Round 17: Diamonds ♦
-- Round 18: Clubs ♣
-
-All 4 players estimate directly. No bidding winner. Total still cannot equal 13.
-
-### Play phase
-- Winner of the auction leads the first trick
-- Players must follow the led suit if they can
-- If they cannot follow suit → they may play a trump card (announce "Avoid")
-- Highest trump wins if any trump played; otherwise highest card of led suit wins
-- Winner of each trick leads the next
-
-### Scoring (per round, applied after all 13 tricks)
-**Bidding multiplier Z:** 1 if bid ≤ 7 tricks; 2 if bid ≥ 8 tricks
-
-If player won exactly their estimated number:
-- Score = (10 + tricks_won) × Z
-- Sole winner bonus: +10 × Z
-- Risk bonus: +10 × Z (if risk declared)
-
-If player did NOT win their estimated number:
-- Score = −(|diff| + 10) × Z
-- Sole loser penalty: −10 × Z
-- Risk penalty: −10 × Z
-
-**Dash scoring:**
-- Successful Dash (0 tricks won) = +23 points (flat, no multiplier)
-- Failed Dash = −23 points
-
-**With scoring:** same formula as normal bidder using winner's number
-
-**Sa'aydeh:** if ALL non-Dash players fail → no points scored, next round multiplied by 2 (then 4)
-
-**Post-bidding trump indicator (UI):**
-After auction, show in top-right corner: trump suit symbol + balance vs 13:
-- Total > 13 → red `+N` where N = total − 13
-- Total < 13 → blue `−N` where N = 13 − total
-- Total = 13 → impossible (forbidden by rules)
-
+**Bot behaviour:** engineering plan M2.
 
 ---
 
@@ -635,7 +309,7 @@ Wire these into `GameTable.tsx` without modifying existing JSX structure:
 
 ### Frontend is a rendering layer — never game logic
 The frontend never calculates scores, validates bids, resolves tricks,
-determines auction winners, or enforces any Jawaker rule. All of that
+determines auction winners, or enforces any game rule. All of that
 lives in `game-core` (Rust). The frontend:
   1. Sends player intentions to the server via WebSocket
   2. Renders the GameState it receives back
@@ -768,9 +442,10 @@ cd frontend && npm install
 cargo run -p server            # start API + WS server on :8080
 cd frontend && npm run dev     # Vite dev server on :5173
 
-# Run tests
+# Checks (per docs/engineering-plan.md)
 cargo test --workspace
-cd frontend && npm run test
+cargo clippy --workspace --all-targets -- -D warnings
+cd frontend && npx vitest run && npx tsc --noEmit && npm run lint
 
 # Tauri dev (desktop)
 cd tauri-app && npm run tauri dev
@@ -778,44 +453,14 @@ cd tauri-app && npm run tauri dev
 # Database
 sqlx migrate run               # apply migrations
 sqlx migrate add <name>        # create new migration
-
-# Lint
-cargo clippy -- -D warnings
-cd frontend && npm run lint
+cargo sqlx prepare --workspace # re-run after any query change; commit .sqlx/
 ```
 
 ---
 
-## Phase plan — build in this order, do not skip phases
+## Build order
 
-### Phase 1 — offline MVP (build this first)
-1. `game-core` crate — all game logic, fully tested
-2. `frontend` — basic card table UI, local single-player vs AI bot
-3. Tauri shell — wrap frontend, run on desktop
-
-### Phase 2 — multiplayer
-4. `server` — auth endpoints, WebSocket rooms, game state sync
-5. PostgreSQL migrations and sqlx queries
-6. Redis for live game state
-7. Frontend WebSocket client + lobby UI
-
-### Phase 3 — accounts & profiles
-8. User profiles, XP, levelling
-9. Avatar system (JSON config stored in DB)
-10. Leaderboard
-
-### Phase 4 — monetisation
-11. Store items in DB + purchase endpoint
-12. RevenueCat SDK integration (frontend + server receipt validation)
-13. AdMob integration in Tauri/mobile
-14. Ad-removal subscription tier
-
-### Phase 5 — polish & launch
-15. Sound effects + haptics
-16. Animations (card dealing, trick win)
-17. Push notifications (game invites)
-18. App Store + Google Play submission
-19. fly.io deployment + Cloudflare setup
+Build order: `docs/engineering-plan.md`.
 
 ---
 

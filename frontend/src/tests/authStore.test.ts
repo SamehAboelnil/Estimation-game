@@ -215,7 +215,7 @@ describe('fetchWithAuth', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     const result = await useAuthStore.getState().fetchWithAuth<{ data: { result: string } }>('http://localhost/api/test');
-    expect((result as any).data.result).toBe('ok');
+    expect(result.data.result).toBe('ok');
   });
 });
 

@@ -21,7 +21,7 @@ const RANK_STYLES: Record<number, { bg: string; border: string; accent: string; 
 
 export function GameEndScoreboard({ results, onPlayAgain, onHome }: GameEndScoreboardProps) {
   return (
-    <div className="w-full h-full flex items-center justify-center" style={{ background: "#0d0d0d" }}>
+    <div data-testid="game-end-scoreboard" className="w-full h-full flex items-center justify-center" style={{ background: "#0d0d0d" }}>
       <div
         className="rounded-2xl flex flex-col overflow-hidden"
         style={{ background: "#1a1a1a", maxWidth: 440, width: "94%", boxShadow: "0 20px 60px rgba(0,0,0,0.7)" }}

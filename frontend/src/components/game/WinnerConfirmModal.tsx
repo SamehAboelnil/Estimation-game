@@ -42,6 +42,7 @@ export function WinnerConfirmModal({
 
   return (
     <div
+      data-testid="winner-confirm-modal"
       className="absolute top-0 left-0 w-full flex items-center justify-center"
       style={{ height: "65%", background: "rgba(0,0,0,0.65)", backdropFilter: "blur(2px)", zIndex: 50 }}
     >
@@ -58,7 +59,6 @@ export function WinnerConfirmModal({
           <span style={{ color: "#a1a1aa", fontSize: 13 }}>Raise your bid or confirm?</span>
         </div>
 
-        {/* Number Grid 0–13 */}
         <div className="px-4 pb-3">
           <div className="grid grid-cols-7 gap-[6px]">
             {Array.from({ length: 14 }, (_, i) => {
@@ -90,7 +90,6 @@ export function WinnerConfirmModal({
           </div>
         </div>
 
-        {/* Suit Row — all locked except winner */}
         <div className="px-4 pb-3 flex gap-2 justify-center">
           {SUITS.map((s) => {
             const isWinner = s.symbol === currentSuit;
@@ -115,7 +114,6 @@ export function WinnerConfirmModal({
           })}
         </div>
 
-        {/* Two Buttons */}
         <div className="px-4 pb-3 flex gap-3">
           <button
             onClick={() => onConfirm(selected)}

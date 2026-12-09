@@ -58,8 +58,8 @@ async fn ws_message_place_bid_broadcasts_to_all() {
     .await;
 
     // All 4 players should receive a GameState reflecting the placed bid.
-    for i in 0..4 {
-        let gs = recv_until(&mut streams[i], "GameState", 500).await;
+    for (i, s) in streams.iter_mut().enumerate() {
+        let gs = recv_until(s, "GameState", 500).await;
         assert!(
             gs.is_some(),
             "player {i} should receive GameState after player 1 bids"
@@ -206,8 +206,8 @@ async fn ws_message_card_played_updates_game_state() {
 
     // All 4 players should receive an updated GameState; save stream 0's copy.
     let mut updated_gs = None;
-    for i in 0..4 {
-        let gs = recv_until(&mut streams[i], "GameState", 500).await;
+    for (i, s) in streams.iter_mut().enumerate() {
+        let gs = recv_until(s, "GameState", 500).await;
         assert!(
             gs.is_some(),
             "player {i} should receive GameState after card played"
@@ -266,8 +266,8 @@ async fn ws_full_trick_completes_correctly() {
 
     // After 4 cards, all players should receive TrickWon.
     // TODO: server doesn't emit TrickWon yet — implement in room.rs.
-    for i in 0..4 {
-        let tw = recv_until(&mut streams[i], "TrickWon", 500).await;
+    for (i, s) in streams.iter_mut().enumerate() {
+        let tw = recv_until(s, "TrickWon", 500).await;
         assert!(tw.is_some(), "player {i} should receive TrickWon after a complete trick");
 
         let tricks_won_sum: u64 = gs["payload"]["game_state"]["tricks_won"]

@@ -69,7 +69,7 @@ function synthPlay(c: AudioContext) {
 }
 
 function synthTrick(c: AudioContext) {
-  ;[523, 659, 784].forEach((freq, i) => {
+  [523, 659, 784].forEach((freq, i) => {
     const o = c.createOscillator()
     const g = c.createGain()
     o.connect(g); g.connect(c.destination)
@@ -107,7 +107,7 @@ function synthAvoid(c: AudioContext) {
 }
 
 function synthWin(c: AudioContext) {
-  ;[523, 659, 784, 1047].forEach((freq, i) => {
+  [523, 659, 784, 1047].forEach((freq, i) => {
     const o = c.createOscillator()
     const g = c.createGain()
     o.connect(g); g.connect(c.destination)
@@ -121,7 +121,7 @@ function synthWin(c: AudioContext) {
 }
 
 function synthFail(c: AudioContext) {
-  ;[523, 440, 370, 294].forEach((freq, i) => {
+  [523, 440, 370, 294].forEach((freq, i) => {
     const o = c.createOscillator()
     const g = c.createGain()
     o.connect(g); g.connect(c.destination)

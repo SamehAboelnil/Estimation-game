@@ -28,6 +28,7 @@ export function DealingScreen({ secondsRemaining: initialSeconds, onComplete }: 
 
   return (
     <div
+      data-testid="dealing-screen"
       className="absolute top-0 left-0 w-full flex items-center justify-center"
       style={{ height: "65%", zIndex: 40 }}
     >

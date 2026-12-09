@@ -4,7 +4,7 @@
  * Uses the REAL roomStore (Zustand) — only the external API call is mocked.
  * Verifies that clicking "Start Game" in CreateGameScreen:
  *   1. Calls POST /rooms with the correct options.
- *   2. Transitions the room store to phase:'waiting'.
+ *   2. Transitions the room store to the joined phase (waiting derived from RoomState).
  *   3. Stores the room_id, invite_code, and turn_seconds from the API response.
  *
  * This mirrors what the app does at runtime: once phase becomes 'waiting',
@@ -27,6 +27,7 @@ vi.mock('../lib/api', () => ({
   },
 }))
 
+vi.mock('../transport/WsTransport', () => ({ WsTransport: class { open() {} close() {} send() {} onMessage() { return () => {} } onStatus() { return () => {} } } }))
 vi.mock('../lib/ws', () => ({
   wsClient: {
     connect: vi.fn(),
@@ -72,7 +73,7 @@ describe('GameStartFlow integration', () => {
     fireEvent.click(screen.getByText(/START GAME/))
 
     await waitFor(() => {
-      expect(useRoomStore.getState().phase).toBe('waiting')
+      expect(useRoomStore.getState().phase).toBe('joined')
     })
 
     const state = useRoomStore.getState()
@@ -104,7 +105,7 @@ describe('GameStartFlow integration', () => {
     fireEvent.click(screen.getByText(/START GAME/))
 
     await waitFor(() => {
-      expect(useRoomStore.getState().phase).toBe('waiting')
+      expect(useRoomStore.getState().phase).toBe('joined')
     })
 
     const state = useRoomStore.getState()
@@ -157,7 +158,7 @@ describe('GameStartFlow integration', () => {
     fireEvent.click(screen.getByText(/START GAME/))
 
     await waitFor(() => {
-      expect(useRoomStore.getState().phase).toBe('waiting')
+      expect(useRoomStore.getState().phase).toBe('joined')
     })
   })
 })

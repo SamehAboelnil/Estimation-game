@@ -3,14 +3,15 @@ import { toast } from "sonner";
 import { Settings, Info, Calendar, MessageCircle, Send, Clock, Copy, Check } from "lucide-react";
 import { useRoomStore } from "../store/roomStore";
 import { PlayingCard } from "./game/PlayingCard";
-import { playersFromSlots } from "../lib/tableHelpers";
+import { playersFromRoom } from "../lib/tableHelpers";
+import { useTableStore } from "../store/tableStore";
 import { PlayerAvatar } from "./game/PlayerAvatar";
 import { ChatPanel } from "./ChatPanel";
 import { BRAND_NAME } from "../config/brand";
 
 export function InviteTable() {
-  const slots = useRoomStore((s) => s.slots);
-  const players = useMemo(() => playersFromSlots(slots), [slots]);
+  const room = useTableStore((s) => s.room);
+  const players = useMemo(() => playersFromRoom(room), [room]);
 
   const [gameTime, setGameTime] = useState(0);
   const [codeCopied, setCodeCopied] = useState(false);

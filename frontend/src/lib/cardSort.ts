@@ -2,7 +2,9 @@
 //   Suit: ♠ (black) → ♥ (red) → ♣ (black) → ♦ (red)   alternating black/red
 //   Rank: Ace first (high) → Two last (low)
 
-import type { Card, Rank, Suit } from '../types/game'
+import type { Card } from '../types/generated/Card'
+import type { Rank } from '../types/generated/Rank'
+import type { Suit } from '../types/generated/Suit'
 import type { CardData, Rank as DisplayRank } from '../components/game/PlayingCard'
 
 // ── Server Card → CardData conversion ────────────────────────────────────────

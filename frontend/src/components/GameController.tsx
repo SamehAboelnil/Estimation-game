@@ -9,7 +9,8 @@ import { InviteTable } from './InviteTable'
 import { GameTable } from './game/GameTable'
 
 export function GameController() {
-  const roomPhase = useRoomStore((s) => s.phase)
+  // Dead code until M5-T5 deletes it; string-typed so it still compiles.
+  const roomPhase: string = useRoomStore((s) => s.phase)
   const gameUiPhase = useGameStore((s) => s.uiPhase)
   const inviteCode = useRoomStore((s) => s.inviteCode)
   // Private rooms (have an invite code) start with the invite panel open

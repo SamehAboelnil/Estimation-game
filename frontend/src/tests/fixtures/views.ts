@@ -64,3 +64,18 @@ export class FakeTransport implements GameTransport {
   emit(m: ServerMsg): void { this.msgHs.forEach((h) => h(m)) }
   emitStatus(s: TransportStatus): void { this.statusHs.forEach((h) => h(s)) }
 }
+
+/** Seeds tableStore with a view (and room) plus a FakeTransport; returns the transport. */
+export async function seedTable(
+  view: PlayerView | null,
+  room: RoomStateMsg | null,
+  extra: { deadlineAt?: number | null; previewUntil?: number | null } = {},
+): Promise<FakeTransport> {
+  const { useTableStore } = await import('../../store/tableStore')
+  const t = new FakeTransport()
+  useTableStore.setState({
+    transport: t, status: 'open', view, room, deadlineAt: extra.deadlineAt ?? null,
+    previewUntil: extra.previewUntil ?? null, events: [], sweep: null, error: null,
+  })
+  return t
+}

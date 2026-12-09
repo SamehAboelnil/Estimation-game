@@ -1,5 +1,6 @@
 import { ImageWithFallback } from "./figma/ImageWithFallback";
 import { X } from "lucide-react";
+import { useDeadlineSeconds } from "../../hooks/useDeadline";
 
 type Suit = "hearts" | "diamonds" | "spades" | "clubs" | "notrump";
 type BidState = "waiting" | "passed" | "bid" | "winner";
@@ -17,9 +18,21 @@ interface PlayerAvatarProps {
   bidState?: BidState;
   bidAmount?: number;
   bidSuit?: Suit;
+
+  /** Pulsing red AVOID badge (server `seats[i].avoid`). */
+  hasAvoid?: boolean;
+  /** "Away" badge for a disconnected human (D34). */
+  away?: boolean;
+  /** performance.now()-based deadline; the ring shows only when this is a number (D32). */
+  deadlineAt?: number | null;
+  /** Length of the turn in ms, used for the ring fraction (default 10 000). */
+  deadlineTotalMs?: number;
+  /** Show the remaining seconds (own panel, red at <=3 s with tick sound). */
+  showSeconds?: boolean;
 }
 
-export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, avatarUrl, isWaiting, bidState, bidAmount, bidSuit }: PlayerAvatarProps) {
+export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, avatarUrl, isWaiting, bidState, bidAmount, bidSuit, hasAvoid, away, deadlineAt, deadlineTotalMs = 10_000, showSeconds }: PlayerAvatarProps) {
+  const secondsLeft = useDeadlineSeconds(deadlineAt ?? null, showSeconds === true);
   // Helper function to get suit symbol
   const getSuitSymbol = (suit?: Suit) => {
     if (!suit) return null;
@@ -88,6 +101,24 @@ export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, av
         </div>
       )}
 
+      {hasAvoid && (
+        <div
+          data-testid="avoid-badge"
+          className="absolute -top-5 sm:-top-6 md:-top-7 left-1/2 -translate-x-1/2 px-2 sm:px-3 py-0.5 rounded-md z-20 animate-pulse"
+          style={{ background: "#dc2626", color: "#fff", letterSpacing: 2, border: "1px solid #fca5a5", fontFamily: "'Cinzel', serif" }}
+        >
+          <span className="text-[8px] sm:text-[10px] md:text-xs">AVOID</span>
+        </div>
+      )}
+      {away && (
+        <div
+          data-testid="away-badge"
+          className="absolute -bottom-1 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md z-20"
+          style={{ background: "#52525b", color: "#e4e4e7", letterSpacing: 2, border: "1px solid #a1a1aa", fontFamily: "'Cinzel', serif" }}
+        >
+          <span className="text-[8px] sm:text-[10px] md:text-xs">AWAY</span>
+        </div>
+      )}
       <div className="relative">
         {/* STATE 2: PASS badge - top left */}
         {bidState === "passed" && (
@@ -203,6 +234,10 @@ export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, av
           <span className="text-xs sm:text-sm md:text-base lg:text-lg">{score}</span>
         </div>
 
+        {deadlineAt !== undefined && deadlineAt !== null && (
+          <DeadlineRing deadlineAt={deadlineAt} totalMs={deadlineTotalMs} seconds={showSeconds ? secondsLeft : null} />
+        )}
+
         {/* Avatar image */}
         <div
           className="w-16 h-16 sm:w-20 sm:h-20 md:w-24 md:h-24 lg:w-28 lg:h-28 rounded-xl lg:rounded-2xl overflow-hidden"
@@ -238,6 +273,22 @@ export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, av
       >
         {name}
       </span>
+    </div>
+  );
+}
+
+/** Shrinking ring around the avatar; the visible fraction comes from `deadlineAt` only. */
+function DeadlineRing({ deadlineAt, totalMs, seconds }: { deadlineAt: number; totalMs: number; seconds: number | null }) {
+  const fraction = Math.max(0, Math.min(1, (deadlineAt - performance.now()) / totalMs));
+  const urgent = seconds !== null && seconds <= 3;
+  return (
+    <div data-testid="deadline-ring" className="absolute inset-0 pointer-events-none" style={{ zIndex: 15 }}>
+      <svg viewBox="0 0 36 36" className="w-full h-full absolute inset-0" style={{ transform: "rotate(-90deg)" }}>
+        <circle cx="18" cy="18" r="16" fill="none" stroke={urgent ? "#ef4444" : "#eab308"} strokeWidth="2" strokeDasharray={`${fraction * 100.5} 100.5`} />
+      </svg>
+      {seconds !== null && (
+        <span data-testid="deadline-seconds" className="absolute left-1/2 -translate-x-1/2 -bottom-5 text-xs" style={{ color: urgent ? "#ef4444" : "#e4e4e7", fontFamily: "'Cinzel', serif" }}>{seconds}s</span>
+      )}
     </div>
   );
 }

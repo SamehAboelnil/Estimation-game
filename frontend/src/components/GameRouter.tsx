@@ -1,277 +1,152 @@
-import { useState, useEffect, useCallback } from 'react'
-import type React from 'react'
-import { useNavigate } from 'react-router-dom'
-import { useRoomStore } from '../store/roomStore'
-import { useGameStore } from '../store/gameStore'
-import { useAuthStore } from '../store/authStore'
-import { wsClient } from '../lib/ws'
-import type { WsMessage } from '../types/ws'
+import { useEffect, useState, type ReactNode } from 'react'
+import { useRoomStore, useRoomPhase } from '../store/roomStore'
+import { useTableStore } from '../store/tableStore'
+import { uiPhaseOf } from '../lib/viewSelectors'
+import { confirmChoices, estimateChoices } from '../lib/legal'
+import { useStartCountdown } from '../hooks/useStartCountdown'
 import { WaitingTable } from './WaitingTable'
 import { BiddingTable } from './BiddingTable'
 import { DashCallTable } from './DashCallTable'
 import { PlayingTable } from './PlayingTable'
 import { InviteTable } from './InviteTable'
+import { TableShell } from './TableShell'
 import { CountdownOverlay } from './game/CountdownOverlay'
 import { DealingScreen } from './game/DealingScreen'
 import { WinnerConfirmModal } from './game/WinnerConfirmModal'
 import { EstimationModal } from './game/EstimationModal'
-import { RoundEndScoreboard } from './game/RoundEndScoreboard'
-import { GameEndScoreboard } from './game/GameEndScoreboard'
 
-// Suit index → display symbol
-const SUIT_SYMBOLS = ['☀️', '♠', '♥', '♦', '♣']
+const ERROR_TOAST_MS = 4000
 
+/** Wall clock for phase derivation; ticks only while the preview window is open. */
+function useNow(until: number | null): number {
+  const [now, setNow] = useState(() => performance.now())
+  useEffect(() => {
+    setNow(performance.now())
+    if (until === null || performance.now() >= until) return
+    const id = setInterval(() => {
+      const t = performance.now()
+      setNow(t)
+      if (t >= until) clearInterval(id)
+    }, 250)
+    return () => clearInterval(id)
+  }, [until])
+  return now
+}
+
+function StartingTable({ startsInMs }: { startsInMs: number | null }) {
+  const secs = useStartCountdown(startsInMs)
+  const count = Math.max(0, Math.min(3, secs)) as 3 | 2 | 1 | 0
+  return (
+    <div className="w-full h-full relative">
+      <WaitingTable />
+      <CountdownOverlay count={count} visible={true} />
+    </div>
+  )
+}
+
+/** Picks the screen from `uiPhaseOf(room, view, previewUntil, now)`. Never stores the phase. */
 export function GameRouter() {
-  const navigate = useNavigate()
+  const room = useTableStore((s) => s.room)
+  const view = useTableStore((s) => s.view)
+  const previewUntil = useTableStore((s) => s.previewUntil)
+  const deadlineAt = useTableStore((s) => s.deadlineAt)
+  const error = useTableStore((s) => s.error)
+  const status = useTableStore((s) => s.status)
+  const act = useTableStore((s) => s.act)
+  const isHost = useRoomStore((s) => s.isHost)
+  const roomPhase = useRoomPhase()
+  const now = useNow(previewUntil)
+  const phase = uiPhaseOf(room, view, previewUntil, now)
 
-  // ── Room state ─────────────────────────────────────────────────────────────
-  const roomPhase      = useRoomStore((s) => s.phase)
-  const startCountdown = useRoomStore((s) => s.startCountdown)
-  const isHost         = useRoomStore((s) => s.isHost)
-  const roomId         = useRoomStore((s) => s.roomId)
-  const applyRoomState        = useRoomStore((s) => s.applyRoomState)
-  const applyPlayerJoinedRoom = useRoomStore((s) => s.applyPlayerJoinedRoom)
-  const applyPlayerLeftRoom   = useRoomStore((s) => s.applyPlayerLeftRoom)
-  const applyRoomStarting     = useRoomStore((s) => s.applyRoomStarting)
-  const token          = useAuthStore((s) => s.accessToken)
-  const setGameState   = useGameStore((s) => s.setGameState)
-  const setOnlineMode  = useGameStore((s) => s.setOnlineMode)
-  const mySlot         = useRoomStore((s) => s.mySlot)
-  const slots          = useRoomStore((s) => s.slots)
-
-  // ── Server error display ──────────────────────────────────────────────────
-  const [serverError, setServerError] = useState<string | null>(null)
-  useEffect(() => {
-    if (!serverError) return
-    const t = setTimeout(() => setServerError(null), 4000)
-    return () => clearTimeout(t)
-  }, [serverError])
-
-  // ── WebSocket connection ───────────────────────────────────────────────────
-  const handleWsMessage = useCallback((msg: WsMessage) => {
-    if (msg.type === 'RoomState') {
-      applyRoomState(msg.payload)
-    } else if (msg.type === 'PlayerJoinedRoom') {
-      applyPlayerJoinedRoom(msg.payload.slot, msg.payload.user_id, msg.payload.username)
-    } else if (msg.type === 'PlayerLeftRoom') {
-      applyPlayerLeftRoom(msg.payload.slot)
-    } else if (msg.type === 'RoomStarting') {
-      applyRoomStarting(msg.payload.countdown_seconds)
-    } else if (msg.type === 'GameState') {
-      setGameState(msg.payload.game_state)
-    } else if (msg.type === 'Error') {
-      console.error('[WS Error]', msg.payload.code, msg.payload.message)
-      setServerError(`${msg.payload.code}: ${msg.payload.message}`)
-    }
-  }, [applyRoomState, applyPlayerJoinedRoom, applyPlayerLeftRoom, applyRoomStarting, setGameState])
-
-  useEffect(() => {
-    if (!roomId || !token) return
-    wsClient.connect(roomId, token)
-    const unsub = wsClient.subscribe(handleWsMessage)
-    return () => { unsub() }
-  }, [roomId, token, handleWsMessage])
-
-  // Switch game store to online mode as soon as the room transitions to in_game.
-  // This sets myPosition and player names so bids are sent correctly.
-  useEffect(() => {
-    if (roomPhase !== 'in_game') return
-    let botCount = 0
-    const names = slots.map((s) => {
-      if (s.type === 'Human') return s.username
-      if (s.type === 'Bot') return `Bot ${++botCount}`
-      return 'Player'
-    })
-    setOnlineMode(mySlot ?? 0, names)
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roomPhase])
-
-  // Show invite panel for ALL new games created by the host (public or private).
   const [showInvite, setShowInvite] = useState(() => isHost)
-
   useEffect(() => {
     if (isHost) setShowInvite(true)
   }, [isHost])
 
-  // ── Game state ─────────────────────────────────────────────────────────────
-  const gameUiPhase            = useGameStore((s) => s.uiPhase)
-  const dealingSecondsRemaining = useGameStore((s) => s.dealingSecondsRemaining)
-  const trumpSuitIdx           = useGameStore((s) => s.trumpSuitIdx)
-  const trumpName              = useGameStore((s) => s.trumpName)
-  const winnerBid              = useGameStore((s) => s.winnerBid)
-  const turnSeconds            = useGameStore((s) => s.turnSeconds)
-  const roundResults           = useGameStore((s) => s.roundResults)
-  const isOver                 = useGameStore((s) => s.isOver)
-  const isSaaydeh              = useGameStore((s) => s.isSaaydeh)
-  const finalResults           = useGameStore((s) => s.finalResults)
-  const playerNames            = useGameStore((s) => s.playerNames)
-  const myPosition             = useGameStore((s) => s.myPosition)
-  const gameState              = useGameStore((s) => s.gameState)
-  const startNextRound         = useGameStore((s) => s.startNextRound)
-  const confirmBid             = useGameStore((s) => s.confirmBid)
-  const raiseBid               = useGameStore((s) => s.raiseBid)
-  const submitEstimation       = useGameStore((s) => s.submitEstimation)
+  const [toast, setToast] = useState<string | null>(null)
+  useEffect(() => {
+    if (error === null) return
+    setToast(`${error.code}: ${error.message}`)
+    const t = setTimeout(() => setToast(null), ERROR_TOAST_MS)
+    return () => clearTimeout(t)
+  }, [error])
 
-  // ── starting: WaitingTable + CountdownOverlay ──────────────────────────────
-  if (roomPhase === 'starting') {
-    const countdown = Math.max(0, Math.min(3, startCountdown ?? 3)) as 3 | 2 | 1 | 0
-    return (
-      <div className="w-full h-full relative">
-        <WaitingTable />
-        <CountdownOverlay count={countdown} visible={true} />
-      </div>
-    )
-  }
+  const withChrome = (content: ReactNode) => (
+    <div className="w-full h-full relative">
+      {content}
+      {toast !== null && (
+        <div data-testid="server-error" className="absolute top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-lg text-sm font-bold"
+          style={{ background: '#ef4444', color: '#fff', boxShadow: '0 4px 20px rgba(0,0,0,0.5)', maxWidth: '90vw', textAlign: 'center' }}>
+          ⚠️ {toast}
+        </div>
+      )}
+      {status === 'reconnecting' && (
+        <div data-testid="reconnecting" className="absolute bottom-2 left-1/2 -translate-x-1/2 z-50 px-3 py-1 rounded-lg text-xs"
+          style={{ background: 'rgba(0,0,0,0.7)', color: '#eab308' }}>
+          Reconnecting…
+        </div>
+      )}
+    </div>
+  )
 
-  // ── waiting: InviteTable or WaitingTable ───────────────────────────────────
-  if (roomPhase === 'waiting') {
-    if (showInvite) {
-      return <InviteTable />
+  switch (phase) {
+    case 'connecting':
+      return withChrome(
+        <div data-testid="connecting" className="w-full h-full flex items-center justify-center" style={{ background: '#0f1f0d', color: '#a1a1aa', fontFamily: "'Cinzel', serif", letterSpacing: 2 }}>
+          CONNECTING…
+        </div>,
+      )
+
+    case 'waiting':
+      if (showInvite && roomPhase === 'waiting') return withChrome(<InviteTable />)
+      return withChrome(<WaitingTable onInvite={isHost ? () => setShowInvite(true) : undefined} />)
+
+    case 'starting':
+      return withChrome(<StartingTable startsInMs={room?.starts_in_ms ?? null} />)
+
+    case 'preview': {
+      const left = Math.max(1, Math.ceil(((previewUntil ?? now) - now) / 1000))
+      return withChrome(
+        <TableShell testId="preview-table" overlay={<DealingScreen key={view?.round} secondsRemaining={left} onComplete={() => {}} />} />,
+      )
     }
-    return (
-      <WaitingTable
-        onInvite={isHost ? () => setShowInvite(true) : undefined}
-      />
-    )
-  }
 
-  // ── in_game ────────────────────────────────────────────────────────────────
-  if (roomPhase === 'in_game') {
-    const trumpSymbol = trumpSuitIdx !== null ? SUIT_SYMBOLS[trumpSuitIdx] : '☀️'
-    const roundNum = gameState?.round_number ?? 1
+    case 'dash':
+      return withChrome(<DashCallTable />)
 
-    /** Wraps any game screen with a server-error toast (auto-dismisses after 4s). */
-    const withError = (content: React.ReactNode) => (
-      <div className="w-full h-full relative">
-        {content}
-        {serverError && (
-          <div className="absolute top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-lg text-sm font-bold"
-            style={{ background: '#ef4444', color: '#fff', boxShadow: '0 4px 20px rgba(0,0,0,0.5)', maxWidth: '90vw', textAlign: 'center' }}>
-            ⚠️ {serverError}
-          </div>
-        )}
-      </div>
-    )
+    case 'auction':
+      return withChrome(<BiddingTable />)
 
-    switch (gameUiPhase) {
-      case 'dealing':
-        return withError(
-          <div className="w-full h-full relative">
-            <PlayingTable />
-            <DealingScreen
-              secondsRemaining={dealingSecondsRemaining > 0 ? dealingSecondsRemaining : 10}
-              onComplete={() => {}}
-            />
-          </div>
-        )
-
-      case 'dash':
-        return withError(<DashCallTable />)
-
-      case 'bidding':
-        return withError(<BiddingTable />)
-
-      case 'winnerConfirm':
-        return withError(
-          <div className="w-full h-full relative">
-            <BiddingTable />
-            <WinnerConfirmModal
-              currentBid={winnerBid ?? 4}
-              currentSuit={trumpSymbol}
-              timerSeconds={turnSeconds}
-              onConfirm={() => confirmBid()}
-              onRaise={(amount) => raiseBid(amount)}
-            />
-          </div>
-        )
-
-      case 'estimation': {
-        const bidsSoFar = roundResults
-          .filter((r) => r.bid !== null && r.bid.type !== 'dash' && r.bid.type !== 'pass' && r.bid.type !== 'waiting')
-          .map((r) => {
-            const b = r.bid
-            if (b && 'num' in b) return b.num
-            return 0
-          })
-        return withError(
-          <div className="w-full h-full relative">
-            <BiddingTable />
-            <EstimationModal
-              trumpSuit={trumpSymbol}
-              trumpName={trumpName ?? 'Open'}
-              maxTricks={winnerBid ?? 13}
-              bidsSoFar={bidsSoFar}
-              timerSeconds={turnSeconds}
-              onConfirm={(estimate) => submitEstimation(estimate)}
-            />
-          </div>
-        )
-      }
-
-      case 'playing':
-        return withError(<PlayingTable />)
-
-      case 'roundEnd': {
-        const scoreboardResults = roundResults.map((r, i) => {
-          const bid = r.bid
-          const bidNum = bid && 'num' in bid ? bid.num : 0
-          const isDash = bid?.type === 'dash'
-          const success = isDash
-            ? r.tricksWon === 0
-            : r.tricksWon === bidNum
-          return {
-            name: playerNames[i] ?? `Player ${i + 1}`,
-            bid: bidNum,
-            won: r.tricksWon,
-            thisRound: r.pointsThisRound,
-            total: r.runningTotal,
-            isDash,
-            success,
-          }
-        })
-        return withError(
-          <RoundEndScoreboard
-            roundNumber={roundNum}
-            totalRounds={18}
-            isOver={isOver}
-            isSaaydeh={isSaaydeh}
-            results={scoreboardResults}
-            onNextRound={() => startNextRound()}
-          />
-        )
-      }
-
-      case 'gameEnd': {
-        const scores = finalResults?.scores ?? []
-        const sorted = [...scores]
-          .map((score, i) => ({ score, i }))
-          .sort((a, b) => b.score - a.score)
-
-        const rankMap = new Map<number, 1 | 2 | 3 | 4>()
-        sorted.forEach(({ i }, idx) => rankMap.set(i, (idx + 1) as 1 | 2 | 3 | 4))
-
-        const endResults = scores.map((score, i) => ({
-          rank: rankMap.get(i) ?? 4 as 1 | 2 | 3 | 4,
-          name: playerNames[i] ?? `Player ${i + 1}`,
-          avatarUrl: '',
-          finalScore: score,
-          isLocalPlayer: i === myPosition,
-        }))
-
-        return withError(
-          <GameEndScoreboard
-            results={endResults}
-            onPlayAgain={() => navigate('/')}
-            onHome={() => navigate('/')}
-          />
-        )
-      }
-
-      default:
-        return withError(<BiddingTable />)
+    case 'confirm': {
+      const choices = view ? confirmChoices(view) : { raises: [] }
+      const mine = choices.confirm !== undefined || choices.raises.length > 0
+      const call = view?.high_call ?? null
+      return withChrome(
+        <BiddingTable
+          overlay={mine && call !== null ? (
+            <WinnerConfirmModal key={view?.round} call={call} confirm={choices.confirm} raises={choices.raises} deadlineAt={deadlineAt} onAct={act} />
+          ) : undefined}
+        />,
+      )
     }
-  }
 
-  // ── fallback ───────────────────────────────────────────────────────────────
-  return <WaitingTable />
+    case 'estimation': {
+      const est = view ? estimateChoices(view) : { options: [], superCalls: [] }
+      const mine = est.options.length > 0 || est.superCalls.length > 0
+      const callerNum = view !== null && view.caller !== null ? (view.high_call?.num ?? view.seats[view.caller]?.estimate ?? null) : null
+      return withChrome(
+        <BiddingTable
+          overlay={mine ? (
+            <EstimationModal key={view?.round} trump={view?.trump ?? view?.preset_trump ?? null} callerNum={callerNum} options={est.options} superCalls={est.superCalls} deadlineAt={deadlineAt} onAct={act} />
+          ) : undefined}
+        />,
+      )
+    }
+
+    // Play and the two scoreboards are rewired onto tableStore in M5-T5.
+    case 'playing':
+    case 'roundEnd':
+    case 'gameEnd':
+      return withChrome(<PlayingTable />)
+  }
 }

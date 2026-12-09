@@ -1,122 +1,56 @@
-/**
- * Integration tests for DashCallTable component.
- *
- * Verifies:
- * - Yes button sends Dash bid and transitions to bidding
- * - No button transitions to bidding without sending a bid
- * - Timer counts down and auto-submits No on expiry
- * - Timer turns red at ≤3 seconds
- */
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, act } from '@testing-library/react'
+import { describe, it, expect, beforeEach } from 'vitest'
+import { render, screen, fireEvent } from '@testing-library/react'
 import { DashCallTable } from '../components/DashCallTable'
+import { makeRoom, makeView, seedTable } from './fixtures/views'
+import type { Action } from '../types/generated/Action'
 
-// ── Mock wsClient ─────────────────────────────────────────────────────────────
-
-const mockSend = vi.fn()
-
-vi.mock('../lib/ws', () => ({
-  wsClient: {
-    send: (...args: unknown[]) => mockSend(...args),
-    connect: vi.fn(),
-    disconnect: vi.fn(),
-    subscribe: vi.fn(() => vi.fn()),
-  },
-}))
-
-// ── Mock gameStore ────────────────────────────────────────────────────────────
-
-const mockSetDashDecision = vi.fn()
-
-vi.mock('../store/gameStore', () => ({
-  useGameStore: (selector: (s: { setDashDecision: typeof mockSetDashDecision }) => unknown) =>
-    selector({ setDashDecision: mockSetDashDecision }),
-}))
-
-// ── Setup / Teardown ──────────────────────────────────────────────────────────
+const yes: Action = { type: 'DashDecision', payload: { dash: true } }
+const no: Action = { type: 'DashDecision', payload: { dash: false } }
+const phase = { type: 'Dash', payload: { turn: 0 } } as const
 
 beforeEach(() => {
-  mockSend.mockReset()
-  mockSetDashDecision.mockReset()
-  vi.useFakeTimers()
+  document.body.innerHTML = ''
 })
-
-afterEach(() => {
-  vi.useRealTimers()
-})
-
-/** Advance fake clock one second at a time so React state flushes between ticks. */
-function advanceSeconds(n: number) {
-  for (let i = 0; i < n; i++) {
-    act(() => { vi.advanceTimersByTime(1000) })
-  }
-}
-
-// ── Tests ─────────────────────────────────────────────────────────────────────
 
 describe('DashCallTable', () => {
-  it('renders with data-testid dash-call-table', () => {
-    render(<DashCallTable />)
-    expect(screen.getByTestId('dash-call-table')).toBeTruthy()
-  })
-
-  it('shows "Dash Call?" heading', () => {
-    render(<DashCallTable />)
-    expect(screen.getByText('Dash Call?')).toBeTruthy()
-  })
-
-  it('Yes button sends Dash bid via wsClient', () => {
+  it('Yes and No send exactly the legal DashDecision actions', async () => {
+    const t = await seedTable(makeView(phase, [yes, no]), makeRoom('InProgress'))
     render(<DashCallTable />)
     fireEvent.click(screen.getByTestId('dash-yes'))
-    expect(mockSend).toHaveBeenCalledWith({
-      type: 'PlaceBid',
-      payload: { bid: 'Dash' },
-    })
-  })
-
-  it('Yes button calls setDashDecision(true)', () => {
-    render(<DashCallTable />)
-    fireEvent.click(screen.getByTestId('dash-yes'))
-    expect(mockSetDashDecision).toHaveBeenCalledWith(true)
-  })
-
-  it('No button does NOT send a WS message', () => {
-    render(<DashCallTable />)
     fireEvent.click(screen.getByTestId('dash-no'))
-    expect(mockSend).not.toHaveBeenCalled()
+    expect(t.sent).toEqual([
+      { type: 'Act', payload: { action: yes } },
+      { type: 'Act', payload: { action: no } },
+    ])
   })
 
-  it('No button calls setDashDecision(false)', () => {
+  it('Yes is disabled when only continue is legal', async () => {
+    await seedTable(makeView(phase, [no]), makeRoom('InProgress'))
     render(<DashCallTable />)
-    fireEvent.click(screen.getByTestId('dash-no'))
-    expect(mockSetDashDecision).toHaveBeenCalledWith(false)
+    expect((screen.getByTestId('dash-yes') as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByTestId('dash-no') as HTMLButtonElement).disabled).toBe(false)
   })
 
-  it('turn timer starts at 10 and is visible', () => {
+  it('shows no controls when it is not my turn', async () => {
+    await seedTable(makeView({ type: 'Dash', payload: { turn: 1 } }, []), makeRoom('InProgress'))
     render(<DashCallTable />)
-    const timer = screen.getByTestId('dash-timer')
-    expect(timer.textContent).toContain('10')
+    expect(screen.queryByTestId('dash-yes')).toBeNull()
+    expect(screen.getByTestId('dash-waiting')).toBeTruthy()
   })
 
-  it('turn timer counts down each second', () => {
+  it('timer shows only when the server sent a deadline', async () => {
+    await seedTable(makeView(phase, [yes, no]), makeRoom('InProgress'))
+    const { unmount } = render(<DashCallTable />)
+    expect(screen.queryByTestId('dash-timer')).toBeNull()
+    unmount()
+    await seedTable(makeView(phase, [yes, no]), makeRoom('InProgress'), { deadlineAt: performance.now() + 8000 })
     render(<DashCallTable />)
-    advanceSeconds(4)
-    const timer = screen.getByTestId('dash-timer')
-    expect(timer.textContent).toContain('6')
+    expect(screen.getByTestId('dash-timer').textContent).toBe('8s')
   })
 
-  it('auto-submits No (setDashDecision false) when timer reaches 0', () => {
+  it('renders the viewer hand face-up from view.hand', async () => {
+    await seedTable(makeView(phase, [yes, no]), makeRoom('InProgress'))
     render(<DashCallTable />)
-    advanceSeconds(10)
-    expect(mockSetDashDecision).toHaveBeenCalledWith(false)
-    expect(mockSend).not.toHaveBeenCalled()
-  })
-
-  it('timer turns red at 3 seconds or less', () => {
-    render(<DashCallTable />)
-    advanceSeconds(7)
-    const timer = screen.getByTestId('dash-timer')
-    // At 3s remaining timer should be red (#ef4444 = rgb(239, 68, 68))
-    expect(timer.style.color).toBe('rgb(239, 68, 68)')
+    expect(screen.getByTestId('my-hand').children).toHaveLength(2)
   })
 })

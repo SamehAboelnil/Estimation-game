@@ -1,202 +1,139 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { render, screen, fireEvent } from '@testing-library/react'
 import { GameRouter } from '../components/GameRouter'
+import { useRoomStore } from '../store/roomStore'
+import { useTableStore } from '../store/tableStore'
+import { makeRoom, makeView, seedTable } from './fixtures/views'
+import type { Action } from '../types/generated/Action'
+import type { Phase } from '../types/generated/Phase'
+import type { PlayerView } from '../types/generated/PlayerView'
 
-// ── mock stores ───────────────────────────────────────────────────────────────
+vi.mock('../components/PlayingTable', () => ({ PlayingTable: () => <div data-testid="playing-table" /> }))
+vi.mock('../components/ChatPanel', () => ({ ChatPanel: () => null }))
 
-const mockRoomStore = {
-  phase: 'waiting' as string,
-  inviteCode: null as string | null,
-  startCountdown: null as number | null,
-  isHost: false,
-  showInvitePanel: false,
-  setShowInvitePanel: vi.fn(),
-  mySlot: 0 as number | null,
-  slots: [
-    { type: 'Human', user_id: 'u1', username: 'You' },
-    { type: 'Human', user_id: 'u2', username: 'Ahmad' },
-    { type: 'Human', user_id: 'u3', username: 'Sara' },
-    { type: 'Human', user_id: 'u4', username: 'Omar' },
-  ],
-  roomId: 'room-123',
-}
-
-const mockGameStore = {
-  uiPhase: 'start' as string,
-  dealingSecondsRemaining: 10,
-  trumpSuitIdx: null as number | null,
-  trumpName: null as string | null,
-  winnerBid: null as number | null,
-  turnSeconds: 10,
-  roundResults: [] as unknown[],
-  isOver: false,
-  isSaaydeh: false,
-  finalResults: null as { scores: number[]; winnerPosition: number } | null,
-  playerNames: ['You', 'Ahmad', 'Sara', 'Omar'],
-  myPosition: 0,
-  myBidPlaced: false,
-  bidDisplays: [null, null, null, null] as (null | { type: string })[],
-  gameState: null as null | { current_player: number; scores: number[]; tricks_won: number[]; players: unknown[]; round_number: number },
-  startNextRound: vi.fn(),
-  confirmBid: vi.fn(),
-  raiseBid: vi.fn(),
-  submitEstimation: vi.fn(),
-  setGameState: vi.fn(),
-  setOnlineMode: vi.fn(),
-}
-
-vi.mock('../store/roomStore', () => ({
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  useRoomStore: (selector: (s: typeof mockRoomStore) => any) => selector(mockRoomStore),
-}))
-
-vi.mock('../store/gameStore', () => ({
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  useGameStore: (selector: (s: typeof mockGameStore) => any) => selector(mockGameStore),
-}))
-
-vi.mock('../store/authStore', () => ({
-  useAuthStore: (selector: (s: { accessToken: string | null }) => unknown) =>
-    selector({ accessToken: 'test-token' }),
-}))
-
-vi.mock('../lib/ws', () => ({
-  wsClient: {
-    connect: vi.fn(),
-    disconnect: vi.fn(),
-    subscribe: vi.fn(() => vi.fn()),
-    send: vi.fn(),
-  },
-}))
-
-// Stub motion/react to avoid animation issues in tests
-vi.mock('motion/react', () => ({
-  motion: {
-    div: ({ children, ...rest }: React.HTMLAttributes<HTMLDivElement>) => <div {...rest}>{children}</div>,
-  },
-  AnimatePresence: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}))
-
-// ── helpers ───────────────────────────────────────────────────────────────────
-
-function renderRouter() {
-  return render(
-    <MemoryRouter>
-      <div style={{ width: 800, height: 600 }}>
-        <GameRouter />
-      </div>
-    </MemoryRouter>
-  )
-}
+const run = (room = makeRoom('InProgress')) => room
+const ph = (type: 'Dash' | 'Auction' | 'Estimation' | 'Playing'): Phase => ({ type, payload: { turn: 0 } })
+const est = (num: number, super_trump: 'Hearts' | null = null): Action => ({ type: 'Estimate', payload: { num, super_trump } })
+const btn = (id: string) => screen.getByTestId(id) as HTMLButtonElement
 
 beforeEach(() => {
-  mockRoomStore.phase = 'waiting'
-  mockRoomStore.inviteCode = null
-  mockRoomStore.startCountdown = null
-  mockRoomStore.isHost = false
-  mockRoomStore.showInvitePanel = false
-  mockGameStore.uiPhase = 'start'
-  mockGameStore.dealingSecondsRemaining = 10
-  mockGameStore.trumpSuitIdx = null
-  mockGameStore.trumpName = null
-  mockGameStore.winnerBid = null
-  mockGameStore.roundResults = []
-  mockGameStore.isOver = false
-  mockGameStore.isSaaydeh = false
-  mockGameStore.finalResults = null
-  mockGameStore.myBidPlaced = false
-  mockGameStore.gameState = null
+  useRoomStore.setState({ phase: 'joined', isHost: false })
+  useTableStore.getState().disconnect()
 })
 
-// ── tests ─────────────────────────────────────────────────────────────────────
+describe('GameRouter (switch on uiPhaseOf)', () => {
+  it('connecting before any RoomState', async () => {
+    await seedTable(null, null)
+    render(<GameRouter />)
+    expect(screen.getByTestId('connecting')).toBeTruthy()
+  })
 
-describe('GameRouter', () => {
-  it('shows_WaitingTable_when_roomPhase_waiting', () => {
-    mockRoomStore.phase = 'waiting'
-    renderRouter()
+  it('Waiting -> WaitingTable; host sees the InviteTable first', async () => {
+    await seedTable(null, makeRoom('Waiting'))
+    const { unmount } = render(<GameRouter />)
     expect(screen.getByTestId('waiting-table')).toBeTruthy()
-  })
-
-  it('shows_InviteTable_when_showInvitePanel_true', () => {
-    mockRoomStore.phase = 'waiting'
-    mockRoomStore.isHost = true
-    renderRouter()
+    unmount()
+    useRoomStore.setState({ isHost: true })
+    render(<GameRouter />)
     expect(screen.queryByTestId('waiting-table')).toBeNull()
-    // InviteTable shows invite friends heading
-    expect(screen.getByText('Invite Friends')).toBeTruthy()
   })
 
-  it('shows_DashCallTable_when_gamePhase_dash', () => {
-    mockRoomStore.phase = 'in_game'
-    mockGameStore.uiPhase = 'dash'
-    renderRouter()
+  it('Starting -> WaitingTable with the countdown overlay', async () => {
+    await seedTable(null, { ...makeRoom('Starting'), starts_in_ms: 3000 })
+    render(<GameRouter />)
+    expect(screen.getByTestId('waiting-table')).toBeTruthy()
+    expect(screen.getByText('3')).toBeTruthy()
+  })
+
+  it('preview window shows the dealing screen and no controls; after it, the Dash panel', async () => {
+    const view = makeView(ph('Dash'), [{ type: 'DashDecision', payload: { dash: false } }])
+    await seedTable(view, run(), { previewUntil: performance.now() + 60_000 })
+    const { unmount } = render(<GameRouter />)
+    expect(screen.getByTestId('dealing-screen')).toBeTruthy()
+    expect(screen.queryByTestId('dash-yes')).toBeNull()
+    expect(screen.getByTestId('my-hand').children).toHaveLength(2)
+    unmount()
+    await seedTable(view, run(), { previewUntil: performance.now() - 1 })
+    render(<GameRouter />)
     expect(screen.getByTestId('dash-call-table')).toBeTruthy()
   })
 
-  it('shows_BiddingTable_when_gamePhase_bidding', () => {
-    mockRoomStore.phase = 'in_game'
-    mockGameStore.uiPhase = 'bidding'
-    mockGameStore.myBidPlaced = false
-    mockGameStore.gameState = { current_player: 0, scores: [0, 0, 0, 0], tricks_won: [0, 0, 0, 0], players: [{}, {}, {}, {}], round_number: 1 }
-    renderRouter()
+  it('auction -> BiddingTable', async () => {
+    await seedTable(makeView(ph('Auction'), [{ type: 'Pass' }]), run())
+    render(<GameRouter />)
     expect(screen.getByTestId('bidding-table')).toBeTruthy()
+    expect(screen.getByTestId('bid-pass')).toBeTruthy()
   })
 
-  it('shows_WinnerConfirmModal_over_BiddingTable_when_winnerConfirm', () => {
-    mockRoomStore.phase = 'in_game'
-    mockGameStore.uiPhase = 'winnerConfirm'
-    mockGameStore.winnerBid = 5
-    renderRouter()
-    expect(screen.getByTestId('bidding-table')).toBeTruthy()
+  it('confirm -> WinnerConfirmModal; Confirm and Raise send exactly the legal actions', async () => {
+    const confirm: Action = { type: 'Confirm' }
+    const raise6: Action = { type: 'Raise', payload: { num: 6 } }
+    const view = makeView({ type: 'Confirm', payload: { leader: 0 } }, [confirm, raise6, { type: 'Raise', payload: { num: 7 } }], {
+      high_call: { num: 5, trump: 'Spades' }, high_seat: 0,
+    })
+    const t = await seedTable(view, run())
+    render(<GameRouter />)
     expect(screen.getByTestId('winner-confirm-modal')).toBeTruthy()
+    expect(screen.getByText('You won! Confirm or raise?')).toBeTruthy()
+    expect(btn('raise-bid').disabled).toBe(true) // still on the current number
+    expect(btn('confirm-num-4').disabled).toBe(true) // lower numbers are not legal
+    expect(btn('confirm-num-8').disabled).toBe(true)
+    fireEvent.click(btn('confirm-num-6'))
+    expect(btn('raise-bid').disabled).toBe(false)
+    fireEvent.click(btn('raise-bid'))
+    fireEvent.click(btn('confirm-bid'))
+    expect(t.sent).toEqual([
+      { type: 'Act', payload: { action: raise6 } },
+      { type: 'Act', payload: { action: confirm } },
+    ])
   })
 
-  it('shows_EstimationModal_over_BiddingTable_when_estimation', () => {
-    mockRoomStore.phase = 'in_game'
-    mockGameStore.uiPhase = 'estimation'
-    mockGameStore.winnerBid = 6
-    renderRouter()
+  it('confirm modal is absent when another seat is the leader', async () => {
+    const view = makeView({ type: 'Confirm', payload: { leader: 2 } }, [], { high_call: { num: 5, trump: 'Spades' }, high_seat: 2 })
+    await seedTable(view, run())
+    render(<GameRouter />)
+    expect(screen.queryByTestId('winner-confirm-modal')).toBeNull()
     expect(screen.getByTestId('bidding-table')).toBeTruthy()
-    expect(screen.getByTestId('estimation-modal')).toBeTruthy()
   })
 
-  it('shows_PlayingTable_when_gamePhase_playing', () => {
-    mockRoomStore.phase = 'in_game'
-    mockGameStore.uiPhase = 'playing'
-    renderRouter()
+  it('estimation modal: options from legal_actions only; Super Call only when legal; With label on the caller number', async () => {
+    const view = makeView(ph('Estimation'), [est(3), est(5), est(4, 'Hearts')], {
+      caller: 1, trump: 'Spades', high_call: { num: 5, trump: 'Spades' },
+    })
+    const t = await seedTable(view, run())
+    render(<GameRouter />)
+    expect(btn('est-num-4').disabled).toBe(true) // not legal (e.g. total 13)
+    expect(btn('est-num-3').disabled).toBe(false)
+    expect(screen.getAllByTestId('with-label')).toHaveLength(1)
+    expect(btn('est-confirm').disabled).toBe(true)
+    fireEvent.click(btn('est-num-3'))
+    fireEvent.click(btn('est-confirm'))
+    fireEvent.click(screen.getByTestId('super-4-Hearts'))
+    fireEvent.click(btn('est-confirm'))
+    expect(t.sent).toEqual([
+      { type: 'Act', payload: { action: est(3) } },
+      { type: 'Act', payload: { action: est(4, 'Hearts') } },
+    ])
+  })
+
+  it('estimation without Super Call options shows no super buttons', async () => {
+    await seedTable(makeView(ph('Estimation'), [est(3)]), run())
+    render(<GameRouter />)
+    expect(screen.queryByTestId('super-4-Hearts')).toBeNull()
+  })
+
+  it('playing -> PlayingTable (rewired in T5)', async () => {
+    const view: PlayerView = makeView(ph('Playing'), [])
+    await seedTable(view, run())
+    render(<GameRouter />)
     expect(screen.getByTestId('playing-table')).toBeTruthy()
   })
 
-  it('shows_RoundEndScoreboard_when_gamePhase_roundEnd', () => {
-    mockRoomStore.phase = 'in_game'
-    mockGameStore.uiPhase = 'roundEnd'
-    renderRouter()
-    expect(screen.getByTestId('round-end-scoreboard')).toBeTruthy()
-  })
-
-  it('shows_GameEndScoreboard_when_gamePhase_gameEnd', () => {
-    mockRoomStore.phase = 'in_game'
-    mockGameStore.uiPhase = 'gameEnd'
-    mockGameStore.finalResults = { scores: [10, 20, 30, 40], winnerPosition: 3 }
-    renderRouter()
-    expect(screen.getByTestId('game-end-scoreboard')).toBeTruthy()
-  })
-
-  it('shows_CountdownOverlay_over_WaitingTable_when_starting', () => {
-    mockRoomStore.phase = 'starting'
-    mockRoomStore.startCountdown = 3
-    renderRouter()
-    expect(screen.getByTestId('waiting-table')).toBeTruthy()
-    expect(screen.getByTestId('countdown-overlay')).toBeTruthy()
-  })
-
-  it('shows_DealingScreen_over_PlayingTable_when_dealing', () => {
-    mockRoomStore.phase = 'in_game'
-    mockGameStore.uiPhase = 'dealing'
-    mockGameStore.dealingSecondsRemaining = 8
-    renderRouter()
-    expect(screen.getByTestId('playing-table')).toBeTruthy()
-    expect(screen.getByTestId('dealing-screen')).toBeTruthy()
+  it('server Error message is shown as a toast', async () => {
+    await seedTable(makeView(ph('Auction'), []), run())
+    render(<GameRouter />)
+    const { act } = await import('@testing-library/react')
+    act(() => { useTableStore.getState().ingest({ type: 'Error', payload: { code: 'NotYourTurn', message: 'nope' } }) })
+    expect(screen.getByTestId('server-error').textContent).toContain('NotYourTurn')
   })
 })

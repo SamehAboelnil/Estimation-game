@@ -1,44 +1,38 @@
-import { useState, useEffect, useRef } from "react";
+import { useState } from "react";
+import { useDeadlineSeconds } from "../../hooks/useDeadline";
+import type { Action } from "../../types/generated/Action";
+import type { Call } from "../../types/generated/Call";
+
+type ConfirmAction = Extract<Action, { type: "Confirm" }>;
+type RaiseAction = Extract<Action, { type: "Raise" }>;
 
 interface WinnerConfirmModalProps {
-  currentBid: number;
-  currentSuit: string;
-  timerSeconds: number;
-  onConfirm: (bid: number) => void;
-  onRaise: (bid: number) => void;
+  /** The leader's current call (trump is locked). */
+  call: Call;
+  /** Legal Confirm action, if any. */
+  confirm?: ConfirmAction;
+  /** Legal Raise actions (each carries the new number). */
+  raises: RaiseAction[];
+  /** performance.now() deadline from tableStore, or null. */
+  deadlineAt: number | null;
+  /** Sends exactly the given legal action. */
+  onAct: (a: Action) => void;
 }
 
-const SUITS = [
-  { symbol: "☀️", color: "#facc15" },
-  { symbol: "♠", color: "#ffffff" },
-  { symbol: "♥", color: "#ef4444" },
-  { symbol: "♦", color: "#ef4444" },
-  { symbol: "♣", color: "#ffffff" },
+const SUITS: { trump: Call["trump"]; symbol: string; color: string }[] = [
+  { trump: "NoTrump", symbol: "☀️", color: "#facc15" },
+  { trump: "Spades", symbol: "♠", color: "#ffffff" },
+  { trump: "Hearts", symbol: "♥", color: "#ef4444" },
+  { trump: "Diamonds", symbol: "♦", color: "#ef4444" },
+  { trump: "Clubs", symbol: "♣", color: "#ffffff" },
 ];
 
-export function WinnerConfirmModal({
-  currentBid,
-  currentSuit,
-  timerSeconds,
-  onConfirm,
-  onRaise,
-}: WinnerConfirmModalProps) {
-  const [selected, setSelected] = useState(currentBid);
-  const [timeLeft, setTimeLeft] = useState(timerSeconds);
-  const startRef = useRef(Date.now());
-
-  useEffect(() => {
-    const id = setInterval(() => {
-      const remaining = Math.max(0, timerSeconds - (Date.now() - startRef.current) / 1000);
-      setTimeLeft(remaining);
-      if (remaining <= 0) clearInterval(id);
-    }, 50);
-    return () => clearInterval(id);
-  }, [timerSeconds]);
-
-  const isRaising = selected > currentBid;
-  const pct = (timeLeft / timerSeconds) * 100;
-  const timerColor = pct > 50 ? "#22c55e" : pct > 25 ? "#eab308" : "#ef4444";
+/** "You won! Confirm or raise?" Controls come from `confirmChoices(view)`. */
+export function WinnerConfirmModal({ call, confirm, raises, deadlineAt, onAct }: WinnerConfirmModalProps) {
+  const [selected, setSelected] = useState(call.num);
+  const seconds = useDeadlineSeconds(deadlineAt, true);
+  const raiseFor = raises.find((r) => r.payload.num === selected);
+  const urgent = seconds !== null && seconds <= 3;
 
   return (
     <div
@@ -46,41 +40,30 @@ export function WinnerConfirmModal({
       className="absolute top-0 left-0 w-full flex items-center justify-center"
       style={{ height: "65%", background: "rgba(0,0,0,0.65)", backdropFilter: "blur(2px)", zIndex: 50 }}
     >
-      <div
-        className="rounded-2xl flex flex-col overflow-hidden"
-        style={{ background: "#1a1a1a", maxWidth: 400, width: "94%", boxShadow: "0 20px 60px rgba(0,0,0,0.7)" }}
-      >
+      <div className="rounded-2xl flex flex-col overflow-hidden" style={{ background: "#1a1a1a", maxWidth: 400, width: "94%", boxShadow: "0 20px 60px rgba(0,0,0,0.7)" }}>
         <div className="pt-5 pb-1 px-5 text-center">
-          <h2 style={{ fontFamily: "'Cinzel', serif", color: "#fff", fontSize: 21, letterSpacing: 1 }}>
-            You won the bid!
-          </h2>
-        </div>
-        <div className="text-center pb-3">
-          <span style={{ color: "#a1a1aa", fontSize: 13 }}>Raise your bid or confirm?</span>
+          <h2 style={{ fontFamily: "'Cinzel', serif", color: "#fff", fontSize: 21, letterSpacing: 1 }}>You won! Confirm or raise?</h2>
         </div>
 
-        <div className="px-4 pb-3">
+        <div className="px-4 py-3">
           <div className="grid grid-cols-7 gap-[6px]">
             {Array.from({ length: 14 }, (_, i) => {
-              const disabled = i < currentBid;
+              const enabled = i === call.num || raises.some((r) => r.payload.num === i);
               const isSel = selected === i;
               return (
                 <button
                   key={i}
-                  disabled={disabled}
+                  data-testid={`confirm-num-${i}`}
+                  disabled={!enabled}
                   onClick={() => setSelected(i)}
                   className="rounded-lg transition-all duration-150 flex items-center justify-center"
                   style={{
-                    aspectRatio: "1",
-                    fontSize: 15,
-                    fontFamily: "'Cinzel', serif",
-                    cursor: disabled ? "not-allowed" : "pointer",
-                    background: isSel ? "#fff" : disabled ? "#222" : "#333",
-                    color: isSel ? "#000" : disabled ? "#444" : "#e4e4e7",
-                    border: isSel ? "2px solid #fff" : disabled ? "1px solid #2a2a2a" : "1px solid #444",
-                    transform: isSel ? "scale(1.12)" : "scale(1)",
-                    opacity: disabled ? 0.35 : 1,
-                    zIndex: isSel ? 2 : 1,
+                    aspectRatio: "1", fontSize: 15, fontFamily: "'Cinzel', serif",
+                    cursor: enabled ? "pointer" : "not-allowed",
+                    background: isSel ? "#fff" : enabled ? "#333" : "#222",
+                    color: isSel ? "#000" : enabled ? "#e4e4e7" : "#444",
+                    border: isSel ? "2px solid #fff" : enabled ? "1px solid #444" : "1px solid #2a2a2a",
+                    opacity: enabled ? 1 : 0.35,
                   }}
                 >
                   {i}
@@ -92,22 +75,9 @@ export function WinnerConfirmModal({
 
         <div className="px-4 pb-3 flex gap-2 justify-center">
           {SUITS.map((s) => {
-            const isWinner = s.symbol === currentSuit;
+            const locked = s.trump === call.trump;
             return (
-              <div
-                key={s.symbol}
-                className="rounded-lg flex items-center justify-center"
-                style={{
-                  width: 46,
-                  height: 38,
-                  fontSize: s.symbol === "☀️" ? 17 : 21,
-                  background: isWinner ? "#2a2a2a" : "#1f1f1f",
-                  color: isWinner ? s.color : "#333",
-                  border: isWinner ? `2px solid ${s.color}` : "1px solid #2a2a2a",
-                  opacity: isWinner ? 1 : 0.3,
-                  boxShadow: isWinner ? `0 0 10px ${s.color}33` : "none",
-                }}
-              >
+              <div key={s.trump} className="rounded-lg flex items-center justify-center" style={{ width: 46, height: 38, fontSize: s.symbol === "☀️" ? 17 : 21, background: locked ? "#2a2a2a" : "#1f1f1f", color: locked ? s.color : "#333", border: locked ? `2px solid ${s.color}` : "1px solid #2a2a2a", opacity: locked ? 1 : 0.3 }}>
                 {s.symbol}
               </div>
             );
@@ -116,41 +86,30 @@ export function WinnerConfirmModal({
 
         <div className="px-4 pb-3 flex gap-3">
           <button
-            onClick={() => onConfirm(selected)}
+            data-testid="confirm-bid"
+            disabled={confirm === undefined}
+            onClick={() => confirm && onAct(confirm)}
             className="flex-1 py-3 rounded-xl flex items-center justify-center gap-2"
-            style={{
-              background: "linear-gradient(135deg, #eab308, #ca8a04)",
-              color: "#000",
-              fontSize: 14,
-              fontFamily: "'Cinzel', serif",
-              border: "none",
-              cursor: "pointer",
-            }}
+            style={{ background: confirm ? "linear-gradient(135deg, #eab308, #ca8a04)" : "#2a2a2a", color: confirm ? "#000" : "#555", fontSize: 14, fontFamily: "'Cinzel', serif", border: "none", cursor: confirm ? "pointer" : "not-allowed" }}
           >
-            ✓ Confirm bid
+            ✓ CONFIRM
           </button>
           <button
-            disabled={!isRaising}
-            onClick={() => isRaising && onRaise(selected)}
+            data-testid="raise-bid"
+            disabled={raiseFor === undefined}
+            onClick={() => raiseFor && onAct(raiseFor)}
             className="flex-1 py-3 rounded-xl flex items-center justify-center gap-2"
-            style={{
-              background: isRaising ? "linear-gradient(135deg, #ef4444, #dc2626)" : "#2a2a2a",
-              color: isRaising ? "#fff" : "#555",
-              fontSize: 14,
-              fontFamily: "'Cinzel', serif",
-              border: "none",
-              cursor: isRaising ? "pointer" : "not-allowed",
-            }}
+            style={{ background: raiseFor ? "linear-gradient(135deg, #ef4444, #dc2626)" : "#2a2a2a", color: raiseFor ? "#fff" : "#555", fontSize: 14, fontFamily: "'Cinzel', serif", border: "none", cursor: raiseFor ? "pointer" : "not-allowed" }}
           >
-            ↑ Raise
+            ↑ RAISE
           </button>
         </div>
 
-        <div className="px-4 pb-4 pt-1">
-          <div className="rounded-full overflow-hidden" style={{ height: 5, background: "#2a2a2a" }}>
-            <div className="h-full rounded-full" style={{ width: `${pct}%`, background: timerColor, transition: "width 100ms linear" }} />
+        {seconds !== null && (
+          <div className="px-4 pb-4 text-center">
+            <span data-testid="confirm-timer" style={{ color: urgent ? "#ef4444" : "#6b7280", fontFamily: "'Cinzel', serif", fontSize: 12 }}>{seconds}s</span>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

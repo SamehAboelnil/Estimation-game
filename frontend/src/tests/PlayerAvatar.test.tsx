@@ -98,3 +98,31 @@ describe('PlayerAvatar', () => {
     expect(goldBadge).toBeUndefined()
   })
 })
+
+describe('PlayerAvatar additive props (D32, D34)', () => {
+  it('shows the AVOID badge only with hasAvoid', () => {
+    const { rerender } = render(<PlayerAvatar name="A" score={0} />)
+    expect(screen.queryByTestId('avoid-badge')).toBeNull()
+    rerender(<PlayerAvatar name="A" score={0} hasAvoid />)
+    expect(screen.getByTestId('avoid-badge').textContent).toBe('AVOID')
+  })
+
+  it('shows the Away badge only with away', () => {
+    const { rerender } = render(<PlayerAvatar name="A" score={0} />)
+    expect(screen.queryByTestId('away-badge')).toBeNull()
+    rerender(<PlayerAvatar name="A" score={0} away />)
+    expect(screen.getByTestId('away-badge')).toBeTruthy()
+  })
+
+  it('draws the deadline ring only when deadlineAt is a number; seconds only with showSeconds', () => {
+    const { rerender } = render(<PlayerAvatar name="A" score={0} />)
+    expect(screen.queryByTestId('deadline-ring')).toBeNull()
+    rerender(<PlayerAvatar name="A" score={0} deadlineAt={null} />)
+    expect(screen.queryByTestId('deadline-ring')).toBeNull()
+    rerender(<PlayerAvatar name="A" score={0} deadlineAt={performance.now() + 5000} />)
+    expect(screen.getByTestId('deadline-ring')).toBeTruthy()
+    expect(screen.queryByTestId('deadline-seconds')).toBeNull()
+    rerender(<PlayerAvatar name="A" score={0} deadlineAt={performance.now() + 5000} showSeconds />)
+    expect(screen.getByTestId('deadline-seconds').textContent).toBe('5s')
+  })
+})

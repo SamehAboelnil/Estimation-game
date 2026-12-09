@@ -1,33 +1,46 @@
 import { create } from 'zustand'
-import type { SlotOccupant, RoomStatus } from '../types/room'
+import type { SlotOccupant } from '../types/room'
 import { api } from '../lib/api'
-import { wsClient } from '../lib/ws'
+import { WsTransport } from '../transport/WsTransport'
+import { useAuthStore } from './authStore'
+import { useTableStore } from './tableStore'
 
-// ── Phase of the local Quick Join UX ─────────────────────────────────────────
+// ── Lobby phase ──────────────────────────────────────────────────────────────
+// create_game / searching / noRooms / error / idle are local UX states kept here.
+// waiting / starting / in_game are DERIVED from tableStore.room.status (see roomPhaseOf).
 
-export type RoomPhase =
-  | 'idle'          // Not searching
-  | 'create_game'   // Create Game screen open
-  | 'searching'     // HTTP request in-flight / waiting for other players
-  | 'waiting'       // Room joined — waiting room screen
-  | 'starting'      // RoomStarting received — countdown active
-  | 'in_game'       // Game in progress (transition to gameStore)
-  | 'noRooms'       // Quick join timed out (60s) with no room found
-  | 'error'         // Join failed
+/** Local (REST-flow) phase; `joined` means a transport is connected and the room status rules. */
+export type LocalRoomPhase = 'idle' | 'create_game' | 'searching' | 'noRooms' | 'error' | 'joined'
+
+/** Phase the Entry/router acts on. */
+export type RoomPhase = 'idle' | 'create_game' | 'searching' | 'noRooms' | 'error' | 'waiting' | 'starting' | 'in_game'
+
+/** Combines the local phase with the server room status. Pure. */
+export function roomPhaseOf(local: LocalRoomPhase, status: 'Waiting' | 'Starting' | 'InProgress' | 'Finished' | null): RoomPhase {
+  if (local !== 'joined') return local
+  if (status === 'Starting') return 'starting'
+  if (status === 'InProgress' || status === 'Finished') return 'in_game'
+  return 'waiting'
+}
+
+/** Derived room phase for components. */
+export function useRoomPhase(): RoomPhase {
+  const local = useRoomStore((s) => s.phase)
+  const status = useTableStore((s) => s.room?.status ?? null)
+  return roomPhaseOf(local, status)
+}
 
 // ── Store interface ───────────────────────────────────────────────────────────
 
 interface RoomStore {
-  // ── State ──────────────────────────────────────────────────────────────────
-  phase: RoomPhase
+  /** Local phase; use `useRoomPhase()` for the full derived phase. */
+  phase: LocalRoomPhase
   roomId: string | null
   mySlot: number | null
+  /** Legacy lobby slots (only the local player); the server's RoomState lives in tableStore. */
   slots: SlotOccupant[]
-  status: RoomStatus | null
   inviteCode: string | null
-  /** Seconds remaining in the auto-start countdown. */
-  startCountdown: number | null
-  /** Elapsed search time in seconds (0–60). */
+  /** Elapsed search time in seconds (0-60). */
   searchElapsed: number
   showExitConfirm: boolean
   errorMessage: string | null
@@ -35,80 +48,73 @@ interface RoomStore {
   isHost: boolean
   /** Turn time limit stored on this room. */
   turnSeconds: number
-  /** Whether to show the invite panel overlay (private rooms only). */
   showInvitePanel: boolean
 
-  // ── Actions ────────────────────────────────────────────────────────────────
-  /** Navigate to the Create Game screen (no API call). */
   navigateToCreateGame: () => void
-  /** Create a new room (public or private) via POST /rooms. */
   createRoom: (opts: { is_private: boolean; turn_seconds: number; username: string; chat_enabled?: boolean; user_id?: string }) => Promise<void>
-  /** Start searching for a game: POST /rooms/quick-join, then connect WS. */
   quickJoin: (username: string, userId?: string) => Promise<void>
-  /** Create a private room with an invite code. */
   createPrivateRoom: (name: string, username: string) => Promise<void>
-  /** Join a private room by its invite code. */
   joinByCode: (roomId: string, inviteCode: string, username: string) => Promise<void>
-  /** Join a room by invite code only (used from share link). */
   joinByInviteCode: (code: string, username: string) => Promise<void>
-  /** Join a room by room ID (used from the join URL /join/:roomId). */
   joinByRoomId: (roomId: string, username: string) => Promise<void>
-  /** Leave the current room. */
+  /** Leaves the room (explicit Leave, D27) and returns to idle. */
   leaveRoom: (username?: string) => Promise<void>
-  /** Show / hide the exit confirmation modal. */
   setShowExitConfirm: (v: boolean) => void
-  /** Show / hide the invite panel. */
   setShowInvitePanel: (val: boolean) => void
-  /** Apply a RoomState broadcast from the server. */
-  applyRoomState: (payload: { slots: SlotOccupant[]; status: RoomStatus; invite_code: string | null }) => void
-  /** A player joined a room slot. */
-  applyPlayerJoinedRoom: (slot: number, userId: string, username: string) => void
-  /** A player left a room slot. */
-  applyPlayerLeftRoom: (slot: number) => void
-  /** Room is about to start — begin countdown. */
-  applyRoomStarting: (countdownSeconds: number) => void
-  /** Reset to idle (called when returning to home). */
+  /** Back to idle and drop any transport. */
   reset: () => void
 }
 
-// ── Empty slot array ──────────────────────────────────────────────────────────
+const EMPTY_SLOTS: SlotOccupant[] = [{ type: 'Empty' }, { type: 'Empty' }, { type: 'Empty' }, { type: 'Empty' }]
 
-const EMPTY_SLOTS: SlotOccupant[] = [
-  { type: 'Empty' },
-  { type: 'Empty' },
-  { type: 'Empty' },
-  { type: 'Empty' },
-]
-
-/** Returns 4 empty slots with the local player pre-filled at their slot index. */
 function slotsWithMe(slot: number, username: string, userId = ''): SlotOccupant[] {
   const s: SlotOccupant[] = [...EMPTY_SLOTS]
   s[slot] = { type: 'Human', user_id: userId, username }
   return s
 }
 
-// ── Store ─────────────────────────────────────────────────────────────────────
-
-export const useRoomStore = create<RoomStore>((set, get) => ({
-  // ── Defaults ───────────────────────────────────────────────────────────────
-  phase: 'idle',
+const INITIAL = {
+  phase: 'idle' as LocalRoomPhase,
   roomId: null,
   mySlot: null,
   slots: [...EMPTY_SLOTS],
-  status: null,
   inviteCode: null,
-  startCountdown: null,
   searchElapsed: 0,
   showExitConfirm: false,
   errorMessage: null,
   isHost: false,
   turnSeconds: 10,
   showInvitePanel: false,
+}
 
-  // ── navigateToCreateGame ───────────────────────────────────────────────────
+function wsBaseUrl(): string {
+  const env: unknown = import.meta.env.VITE_SERVER_URL
+  if (typeof env === 'string' && env !== '') return env.replace(/^http/, 'ws')
+  return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.hostname}:8080`
+}
+
+/** Connects tableStore to the room over WebSocket. */
+function connectTable(roomId: string): void {
+  const token = useAuthStore.getState().accessToken ?? ''
+  useTableStore.getState().connect(new WsTransport({ baseUrl: wsBaseUrl(), roomId, token }))
+}
+
+function message(err: unknown, fallback: string): string {
+  return err instanceof Error ? err.message : fallback
+}
+
+let searchTimer: ReturnType<typeof setInterval> | null = null
+function stopSearchTimer(): void {
+  if (searchTimer !== null) clearInterval(searchTimer)
+  searchTimer = null
+}
+
+/** REST flows only; the game itself runs through tableStore (AD36). */
+export const useRoomStore = create<RoomStore>((set, get) => ({
+  ...INITIAL,
+
   navigateToCreateGame: () => set({ phase: 'create_game', errorMessage: null }),
 
-  // ── createRoom ─────────────────────────────────────────────────────────────
   createRoom: async (opts) => {
     set({ errorMessage: null })
     try {
@@ -121,7 +127,7 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
       })
       const mySlot = result.slot ?? 0
       set({
-        phase: 'waiting',
+        phase: 'joined',
         roomId: result.room_id,
         mySlot,
         inviteCode: result.invite_code,
@@ -130,213 +136,133 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
         slots: slotsWithMe(mySlot, opts.username),
         showInvitePanel: result.invite_code !== null,
       })
+      connectTable(result.room_id)
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Create room failed'
-      set({ errorMessage: msg })
+      set({ errorMessage: message(err, 'Create room failed') })
       throw err
     }
   },
 
-  // ── quickJoin ──────────────────────────────────────────────────────────────
-  quickJoin: async (username: string, userId?: string) => {
+  quickJoin: async (username, userId) => {
+    stopSearchTimer()
     set({ phase: 'searching', searchElapsed: 0, errorMessage: null })
-
-    // Tick the elapsed timer every second while searching.
-    const tickInterval = setInterval(() => {
+    searchTimer = setInterval(() => {
       const { phase, searchElapsed } = get()
       if (phase !== 'searching') {
-        clearInterval(tickInterval)
+        stopSearchTimer()
         return
       }
-      const next = searchElapsed + 1
-      if (next >= 60) {
-        clearInterval(tickInterval)
+      if (searchElapsed + 1 >= 60) {
+        stopSearchTimer()
         set({ phase: 'noRooms', searchElapsed: 60 })
       } else {
-        set({ searchElapsed: next })
+        set({ searchElapsed: searchElapsed + 1 })
       }
     }, 1000)
-
     try {
       const result = await api.rooms.quickJoin({ username, user_id: userId })
-      clearInterval(tickInterval)
-
+      stopSearchTimer()
+      if (get().phase !== 'searching') {
+        // Cancelled while the request was in flight: free the seat (best effort).
+        void api.rooms.leave(result.room_id, { username, user_id: userId }).catch(() => undefined)
+        return
+      }
       set({
-        phase: 'waiting',
+        phase: 'joined',
         roomId: result.room_id,
         mySlot: result.slot,
         inviteCode: result.invite_code,
         slots: slotsWithMe(result.slot, username, userId),
       })
+      connectTable(result.room_id)
     } catch (err) {
-      clearInterval(tickInterval)
-      set({
-        phase: 'error',
-        errorMessage: err instanceof Error ? err.message : 'Quick join failed',
-      })
+      stopSearchTimer()
+      set({ phase: 'error', errorMessage: message(err, 'Quick join failed') })
     }
   },
 
-  // ── createPrivateRoom ──────────────────────────────────────────────────────
-  createPrivateRoom: async (_name: string, username: string) => {
+  createPrivateRoom: async (_name, username) => {
     set({ phase: 'searching', errorMessage: null })
     try {
       const result = await api.rooms.create({ is_private: true, turn_seconds: 10, username })
       set({
-        phase: 'waiting',
+        phase: 'joined',
         roomId: result.room_id,
         mySlot: 0,
         inviteCode: result.invite_code,
+        isHost: true,
         slots: slotsWithMe(0, username),
       })
+      connectTable(result.room_id)
     } catch (err) {
-      set({
-        phase: 'error',
-        errorMessage: err instanceof Error ? err.message : 'Create room failed',
-      })
+      set({ phase: 'error', errorMessage: message(err, 'Create room failed') })
     }
   },
 
-  // ── joinByCode ─────────────────────────────────────────────────────────────
-  joinByCode: async (roomId: string, inviteCode: string, username: string) => {
+  joinByCode: async (roomId, inviteCode, username) => {
     set({ phase: 'searching', errorMessage: null })
     try {
       const result = await api.rooms.joinByCode(roomId, { invite_code: inviteCode, username })
       set({
-        phase: 'waiting',
+        phase: 'joined',
         roomId: result.room_id,
         mySlot: result.slot,
         inviteCode,
         slots: slotsWithMe(result.slot, username),
       })
+      connectTable(result.room_id)
     } catch (err) {
-      set({
-        phase: 'error',
-        errorMessage: err instanceof Error ? err.message : 'Join by code failed',
-      })
+      set({ phase: 'error', errorMessage: message(err, 'Join by code failed') })
     }
   },
 
-  // ── joinByRoomId ───────────────────────────────────────────────────────────
-  joinByRoomId: async (roomId: string, username: string) => {
+  joinByRoomId: async (roomId, username) => {
     set({ phase: 'searching', errorMessage: null })
     try {
       const result = await api.rooms.joinByRoomId(roomId, { username })
       set({
-        phase: 'waiting',
+        phase: 'joined',
         roomId: result.room_id,
         mySlot: result.slot,
         slots: slotsWithMe(result.slot, username),
       })
+      connectTable(result.room_id)
     } catch (err) {
-      set({
-        phase: 'error',
-        errorMessage: err instanceof Error ? err.message : 'Join failed',
-      })
+      set({ phase: 'error', errorMessage: message(err, 'Join failed') })
       throw err
     }
   },
 
-  // ── joinByInviteCode ───────────────────────────────────────────────────────
-  joinByInviteCode: async (code: string, username: string) => {
+  joinByInviteCode: async (code, username) => {
     set({ phase: 'searching', errorMessage: null })
     try {
       const result = await api.rooms.joinByInviteCode(code, { username })
       set({
-        phase: 'waiting',
+        phase: 'joined',
         roomId: result.room_id,
         mySlot: result.slot,
         inviteCode: code,
         slots: slotsWithMe(result.slot, username),
       })
+      connectTable(result.room_id)
     } catch (err) {
-      set({
-        phase: 'error',
-        errorMessage: err instanceof Error ? err.message : 'Join failed',
-      })
+      set({ phase: 'error', errorMessage: message(err, 'Join failed') })
       throw err
     }
   },
 
-  // ── leaveRoom ──────────────────────────────────────────────────────────────
-  leaveRoom: async (username = 'Player') => {
-    const { roomId } = get()
-    if (!roomId) {
-      set({ phase: 'idle', showExitConfirm: false })
-      return
-    }
-    wsClient.disconnect()
-    try {
-      await api.rooms.leave(roomId, { username })
-    } catch {
-      // Best-effort — server will detect disconnect anyway.
-    }
-    set({ phase: 'idle', showExitConfirm: false, roomId: null, mySlot: null })
+  leaveRoom: async () => {
+    stopSearchTimer()
+    useTableStore.getState().leave()
+    set({ ...INITIAL, slots: [...EMPTY_SLOTS] })
   },
 
-  // ── setShowExitConfirm ─────────────────────────────────────────────────────
-  setShowExitConfirm: (v: boolean) => set({ showExitConfirm: v }),
+  setShowExitConfirm: (v) => set({ showExitConfirm: v }),
+  setShowInvitePanel: (val) => set({ showInvitePanel: val }),
 
-  // ── setShowInvitePanel ─────────────────────────────────────────────────────
-  setShowInvitePanel: (val: boolean) => set({ showInvitePanel: val }),
-
-  // ── applyRoomState ─────────────────────────────────────────────────────────
-  applyRoomState: (payload) => {
-    set({
-      slots: payload.slots,
-      status: payload.status,
-      inviteCode: payload.invite_code,
-    })
+  reset: () => {
+    stopSearchTimer()
+    useTableStore.getState().disconnect()
+    set({ ...INITIAL, slots: [...EMPTY_SLOTS] })
   },
-
-  // ── applyPlayerJoinedRoom ──────────────────────────────────────────────────
-  applyPlayerJoinedRoom: (slot: number, userId: string, username: string) => {
-    set((s) => {
-      const slots = [...s.slots] as SlotOccupant[]
-      slots[slot] = { type: 'Human', user_id: userId, username }
-      return { slots }
-    })
-  },
-
-  // ── applyPlayerLeftRoom ────────────────────────────────────────────────────
-  applyPlayerLeftRoom: (slot: number) => {
-    set((s) => {
-      const slots = [...s.slots] as SlotOccupant[]
-      slots[slot] = { type: 'Empty' }
-      return { slots }
-    })
-  },
-
-  // ── applyRoomStarting ──────────────────────────────────────────────────────
-  applyRoomStarting: (countdownSeconds: number) => {
-    set({ phase: 'starting', startCountdown: countdownSeconds })
-
-    // Tick down the countdown.
-    const tick = setInterval(() => {
-      const { startCountdown } = get()
-      if (startCountdown === null || startCountdown <= 1) {
-        clearInterval(tick)
-        set({ phase: 'in_game', startCountdown: 0 })
-      } else {
-        set({ startCountdown: startCountdown - 1 })
-      }
-    }, 1000)
-  },
-
-  // ── reset ──────────────────────────────────────────────────────────────────
-  reset: () => set({
-    phase: 'idle',
-    roomId: null,
-    mySlot: null,
-    slots: [...EMPTY_SLOTS],
-    status: null,
-    inviteCode: null,
-    startCountdown: null,
-    searchElapsed: 0,
-    showExitConfirm: false,
-    errorMessage: null,
-    isHost: false,
-    turnSeconds: 10,
-    showInvitePanel: false,
-  }),
 }))

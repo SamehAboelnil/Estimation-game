@@ -1,14 +1,14 @@
-import { useEffect, useState } from 'react'
-import { useRoomStore } from '../../store/roomStore'
-import { wsClient } from '../../lib/ws'
-import { useUserStore } from '../../store/userStore'
-import type { SlotOccupant } from '../../types/room'
+import { useState } from 'react'
+import { useRoomStore, useRoomPhase } from '../../store/roomStore'
+import { useTableStore } from '../../store/tableStore'
+import type { SeatOccupant } from '../../types/generated/SeatOccupant'
 import { ChatPanel } from '../ChatPanel'
+import { useStartCountdown } from '../../hooks/useStartCountdown'
 
 /** 2×2 grid slot card showing a single player position. */
-function SlotCard({ slot, isMe, isHost }: { slot: SlotOccupant; isMe: boolean; isHost: boolean }) {
-  const isEmpty = slot.type === 'Empty'
-  const isBot   = slot.type === 'Bot'
+function SlotCard({ slot, isMe, isHost }: { slot: SeatOccupant; isMe: boolean; isHost: boolean }) {
+  const isEmpty = slot === 'Empty'
+  const isBot   = slot === 'Bot'
 
   const bg = isEmpty
     ? 'rgba(255,255,255,0.05)'
@@ -58,7 +58,7 @@ function SlotCard({ slot, isMe, isHost }: { slot: SlotOccupant; isMe: boolean; i
             maxWidth: 100, textAlign: 'center', overflow: 'hidden',
             textOverflow: 'ellipsis', whiteSpace: 'nowrap',
           }}>
-            {slot.type === 'Human' ? slot.username : ''}
+            {typeof slot === 'object' ? slot.Human.username : ''}
             {isMe && (
             <span style={{ fontSize: 9, color: '#4f4', display: 'block', letterSpacing: 1 }}>
               {isHost ? 'YOU · HOST' : 'YOU'}
@@ -76,9 +76,18 @@ function SlotCard({ slot, isMe, isHost }: { slot: SlotOccupant; isMe: boolean; i
  * the countdown or more players to join.
  */
 export default function WaitingRoomScreen() {
-  const { slots, mySlot, roomId, startCountdown, phase, inviteCode, isHost, setShowExitConfirm, applyRoomState, applyPlayerJoinedRoom, applyPlayerLeftRoom, applyRoomStarting } = useRoomStore()
-  const token = useUserStore((s) => s.accessToken)
+  const mySlot = useRoomStore((s) => s.mySlot)
+  const inviteCodeStore = useRoomStore((s) => s.inviteCode)
+  const isHost = useRoomStore((s) => s.isHost)
+  const errorMessage = useRoomStore((s) => s.errorMessage)
+  const setShowExitConfirm = useRoomStore((s) => s.setShowExitConfirm)
+  const reset = useRoomStore((s) => s.reset)
+  const phase = useRoomPhase()
+  const room = useTableStore((s) => s.room)
   const [copied, setCopied] = useState(false)
+  const slots: SeatOccupant[] = room?.seats ?? ['Empty', 'Empty', 'Empty', 'Empty']
+  const inviteCode = room?.invite_code ?? inviteCodeStore
+  const startCountdown = useStartCountdown(room?.starts_in_ms ?? null)
 
   function handleCopyCode() {
     if (!inviteCode) return
@@ -87,33 +96,11 @@ export default function WaitingRoomScreen() {
     setTimeout(() => setCopied(false), 1500)
   }
 
-  const humanCount = slots.filter((s) => s.type === 'Human').length
-
-  // Connect WebSocket to the room when we have a roomId + token.
-  useEffect(() => {
-    if (!roomId || !token) return
-    wsClient.connect(roomId, token)
-
-    const unsub = wsClient.subscribe((msg) => {
-      if (msg.type === 'RoomState') {
-        applyRoomState(msg.payload)
-      } else if (msg.type === 'PlayerJoinedRoom') {
-        applyPlayerJoinedRoom(msg.payload.slot, msg.payload.user_id, msg.payload.username)
-      } else if (msg.type === 'PlayerLeftRoom') {
-        applyPlayerLeftRoom(msg.payload.slot)
-      } else if (msg.type === 'RoomStarting') {
-        applyRoomStarting(msg.payload.countdown_seconds)
-      }
-    })
-
-    return () => {
-      unsub()
-    }
-  }, [roomId, token, applyRoomState, applyPlayerJoinedRoom, applyPlayerLeftRoom, applyRoomStarting])
+  const humanCount = slots.filter((s) => typeof s === 'object').length
 
   const isStarting = phase === 'starting'
 
-  const playerCount = slots.filter((s) => s.type === 'Human').length
+  const playerCount = humanCount
 
   return (
     <div style={{
@@ -128,6 +115,14 @@ export default function WaitingRoomScreen() {
         viewerCount={0}
         elapsedTime="00:00"
       />
+      {phase === 'error' && (
+        <div data-testid="room-error" style={{ color: '#fca5a5', fontSize: 13, textAlign: 'center' }}>
+          <div>{errorMessage ?? 'Could not join the room'}</div>
+          <button onClick={reset} style={{ marginTop: 10, padding: '8px 22px', borderRadius: 8, border: '1px solid rgba(255,255,255,0.3)', background: 'transparent', color: '#fff', fontFamily: "'Cinzel', serif", cursor: 'pointer' }}>
+            BACK
+          </button>
+        </div>
+      )}
       {/* Title */}
       <div style={{ textAlign: 'center' }}>
         <div style={{ fontSize: 20, fontWeight: 700, color: '#fff', letterSpacing: 2 }}>
@@ -135,7 +130,7 @@ export default function WaitingRoomScreen() {
         </div>
         <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)', marginTop: 4, letterSpacing: 1 }}>
           {isStarting
-            ? `Starting in ${startCountdown ?? 3}…`
+            ? `Starting in ${startCountdown}…`
             : `${humanCount} / 4 players joined`}
         </div>
       </div>
@@ -197,7 +192,7 @@ export default function WaitingRoomScreen() {
           <div style={{ height: 6, background: 'rgba(255,255,255,0.1)', borderRadius: 3, overflow: 'hidden' }}>
             <div style={{
               height: '100%',
-              width: `${100 - ((startCountdown ?? 3) / 3) * 100}%`,
+              width: `${100 - (Math.min(startCountdown, 3) / 3) * 100}%`,
               background: 'linear-gradient(90deg,#27ae60,#2ecc71)',
               borderRadius: 3, transition: 'width 0.9s linear',
             }} />

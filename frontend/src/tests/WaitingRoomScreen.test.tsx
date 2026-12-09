@@ -1,240 +1,85 @@
-/**
- * WaitingRoomScreen — host-view tests.
- *
- * Uses the REAL roomStore (Zustand), seeded with setState before each test.
- * The WS client is mocked so we can capture the subscribe callback and push
- * fake server messages into it, exercising the full render → WS → store → re-render path.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, act, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent } from '@testing-library/react'
 import { useRoomStore } from '../store/roomStore'
+import { useTableStore } from '../store/tableStore'
 import WaitingRoomScreen from '../components/rooms/WaitingRoomScreen'
-import type { WsMessage } from '../types/ws'
+import { makeRoom, seedTable } from './fixtures/views'
+import type { RoomStateMsg } from '../types/generated/RoomStateMsg'
 
-// ── Mock userStore so useUserStore(sel) receives a fake accessToken ───────────
+vi.mock('../components/ChatPanel', () => ({ ChatPanel: () => null }))
 
-vi.mock('../store/userStore', () => ({
-  useUserStore: (sel: (s: unknown) => unknown) =>
-    sel({ accessToken: 'mock-token', user: { username: 'Host' } }),
-}))
-
-// ── Mock wsClient — capture the subscribe callback so tests can push msgs ─────
-
-type WsHandler = (msg: WsMessage) => void
-
-// vi.hoisted ensures this ref is available when the mock factory runs (even at module init time)
-const capturedRef = vi.hoisted(() => ({ current: null as WsHandler | null }))
-
-vi.mock('../lib/ws', () => ({
-  wsClient: {
-    connect: vi.fn(),
-    disconnect: vi.fn(),
-    subscribe: vi.fn((cb: WsHandler) => {
-      capturedRef.current = cb
-      return vi.fn() // returns the unsubscribe fn
-    }),
-  },
-}))
-
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
-/** Seed the store so WaitingRoomScreen renders in the 'waiting' state for a host. */
-function seedHostWaiting(overrides: Record<string, unknown> = {}) {
-  useRoomStore.setState({
-    phase: 'waiting',
-    roomId: 'room-test-123',
-    mySlot: 0,
-    isHost: true,
-    inviteCode: null,
-    slots: [
-      { type: 'Human', user_id: 'uid-host', username: 'Host' },
-      { type: 'Empty' },
-      { type: 'Empty' },
-      { type: 'Empty' },
-    ],
-    startCountdown: null,
-    ...overrides,
-  })
+function room(over: Partial<RoomStateMsg> = {}): RoomStateMsg {
+  return {
+    ...makeRoom('Waiting'),
+    seats: [{ Human: { user_id: 'u0', username: 'Host', connected: true } }, 'Empty', 'Empty', 'Empty'],
+    ...over,
+  }
 }
 
-// ── Tests ─────────────────────────────────────────────────────────────────────
+async function seed(over: Partial<RoomStateMsg> = {}, store: Record<string, unknown> = {}) {
+  await seedTable(null, room(over))
+  useRoomStore.setState({ phase: 'joined', roomId: 'r1', mySlot: 0, isHost: true, inviteCode: null, ...store })
+}
 
-describe('WaitingRoomScreen — host view', () => {
+describe('WaitingRoomScreen', () => {
   beforeEach(() => {
-    useRoomStore.getState().reset()
-    capturedRef.current = null
+    useRoomStore.setState({ phase: 'idle', showExitConfirm: false, errorMessage: null })
+    useTableStore.getState().disconnect()
   })
 
-  // ── Rendering ──────────────────────────────────────────────────────────────
-
-  it('shows WAITING ROOM title when phase is waiting', () => {
-    seedHostWaiting()
+  it('shows WAITING ROOM and 1 / 4 players from the RoomState seats', async () => {
+    await seed()
     render(<WaitingRoomScreen />)
     expect(screen.getByText('WAITING ROOM')).toBeTruthy()
-  })
-
-  it('shows 1 / 4 players joined on initial host render', () => {
-    seedHostWaiting()
-    render(<WaitingRoomScreen />)
-    expect(screen.getByText(/1 \/ 4 players joined/)).toBeTruthy()
-  })
-
-  it('shows YOU · HOST label in slot 0', () => {
-    seedHostWaiting()
-    render(<WaitingRoomScreen />)
+    expect(screen.getByText('1 / 4 players joined')).toBeTruthy()
     expect(screen.getByText('YOU · HOST')).toBeTruthy()
+    expect(screen.getAllByText('WAITING')).toHaveLength(3)
   })
 
-  it('shows 3 WAITING placeholders for empty slots', () => {
-    seedHostWaiting()
+  it('updates when a new RoomState arrives (bot filled)', async () => {
+    await seed()
     render(<WaitingRoomScreen />)
-    const waitingLabels = screen.getAllByText('WAITING')
-    expect(waitingLabels.length).toBe(3)
-  })
-
-  it('shows LEAVE ROOM button when waiting', () => {
-    seedHostWaiting()
-    render(<WaitingRoomScreen />)
-    expect(screen.getByText('LEAVE ROOM')).toBeTruthy()
-  })
-
-  // ── Invite code ────────────────────────────────────────────────────────────
-
-  it('shows invite code section for private room', () => {
-    seedHostWaiting({ inviteCode: 'K7X-92M' })
-    render(<WaitingRoomScreen />)
-    expect(screen.getByText('K7X-92M')).toBeTruthy()
-    expect(screen.getByText(/SHARE THIS CODE WITH FRIENDS/i)).toBeTruthy()
-  })
-
-  it('hides invite code section for public room', () => {
-    seedHostWaiting({ inviteCode: null })
-    render(<WaitingRoomScreen />)
-    expect(screen.queryByText(/SHARE THIS CODE/i)).toBeNull()
-  })
-
-  it('copy button shows check mark after click', async () => {
-    // jsdom does not implement clipboard — provide a no-op mock.
-    Object.assign(navigator, {
-      clipboard: { writeText: vi.fn().mockResolvedValue(undefined) },
-    })
-
-    seedHostWaiting({ inviteCode: 'ABC-123' })
-    render(<WaitingRoomScreen />)
-
-    fireEvent.click(screen.getByRole('button', { name: /📋/ }))
-    await waitFor(() => expect(screen.getByText('✓')).toBeTruthy())
-  })
-
-  // ── WS events → UI updates ─────────────────────────────────────────────────
-
-  it('slot fills when PlayerJoinedRoom message arrives', async () => {
-    seedHostWaiting()
-    render(<WaitingRoomScreen />)
-
-    expect(screen.getAllByText('WAITING').length).toBe(3)
-
+    expect(screen.getAllByText('WAITING')).toHaveLength(3)
+    const { act } = await import('@testing-library/react')
     act(() => {
-      capturedRef.current!({
-        type: 'PlayerJoinedRoom',
-        payload: { room_id: 'room-test-123', slot: 1, user_id: 'uid-2', username: 'Player2' },
-      } as WsMessage)
+      useTableStore.getState().ingest({ type: 'RoomState', payload: room({ seats: [{ Human: { user_id: 'u0', username: 'Host', connected: true } }, 'Bot', 'Bot', 'Empty'] }) })
     })
-
-    await waitFor(() => {
-      expect(screen.getByText('Player2')).toBeTruthy()
-    })
-    // Now 2 / 4 players
-    expect(screen.getByText(/2 \/ 4 players joined/)).toBeTruthy()
+    expect(screen.getAllByText('BOT')).toHaveLength(2)
+    expect(screen.getAllByText('WAITING')).toHaveLength(1)
   })
 
-  it('slot empties when PlayerLeftRoom message arrives', async () => {
-    seedHostWaiting({
-      slots: [
-        { type: 'Human', user_id: 'uid-host', username: 'Host' },
-        { type: 'Human', user_id: 'uid-2', username: 'Player2' },
-        { type: 'Empty' },
-        { type: 'Empty' },
-      ],
-    })
+  it('shows GAME STARTING when the room status is Starting', async () => {
+    await seed({ status: 'Starting', starts_in_ms: 3000 })
     render(<WaitingRoomScreen />)
-
-    expect(screen.getByText('Player2')).toBeTruthy()
-
-    act(() => {
-      capturedRef.current!({
-        type: 'PlayerLeftRoom',
-        payload: { room_id: 'room-test-123', slot: 1 },
-      } as WsMessage)
-    })
-
-    await waitFor(() => {
-      expect(screen.queryByText('Player2')).toBeNull()
-    })
-  })
-
-  it('transitions to GAME STARTING when RoomStarting message arrives', async () => {
-    seedHostWaiting({
-      slots: [
-        { type: 'Human', user_id: 'u1', username: 'P1' },
-        { type: 'Human', user_id: 'u2', username: 'P2' },
-        { type: 'Human', user_id: 'u3', username: 'P3' },
-        { type: 'Human', user_id: 'u4', username: 'P4' },
-      ],
-    })
-    render(<WaitingRoomScreen />)
-
-    act(() => {
-      capturedRef.current!({
-        type: 'RoomStarting',
-        payload: { room_id: 'room-test-123', countdown_seconds: 3 },
-      } as WsMessage)
-    })
-
-    await waitFor(() => {
-      expect(screen.getByText('GAME STARTING')).toBeTruthy()
-    })
-    expect(screen.getByText(/Starting in/)).toBeTruthy()
-    // LEAVE ROOM is hidden during countdown
+    expect(screen.getByText('GAME STARTING')).toBeTruthy()
     expect(screen.queryByText('LEAVE ROOM')).toBeNull()
   })
 
-  it('updates all 4 slots when RoomState message arrives', async () => {
-    seedHostWaiting()
+  it('shows the invite code only when RoomState carries one (private room)', async () => {
+    await seed({ invite_code: 'K7X-92M', private: true })
     render(<WaitingRoomScreen />)
-
-    act(() => {
-      capturedRef.current!({
-        type: 'RoomState',
-        payload: {
-          room_id: 'room-test-123',
-          status: 'Waiting',
-          invite_code: null,
-          slots: [
-            { type: 'Human', user_id: 'u1', username: 'Alice' },
-            { type: 'Human', user_id: 'u2', username: 'Bob' },
-            { type: 'Human', user_id: 'u3', username: 'Carol' },
-            { type: 'Empty' },
-          ],
-        },
-      } as WsMessage)
-    })
-
-    await waitFor(() => {
-      expect(screen.getByText('Alice')).toBeTruthy()
-      expect(screen.getByText('Bob')).toBeTruthy()
-      expect(screen.getByText('Carol')).toBeTruthy()
-    })
-    expect(screen.getByText(/3 \/ 4 players joined/)).toBeTruthy()
+    expect(screen.getByText('K7X-92M')).toBeTruthy()
   })
 
-  // ── Leave button ───────────────────────────────────────────────────────────
-
-  it('LEAVE ROOM button calls setShowExitConfirm(true)', () => {
-    seedHostWaiting()
+  it('hides the invite code for a public room', async () => {
+    await seed()
     render(<WaitingRoomScreen />)
+    expect(screen.queryByText(/INVITE CODE|SHARE THIS CODE/)).toBeNull()
+  })
 
+  it('LEAVE ROOM opens the exit confirmation', async () => {
+    await seed()
+    render(<WaitingRoomScreen />)
     fireEvent.click(screen.getByText('LEAVE ROOM'))
     expect(useRoomStore.getState().showExitConfirm).toBe(true)
+  })
+
+  it('error phase shows the error message and BACK resets', async () => {
+    await seed()
+    useRoomStore.setState({ phase: 'error', errorMessage: 'Join failed' })
+    render(<WaitingRoomScreen />)
+    expect(screen.getByTestId('room-error').textContent).toContain('Join failed')
+    fireEvent.click(screen.getByText('BACK'))
+    expect(useRoomStore.getState().phase).toBe('idle')
   })
 })

@@ -16,7 +16,7 @@ import CreateGameScreen from './components/screens/CreateGameScreen'
 import WaitingRoomScreen from './components/rooms/WaitingRoomScreen'
 import SearchingScreen from './components/rooms/SearchingScreen'
 import NoRoomsScreen from './components/rooms/NoRoomsScreen'
-import { useRoomStore } from './store/roomStore'
+import { useRoomStore, useRoomPhase } from './store/roomStore'
 import { useAuthStore } from './store/authStore'
 import { AvatarShowcase } from './components/AvatarShowcase'
 
@@ -46,7 +46,7 @@ function Entry() {
   const navigate  = useNavigate()
   const user      = useAuthStore((s) => s.user)
   const [screen, setScreen] = useState<'splash' | 'home'>(user ? 'home' : 'splash')
-  const roomPhase = useRoomStore((s) => s.phase)
+  const roomPhase = useRoomPhase()
   const roomReset = useRoomStore((s) => s.reset)
 
   useEffect(() => {

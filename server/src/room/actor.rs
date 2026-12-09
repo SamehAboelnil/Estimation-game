@@ -1,12 +1,15 @@
-//! The room actor task (AD3, AD21). T2 covers the lobby lifecycle; the game loop is T3.
+//! The room actor task (AD3, AD21): lobby lifecycle and the game loop.
+use super::bot::bot_action;
 use super::{
-    Conn, JoinError, RoomCmd, RoomConfig, RoomDeps, RoomSummary, SeatUser, Seeds,
+    Conn, FinishedGame, JoinError, RoomCmd, RoomConfig, RoomDeps, RoomSummary, SeatRecord,
+    SeatUser, Seeds,
 };
 use crate::ws::protocol::{
-    ClientMsg, ErrorMsg, RoomStateMsg, RoomStatus, SeatOccupant, ServerMsg, ViewMsg,
+    ClientMsg, ErrorMsg, PhraseId, PhraseMsg, RoomStateMsg, RoomStatus, SeatOccupant, ServerMsg,
+    ViewMsg,
 };
 use chrono::{DateTime, Utc};
-use game_core::{Game, GameConfig, Seat};
+use game_core::{Action, Event, Game, GameConfig, Phase, Seat};
 use rand::SeedableRng;
 use rand_chacha::ChaCha20Rng;
 use std::collections::HashMap;
@@ -14,15 +17,15 @@ use tokio::sync::{mpsc, watch};
 use tokio::time::{sleep_until, Instant};
 use uuid::Uuid;
 
+/// D22: at most one phrase per seat in this window; extras are dropped silently.
+const PHRASE_COOLDOWN: std::time::Duration = std::time::Duration::from_secs(3);
+
 /// What the single pending timer will do when it fires.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Wake {
     BotFill,
     Start,
-    // TODO(M3-T3): scheduled by the game loop.
-    #[allow(dead_code)]
     BotMove,
-    #[allow(dead_code)]
     NextRound,
 }
 
@@ -48,15 +51,12 @@ pub(super) struct Actor {
     conns: HashMap<Uuid, Conn>,
     status: RoomStatus,
     game: Option<Game>,
-    // TODO(M3-T3): used by the game loop.
-    #[allow(dead_code)]
     controllers: [Controller; 4],
-    #[allow(dead_code)]
     bot_rngs: Vec<ChaCha20Rng>,
     seeds: Seeds,
     timer: Option<(Instant, Wake)>,
-    #[allow(dead_code)]
     started_at: Option<DateTime<Utc>>,
+    last_phrase: [Option<Instant>; 4],
 }
 
 fn protocol_error(code: &str, message: &str) -> ServerMsg {
@@ -93,6 +93,7 @@ impl Actor {
             seeds,
             timer,
             started_at: None,
+            last_phrase: [None; 4],
         };
         (actor, summary_rx)
     }
@@ -186,6 +187,7 @@ impl Actor {
             RoomStatus::InProgress => {
                 self.controllers[i] = Controller::Bot;
                 self.announce();
+                self.schedule(false);
             }
             RoomStatus::Finished => self.announce(),
         }
@@ -218,6 +220,7 @@ impl Actor {
             self.controllers[i] = Controller::Bot;
         }
         self.announce();
+        self.schedule(false);
     }
 
     fn client(&mut self, user_id: Uuid, msg: ClientMsg) {
@@ -226,15 +229,159 @@ impl Actor {
             ClientMsg::Leave => {
                 let _ = self.leave(user_id);
             }
-            // TODO(M3-T3): Act and Phrase handling.
-            ClientMsg::Act { .. } | ClientMsg::Phrase { .. } => {
-                if self.seat_of(user_id).is_none() {
-                    self.send_to(user_id, protocol_error("NOT_IN_ROOM", "not seated in this room"));
-                } else {
-                    self.send_to(user_id, protocol_error("NOT_STARTED", "game actions are not available yet"));
+            ClientMsg::Act { action } => self.act(user_id, action),
+            ClientMsg::Phrase { phrase } => self.phrase(user_id, phrase),
+        }
+    }
+
+    fn act(&mut self, user_id: Uuid, action: Action) {
+        let Some(i) = self.seat_of(user_id) else {
+            self.send_to(user_id, protocol_error("NOT_IN_ROOM", "not seated in this room"));
+            return;
+        };
+        let Some(seat) = Seat::new(i as u8) else { return };
+        if self.status != RoomStatus::InProgress || self.game.is_none() {
+            self.send_to(user_id, protocol_error("NOT_STARTED", "the game has not started"));
+            return;
+        }
+        if self.controllers[i] != Controller::Human {
+            self.send_to(user_id, protocol_error("NOT_YOUR_SEAT", "your seat is not under your control"));
+            return;
+        }
+        let Some(game) = self.game.as_mut() else { return };
+        match game.apply(seat, action) {
+            Ok(events) => self.after_change(events),
+            Err(e) => self.send_to(user_id, protocol_error(&format!("{e:?}"), &e.to_string())),
+        }
+    }
+
+    fn phrase(&mut self, user_id: Uuid, phrase: PhraseId) {
+        let Some(i) = self.seat_of(user_id) else {
+            self.send_to(user_id, protocol_error("NOT_IN_ROOM", "not seated in this room"));
+            return;
+        };
+        let Some(seat) = Seat::new(i as u8) else { return };
+        let now = Instant::now();
+        if self.last_phrase[i].is_some_and(|t| now.saturating_duration_since(t) < PHRASE_COOLDOWN) {
+            return;
+        }
+        self.last_phrase[i] = Some(now);
+        let msg = ServerMsg::Phrase(PhraseMsg { seat, phrase });
+        for c in self.conns.values() {
+            let _ = c.tx.send(msg.clone());
+        }
+    }
+
+    /// Sends every connected seat its own view plus the public `events`, then finishes
+    /// the game or schedules the next timed step.
+    fn after_change(&mut self, events: Vec<Event>) {
+        let had_trick = events.iter().any(|e| matches!(e, Event::TrickWon { .. }));
+        if let Some(game) = &self.game {
+            for (i, o) in self.seats.iter().enumerate() {
+                let (Occupant::Human(u), Some(s)) = (o, Seat::new(i as u8)) else { continue };
+                if let Some(c) = self.conns.get(&u.user_id) {
+                    let _ = c
+                        .tx
+                        .send(ServerMsg::View(ViewMsg { view: game.view(s), events: events.clone() }));
                 }
             }
         }
+        if self.game.as_ref().is_some_and(|g| g.phase() == Phase::GameOver) {
+            self.finish();
+        } else {
+            self.schedule(had_trick);
+        }
+    }
+
+    /// Arms the single timer for the next bot move or round start, if one is due.
+    fn schedule(&mut self, after_trick: bool) {
+        if self.status != RoomStatus::InProgress || self.timer.is_some() {
+            return;
+        }
+        let Some(game) = &self.game else { return };
+        let t = self.deps.timings;
+        match game.phase() {
+            Phase::RoundOver => {
+                self.timer = Some((Instant::now() + t.next_round, Wake::NextRound));
+            }
+            Phase::GameOver => {}
+            _ => {
+                if let Some(s) = game.to_act() {
+                    if self.controllers[s.index()] == Controller::Bot {
+                        let d = if after_trick { t.after_trick } else { t.bot_move };
+                        self.timer = Some((Instant::now() + d, Wake::BotMove));
+                    }
+                }
+            }
+        }
+    }
+
+    fn bot_move(&mut self) {
+        let Some(game) = self.game.as_mut() else { return };
+        let Some(seat) = game.to_act() else { return };
+        let i = seat.index();
+        if self.controllers[i] != Controller::Bot {
+            return;
+        }
+        let Some(rng) = self.bot_rngs.get_mut(i) else { return };
+        let first = bot_action(game, seat, rng).map(|a| game.apply(seat, a));
+        let events = match first {
+            Some(Ok(ev)) => ev,
+            other => {
+                tracing::error!(?other, seat = i, "bot produced no legal action; using safe action");
+                match game.safe_action(seat).map(|a| game.apply(seat, a)) {
+                    Some(Ok(ev)) => ev,
+                    _ => {
+                        tracing::error!(seat = i, "safe action failed; game is stuck");
+                        return;
+                    }
+                }
+            }
+        };
+        self.after_change(events);
+    }
+
+    fn next_round(&mut self) {
+        let seed = self.seeds.next();
+        let Some(game) = self.game.as_mut() else { return };
+        match game.start_round(seed) {
+            Ok(events) => self.after_change(events),
+            Err(e) => tracing::error!(error = %e, "could not start the next round"),
+        }
+    }
+
+    fn finish(&mut self) {
+        let Some(result) = self.game.as_ref().and_then(|g| g.final_result().cloned()) else {
+            return;
+        };
+        if self.status != RoomStatus::InProgress {
+            return;
+        }
+        self.status = RoomStatus::Finished;
+        self.timer = None;
+        let seats = self
+            .seats
+            .iter()
+            .enumerate()
+            .filter_map(|(i, o)| {
+                let seat = Seat::new(i as u8)?;
+                Some(match o {
+                    Occupant::Human(u) => {
+                        SeatRecord { seat, user_id: Some(u.user_id), username: u.username.clone() }
+                    }
+                    _ => SeatRecord { seat, user_id: None, username: "Bot".to_string() },
+                })
+            })
+            .collect();
+        let now = Utc::now();
+        let _ = self.deps.recorder.send(FinishedGame {
+            room_id: self.cfg.id,
+            seats,
+            result,
+            started_at: self.started_at.unwrap_or(now),
+            finished_at: now,
+        });
+        self.announce();
     }
 
     fn on_wake(&mut self, wake: Wake) {
@@ -255,8 +402,8 @@ impl Actor {
                     self.start_game();
                 }
             }
-            // TODO(M3-T3)
-            Wake::BotMove | Wake::NextRound => {}
+            Wake::BotMove => self.bot_move(),
+            Wake::NextRound => self.next_round(),
         }
     }
 
@@ -285,7 +432,7 @@ impl Actor {
         self.bot_rngs = (0..4).map(|_| ChaCha20Rng::from_seed(self.seeds.next())).collect();
         for (i, o) in self.seats.iter().enumerate() {
             self.controllers[i] = match o {
-                Occupant::Human(_) => Controller::Human,
+                Occupant::Human(u) if self.conns.contains_key(&u.user_id) => Controller::Human,
                 _ => Controller::Bot,
             };
         }
@@ -298,6 +445,7 @@ impl Actor {
         if let Some(game) = &self.game {
             self.send_views(game);
         }
+        self.schedule(false);
     }
 
     /// Broadcasts `RoomState` and publishes the summary.
@@ -398,6 +546,9 @@ mod tests {
     use crate::ws::protocol::{RoomStatus, SeatOccupant, ServerMsg};
     use std::time::Duration;
     use tokio::sync::mpsc::UnboundedReceiver;
+    use game_core::{Action, Event};
+    use crate::ws::protocol::{PhraseId, ViewMsg};
+    use tokio::time::Instant;
 
     fn user(name: &str) -> SeatUser {
         SeatUser { user_id: Uuid::new_v4(), username: name.to_string(), beta: true }
@@ -418,8 +569,15 @@ mod tests {
     }
 
     async fn room(creator: &SeatUser, t: RoomTimings) -> Fixture {
+        room_rec(creator, t).await.0
+    }
+
+    async fn room_rec(
+        creator: &SeatUser,
+        t: RoomTimings,
+    ) -> (Fixture, UnboundedReceiver<FinishedGame>) {
         let registry: Registry = Default::default();
-        let (rec, _rx) = mpsc::unbounded_channel();
+        let (rec, rec_rx) = mpsc::unbounded_channel();
         let id = Uuid::new_v4();
         let cfg = RoomConfig {
             id,
@@ -436,7 +594,7 @@ mod tests {
             recorder: rec,
         };
         let handle = spawn_room(cfg, deps).await;
-        Fixture { registry, handle, id }
+        (Fixture { registry, handle, id }, rec_rx)
     }
 
     async fn join(f: &Fixture, u: &SeatUser) -> Result<Seat, JoinError> {
@@ -556,7 +714,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn full_started_and_not_in_room() {
         let users: Vec<SeatUser> = (0..4).map(|i| user(&format!("u{i}"))).collect();
-        let f = room(&users[0], timings()).await;
+        let f = room(&users[0], RoomTimings { bot_move: Duration::from_secs(60), ..timings() }).await;
         for u in &users[1..] {
             join(&f, u).await.expect("join");
         }
@@ -646,5 +804,292 @@ mod tests {
         leave(&f, &a).await.expect("leave");
         settle().await;
         assert!(!f.registry.read().await.contains_key(&f.id));
+    }
+
+    // ---- game loop (T3) ----
+
+    fn views(msgs: &[ServerMsg]) -> Vec<&ViewMsg> {
+        msgs.iter()
+            .filter_map(|m| match m {
+                ServerMsg::View(v) => Some(v),
+                _ => None,
+            })
+            .collect()
+    }
+
+    async fn act(f: &Fixture, u: &SeatUser, action: Action) {
+        f.handle
+            .tx
+            .send(RoomCmd::Client { user_id: u.user_id, msg: ClientMsg::Act { action } })
+            .await
+            .expect("send");
+    }
+
+    fn pick(view: &game_core::PlayerView, prefer_pass: bool) -> Option<Action> {
+        if prefer_pass && view.legal_actions.contains(&Action::Pass) {
+            return Some(Action::Pass);
+        }
+        view.legal_actions.first().copied()
+    }
+
+    /// The seat whose action produced this batch, if the batch starts with an action.
+    fn actor_seat(events: &[Event]) -> Option<usize> {
+        events.iter().find_map(|e| match e {
+            Event::DashDecided { seat, .. }
+            | Event::Called { seat, .. }
+            | Event::Passed { seat }
+            | Event::Estimated { seat, .. }
+            | Event::Confirmed { seat, .. }
+            | Event::Raised { seat, .. }
+            | Event::CardPlayed { seat, .. } => Some(seat.index()),
+            _ => None,
+        })
+    }
+
+    fn pacing_timings() -> RoomTimings {
+        RoomTimings {
+            bot_fill: Duration::from_secs(1),
+            start_countdown: Duration::ZERO,
+            bot_move: Duration::from_millis(1000),
+            after_trick: Duration::from_millis(2000),
+            next_round: Duration::from_millis(5000),
+        }
+    }
+
+    const TOL: Duration = Duration::from_millis(40);
+
+    fn near(gap: Duration, expected: Duration) -> bool {
+        gap + TOL >= expected && gap <= expected + TOL
+    }
+
+    /// Drives a lone human at seat 0 (3 bots) in 10 ms steps and checks every gap.
+    async fn run_pacing(prefer_pass: bool, mut stop: impl FnMut(&[Event]) -> bool) -> (u32, u32, u32) {
+        let a = user("a");
+        let f = room(&a, pacing_timings()).await;
+        let (_, mut rx) = connect(&f, &a, 1).await;
+        let mut prev: Option<(Instant, Vec<Event>)> = None;
+        let (mut bot_checked, mut after_trick_checked, mut round_checked) = (0, 0, 0);
+        for _ in 0..40_000 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            let msgs = drain(&mut rx);
+            let now = Instant::now();
+            for v in views(&msgs) {
+                if let Some((t0, pe)) = &prev {
+                    let gap = now - *t0;
+                    let started = v.events.iter().any(|e| matches!(e, Event::RoundStarted { .. }));
+                    if started {
+                        assert!(
+                            pe.iter().any(|e| matches!(e, Event::RoundScored { .. } | Event::RoundVoid { .. })),
+                            "round started without a finished round"
+                        );
+                        assert!(near(gap, Duration::from_millis(5000)), "next round gap {gap:?}");
+                        round_checked += 1;
+                    } else if actor_seat(&v.events).is_some_and(|s| s != 0) {
+                        let tricked = pe.iter().any(|e| matches!(e, Event::TrickWon { .. }));
+                        let want = Duration::from_millis(if tricked { 2000 } else { 1000 });
+                        assert!(near(gap, want), "bot gap {gap:?}, expected {want:?}");
+                        bot_checked += 1;
+                        if tricked {
+                            after_trick_checked += 1;
+                        }
+                    }
+                }
+                prev = Some((now, v.events.clone()));
+                if stop(&v.events) {
+                    return (bot_checked, after_trick_checked, round_checked);
+                }
+                if let Some(action) = pick(&v.view, prefer_pass) {
+                    act(&f, &a, action).await;
+                }
+            }
+        }
+        panic!("stop condition never reached");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn bot_pacing_and_next_round_after_scored_round() {
+        let mut rounds_started = 0;
+        let (bots, tricks, rounds) = run_pacing(false, |ev| {
+            if ev.iter().any(|e| matches!(e, Event::RoundStarted { .. })) {
+                rounds_started += 1;
+            }
+            rounds_started >= 1
+        })
+        .await;
+        assert!(bots > 10, "bot moves checked: {bots}");
+        assert!(tricks > 0, "after-trick gaps checked: {tricks}");
+        assert_eq!(rounds, 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn next_round_after_void_round() {
+        let mut saw_void = false;
+        let (_, _, rounds) = run_pacing(true, |ev| {
+            if ev.iter().any(|e| matches!(e, Event::RoundVoid { .. })) {
+                saw_void = true;
+            }
+            saw_void && ev.iter().any(|e| matches!(e, Event::RoundStarted { .. }))
+        })
+        .await;
+        assert!(saw_void);
+        assert_eq!(rounds, 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn wrong_seat_act_errors_only_the_sender() {
+        let a = user("a");
+        let b = user("b");
+        let f = room(&a, pacing_timings()).await;
+        join(&f, &b).await.expect("join");
+        let (_, mut rx_a) = connect(&f, &a, 1).await;
+        let (_, mut rx_b) = connect(&f, &b, 2).await;
+        tokio::time::sleep(Duration::from_millis(1100)).await;
+        let msgs_a = drain(&mut rx_a);
+        drain(&mut rx_b);
+        let view = views(&msgs_a).last().map(|v| v.view.clone()).expect("a view");
+        let turn = match view.phase {
+            game_core::Phase::Dash { turn } => turn.index(),
+            other => panic!("unexpected first phase {other:?}"),
+        };
+        let (sender, mut rx_s, mut rx_o) =
+            if turn == 0 { (&b, rx_b, rx_a) } else { (&a, rx_a, rx_b) };
+        act(&f, sender, Action::Pass).await;
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        let got = drain(&mut rx_s);
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert!(matches!(&got[0], ServerMsg::Error(e) if e.code == "NotYourTurn"));
+        assert!(drain(&mut rx_o).is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn act_before_start_and_from_stranger() {
+        let a = user("a");
+        let f = room(&a, timings()).await;
+        let (_, mut rx) = connect(&f, &a, 1).await;
+        settle().await;
+        drain(&mut rx);
+        act(&f, &a, Action::Pass).await;
+        settle().await;
+        assert!(matches!(&drain(&mut rx)[..], [ServerMsg::Error(e)] if e.code == "NOT_STARTED"));
+    }
+
+    fn collect_cards(v: &serde_json::Value, out: &mut Vec<(String, String)>) {
+        match v {
+            serde_json::Value::Object(m) => {
+                if let (Some(serde_json::Value::String(s)), Some(serde_json::Value::String(r))) =
+                    (m.get("suit"), m.get("rank"))
+                {
+                    out.push((s.clone(), r.clone()));
+                }
+                m.values().for_each(|x| collect_cards(x, out));
+            }
+            serde_json::Value::Array(a) => a.iter().for_each(|x| collect_cards(x, out)),
+            _ => {}
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn seat2_never_sees_other_cards() {
+        let users: Vec<SeatUser> = (0..3).map(|i| user(&format!("u{i}"))).collect();
+        let t = RoomTimings { bot_fill: Duration::from_secs(1), ..RoomTimings::instant() };
+        let f = room(&users[0], t).await;
+        join(&f, &users[1]).await.expect("join");
+        assert_eq!(join(&f, &users[2]).await, Ok(Seat::new(2).expect("seat")));
+        let (_, mut rx) = connect(&f, &users[2], 1).await;
+        let mut public: Vec<(String, String)> = Vec::new();
+        let mut finished = false;
+        let mut messages = 0;
+        for _ in 0..20_000 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            for m in drain(&mut rx) {
+                messages += 1;
+                if let ServerMsg::View(v) = &m {
+                    assert_eq!(v.view.seat.index(), 2);
+                    for e in &v.events {
+                        if let Event::CardPlayed { card, .. } = e {
+                            let mut c = Vec::new();
+                            collect_cards(&serde_json::to_value(card).expect("json"), &mut c);
+                            public.extend(c);
+                        }
+                    }
+                    let mut own = Vec::new();
+                    collect_cards(&serde_json::to_value(&v.view.hand).expect("json"), &mut own);
+                    let mut found = Vec::new();
+                    collect_cards(&serde_json::to_value(&m).expect("json"), &mut found);
+                    for c in found {
+                        assert!(
+                            own.contains(&c) || public.contains(&c),
+                            "seat 2 was sent a hidden card {c:?}"
+                        );
+                    }
+                    if v.view.phase == game_core::Phase::GameOver {
+                        finished = true;
+                    }
+                    if let Some(action) = pick(&v.view, false) {
+                        act(&f, &users[2], action).await;
+                    }
+                }
+            }
+            if finished {
+                break;
+            }
+        }
+        assert!(finished, "game did not finish after {messages} messages");
+        assert!(messages > 100);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn all_bot_game_finishes_and_records_once() {
+        let a = user("a");
+        let t = RoomTimings { bot_fill: Duration::from_secs(1), ..RoomTimings::instant() };
+        let (f, mut rec) = room_rec(&a, t).await;
+        let (_, _rx) = connect(&f, &a, 1).await;
+        f.handle.tx.send(RoomCmd::Disconnect { user_id: a.user_id, conn_id: 1 }).await.expect("send");
+        tokio::time::sleep(Duration::from_secs(600)).await;
+        let g = rec.try_recv().expect("one finished game");
+        assert_eq!(g.room_id, f.id);
+        assert_eq!(g.seats.len(), 4);
+        assert_eq!(g.seats[0].user_id, Some(a.user_id));
+        assert!(g.seats[1..].iter().all(|s| s.user_id.is_none()));
+        assert_eq!(g.result.scores.len(), 4);
+        assert!(rec.try_recv().is_err());
+        // Finished with nobody connected: the room leaves the registry.
+        assert!(!f.registry.read().await.contains_key(&f.id));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn phrases_broadcast_with_rate_limit() {
+        let a = user("a");
+        let b = user("b");
+        let f = room(&a, timings()).await;
+        join(&f, &b).await.expect("join");
+        let (_, mut rx_a) = connect(&f, &a, 1).await;
+        let (_, mut rx_b) = connect(&f, &b, 2).await;
+        settle().await;
+        drain(&mut rx_a);
+        drain(&mut rx_b);
+        let say = |u: &SeatUser, p: PhraseId| {
+            f.handle.tx.send(RoomCmd::Client { user_id: u.user_id, msg: ClientMsg::Phrase { phrase: p } })
+        };
+        let phrases = |msgs: Vec<ServerMsg>| -> Vec<(usize, PhraseId)> {
+            msgs.into_iter()
+                .filter_map(|m| match m {
+                    ServerMsg::Phrase(p) => Some((p.seat.index(), p.phrase)),
+                    _ => None,
+                })
+                .collect()
+        };
+        say(&a, PhraseId::Hello).await.expect("send");
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        say(&a, PhraseId::GoodGame).await.expect("send"); // dropped (D22)
+        say(&b, PhraseId::Thanks).await.expect("send"); // other seat: allowed
+        settle().await;
+        let want = vec![(0, PhraseId::Hello), (1, PhraseId::Thanks)];
+        assert_eq!(phrases(drain(&mut rx_a)), want);
+        assert_eq!(phrases(drain(&mut rx_b)), want);
+        tokio::time::sleep(Duration::from_millis(2100)).await;
+        say(&a, PhraseId::Oops).await.expect("send");
+        settle().await;
+        assert_eq!(phrases(drain(&mut rx_b)), vec![(0, PhraseId::Oops)]);
     }
 }

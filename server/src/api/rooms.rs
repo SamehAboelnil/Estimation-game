@@ -32,6 +32,9 @@ pub struct CreateRoomBody {
 
 fn default_turn_seconds() -> u16 { 10 }
 
+/// Turn lengths a room may be created with.
+const VALID_TURN_SECONDS: [u16; 4] = [5, 10, 15, 30];
+
 /// Body of the join-by-code endpoints.
 #[derive(Deserialize)]
 pub struct JoinByCodeBody {
@@ -151,6 +154,9 @@ pub async fn create_room(
     AuthUser(user_id): AuthUser,
     Json(body): Json<CreateRoomBody>,
 ) -> Result<Json<Value>, AppError> {
+    if !VALID_TURN_SECONDS.contains(&body.turn_seconds) {
+        return Err(AppError::BadRequest("turn_seconds must be 5, 10, 15 or 30".into()));
+    }
     let creator = seat_user(&state, user_id).await?;
     let invite_code = if body.is_private { Some(generate_unique_invite_code(&state).await) } else { None };
     let cfg = RoomConfig {

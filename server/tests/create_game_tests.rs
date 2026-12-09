@@ -160,7 +160,6 @@ async fn create_room_requires_auth() {
 }
 
 #[tokio::test]
-#[ignore = "TODO(M3): server does not yet validate turn_seconds; add check for values outside [5,10,15,30]"]
 async fn create_room_rejects_invalid_turn_seconds() {
     let app = TestApp::spawn().await;
     let (_, tok) = register_user(&app, "cg_badturn").await;

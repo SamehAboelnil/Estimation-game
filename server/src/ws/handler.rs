@@ -16,6 +16,7 @@ use crate::{
     auth::jwt,
     room::{Conn, RoomCmd},
     state::AppState,
+    ws::heartbeat::{HeartbeatConfig, Liveness, Tick},
     ws::protocol::{ClientMsg, ErrorMsg, ServerMsg},
 };
 
@@ -52,8 +53,10 @@ pub async fn ws_handler(
     Extension(user_id): Extension<Uuid>,
     Query(params): Query<WsQuery>,
     State(state): State<AppState>,
+    heartbeat: Option<Extension<HeartbeatConfig>>,
 ) -> impl IntoResponse {
-    ws.on_upgrade(move |socket| handle_socket(socket, state, user_id, params.room_id))
+    let hb = heartbeat.map(|Extension(c)| c).unwrap_or_default();
+    ws.on_upgrade(move |socket| handle_socket(socket, state, user_id, params.room_id, hb))
 }
 
 fn error_msg(code: &str, message: &str) -> ServerMsg {
@@ -68,7 +71,13 @@ async fn reject(mut socket: WebSocket, code: &str, message: &str) {
     let _ = socket.close().await;
 }
 
-async fn handle_socket(socket: WebSocket, state: AppState, user_id: Uuid, room_id: Uuid) {
+async fn handle_socket(
+    socket: WebSocket,
+    state: AppState,
+    user_id: Uuid,
+    room_id: Uuid,
+    hb: HeartbeatConfig,
+) {
     let handle = state.rooms.read().await.get(&room_id).cloned();
     let Some(handle) = handle else {
         return reject(socket, "NOT_IN_ROOM", "no such room").await;
@@ -86,11 +95,35 @@ async fn handle_socket(socket: WebSocket, state: AppState, user_id: Uuid, room_i
     let (mut ws_tx, mut ws_rx) = socket.split();
 
     // Writer: ends when the actor drops its sender (e.g. a newer connection replaced this one).
+    // The writer also sends heartbeat pings and ends (closing the socket) on `Tick::Drop`.
+    let liveness = std::sync::Arc::new(std::sync::Mutex::new(Liveness::new()));
+    let writer_liveness = liveness.clone();
+    let interval = hb.interval.max(std::time::Duration::from_millis(1));
     let mut send_task = tokio::spawn(async move {
-        while let Some(msg) = rx.recv().await {
-            let Ok(json) = serde_json::to_string(&msg) else { continue };
-            if ws_tx.send(Message::Text(json)).await.is_err() {
-                break;
+        let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + interval, interval);
+        loop {
+            tokio::select! {
+                msg = rx.recv() => {
+                    let Some(msg) = msg else { break };
+                    let Ok(json) = serde_json::to_string(&msg) else { continue };
+                    if ws_tx.send(Message::Text(json)).await.is_err() {
+                        break;
+                    }
+                }
+                _ = ticker.tick() => {
+                    let tick = match writer_liveness.lock() {
+                        Ok(mut l) => l.on_tick(),
+                        Err(_) => Tick::Drop,
+                    };
+                    match tick {
+                        Tick::Ping => {
+                            if ws_tx.send(Message::Ping(Vec::new())).await.is_err() {
+                                break;
+                            }
+                        }
+                        Tick::Drop => break,
+                    }
+                }
             }
         }
         let _ = ws_tx.close().await;
@@ -102,6 +135,9 @@ async fn handle_socket(socket: WebSocket, state: AppState, user_id: Uuid, room_i
     let room_tx = handle.tx.clone();
     let mut recv_task = tokio::spawn(async move {
         while let Some(Ok(frame)) = ws_rx.next().await {
+            if let Ok(mut l) = liveness.lock() {
+                l.on_frame();
+            }
             let text = match frame {
                 Message::Text(t) => t,
                 Message::Close(_) => break,

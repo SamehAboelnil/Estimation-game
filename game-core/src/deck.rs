@@ -41,7 +41,7 @@ impl Deck {
     }
 
     /// Deals `cards_per_player` cards to each of `num_players` players.
-    /// Returns a Vec of hands indexed by player, each sorted ♥→♠→♦→♣ ascending rank (2→A).
+    /// Returns a Vec of hands indexed by player, each sorted by suit display order (♠ ♥ ♣ ♦), then ascending rank (2→A).
     pub fn deal(&mut self, num_players: usize, cards_per_player: usize) -> Vec<Vec<Card>> {
         let mut hands = vec![Vec::new(); num_players];
         for i in 0..(num_players * cards_per_player) {
@@ -55,6 +55,7 @@ impl Deck {
         hands
     }
 
+    /// Number of cards left in the deck.
     pub fn remaining(&self) -> usize {
         self.cards.len()
     }

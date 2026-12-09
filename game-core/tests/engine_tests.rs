@@ -81,7 +81,9 @@ fn dash_cap_skips_remaining_seats() {
     let mut g = game();
     dash(&mut g, 1, true);
     assert_eq!(g.phase(), Phase::Dash { turn: s(2) });
-    dash(&mut g, 2, true);
+    // AD18(a): the skip emits no DashDecided for S3/S0, only this decision.
+    let ev = g.apply(s(2), Action::DashDecision { dash: true }).expect("dash");
+    assert_eq!(ev, vec![Event::DashDecided { seat: s(2), dash: true }]);
     // S3, S0 never get a Dash turn (D17).
     assert_eq!(g.phase(), Phase::Auction { turn: s(3) });
     assert_eq!(
@@ -248,6 +250,38 @@ fn error_variants_and_validation_order() {
 
 #[test]
 fn err_leaves_game_unchanged() {
+    // Dash phase.
+    let mut g = game();
+    let before = g.clone();
+    for (seat, a) in [
+        (1, Action::Pass),
+        (1, call(4, Trump::Spades)),
+        (1, Action::Confirm),
+        (0, Action::DashDecision { dash: true }),
+        (3, Action::DashDecision { dash: false }),
+    ] {
+        assert!(g.apply(s(seat), a).is_err());
+        assert_eq!(g, before);
+    }
+    // Confirm phase.
+    all_continue(&mut g);
+    ap(&mut g, 1, call(5, Trump::Hearts));
+    for seat in [2, 3, 0] {
+        ap(&mut g, seat, Action::Pass);
+    }
+    assert_eq!(g.phase(), Phase::Confirm { leader: s(1) });
+    let before = g.clone();
+    for (seat, a) in [
+        (1, Action::Raise { num: 5 }),
+        (1, Action::Raise { num: 14 }),
+        (1, Action::Pass),
+        (1, call(6, Trump::Hearts)),
+        (2, Action::Confirm),
+    ] {
+        assert!(g.apply(s(seat), a).is_err());
+        assert_eq!(g, before);
+    }
+    // Auction phase.
     let mut g = game();
     all_continue(&mut g);
     ap(&mut g, 1, call(5, Trump::Hearts));

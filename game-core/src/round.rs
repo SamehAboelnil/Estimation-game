@@ -1,5 +1,5 @@
 //! Per-round state.
-use crate::types::{Call, Risk, Role, Seat, Trump};
+use crate::types::{Call, CompletedTrick, PlayedCard, Risk, Role, Seat, Trump};
 use serde::{Deserialize, Serialize};
 
 /// State that is reset at the start of every round.
@@ -27,6 +27,14 @@ pub(crate) struct RoundState {
     pub risk: Option<Risk>,
     /// Sum of all estimates, fixed when estimation ends.
     pub estimate_total: Option<u8>,
+    /// Cards on the table in the current trick, in play order.
+    pub trick: Vec<PlayedCard>,
+    /// Tricks won per seat this round.
+    pub tricks_won: [u8; 4],
+    /// Seats that could not follow suit in the current trick.
+    pub avoid: [bool; 4],
+    /// Tricks completed this round.
+    pub completed: Vec<CompletedTrick>,
 }
 
 impl RoundState {
@@ -44,6 +52,10 @@ impl RoundState {
             roles: None,
             risk: None,
             estimate_total: None,
+            trick: Vec::new(),
+            tricks_won: [0; 4],
+            avoid: [false; 4],
+            completed: Vec::new(),
         }
     }
 

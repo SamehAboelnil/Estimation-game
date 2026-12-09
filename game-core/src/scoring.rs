@@ -110,8 +110,9 @@ pub fn next_multiplier(current: u8, round_scored: bool) -> u8 {
 
 /// Scores one round. Pure; `scores_after` is left empty for the caller to fill.
 pub fn score_round(input: &ScoringInput) -> RoundResult {
-    let estimate_total: u8 = input.estimates.iter().sum();
-    let over_under = if estimate_total > 13 {
+    let estimate_wide: u16 = input.estimates.iter().map(|e| u16::from(*e)).sum();
+    let estimate_total = u8::try_from(estimate_wide).unwrap_or(u8::MAX);
+    let over_under = if estimate_wide > 13 {
         OverUnder::Over
     } else {
         OverUnder::Under

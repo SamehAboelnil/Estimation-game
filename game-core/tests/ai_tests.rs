@@ -1,7 +1,10 @@
 //! Tests for the Expert bot: evaluation, Dash, auction, confirm (M2-T1).
 use game_core::ai::decide;
 use game_core::ai::eval::{best_trump, dash_viable, evaluate_hand};
-use game_core::{Action, Call, Card, Game, GameConfig, Phase, PlayerView, Rank, Seat, Suit, Trump};
+use game_core::{
+    Action, Call, Card, CompletedTrick, Game, GameConfig, Phase, PlayedCard, PlayerView, Rank, Role, Seat,
+    SeatInfo, Suit, Trump,
+};
 use rand::SeedableRng;
 use rand_chacha::ChaCha20Rng;
 
@@ -459,4 +462,181 @@ fn color_round_estimates_are_always_legal() {
             assert!(v.legal_actions.contains(&a));
         }
     }
+}
+
+// ── card play (M2-T3) ─────────────────────────────────────────────────
+
+fn one(spec: &str) -> Card {
+    cards(spec)[0]
+}
+
+fn parse_trick(spec: &str) -> Vec<PlayedCard> {
+    spec.split_whitespace()
+        .map(|t| {
+            let (sn, c) = t.split_once(':').expect("seat:card");
+            PlayedCard { seat: s(sn.parse().expect("n")), card: one(c) }
+        })
+        .collect()
+}
+
+/// Seat 0's playing view. `trick` is "seat:card" tokens, e.g. "1:H5 2:HK".
+fn play_view(
+    hand: &str,
+    trump: Trump,
+    trick: &str,
+    round_tricks: Vec<CompletedTrick>,
+    estimate: u8,
+    tricks: u8,
+    dash: bool,
+) -> PlayerView {
+    let hand = cards(hand);
+    let cur = parse_trick(trick);
+    let led = cur.first().map(|p| p.card.suit);
+    let has_led = led.is_some_and(|l| hand.iter().any(|c| c.suit == l));
+    let legal_actions = hand
+        .iter()
+        .filter(|c| !has_led || Some(c.suit) == led)
+        .map(|&card| Action::Play { card })
+        .collect();
+    let seats = (0..4u8)
+        .map(|i| SeatInfo {
+            seat: s(i),
+            card_count: 5,
+            dash: Some(i == 0 && dash),
+            last_call: None,
+            passed: false,
+            estimate: if i == 0 && !dash { Some(estimate) } else { None },
+            super_trump: None,
+            role: if i == 0 && dash { Some(Role::Dash) } else { Some(Role::Estimator) },
+            tricks: if i == 0 { tricks } else { 0 },
+            score: 0,
+            avoid: false,
+        })
+        .collect();
+    PlayerView {
+        seat: s(0),
+        round: 1,
+        total_rounds: 18,
+        color_round: false,
+        phase: Phase::Playing { turn: s(0) },
+        opener: s(0),
+        high_call: None,
+        high_seat: None,
+        caller: Some(s(0)),
+        trump: Some(trump),
+        preset_trump: None,
+        hand,
+        seats,
+        estimate_total: Some(10),
+        over_under: None,
+        risk: None,
+        multiplier: 1,
+        current_trick: cur,
+        last_trick: round_tricks.last().cloned(),
+        round_tricks,
+        legal_actions,
+        last_result: None,
+        final_result: None,
+    }
+}
+
+fn played(v: &PlayerView) -> Card {
+    match decide(v, &mut rng()) {
+        Some(Action::Play { card }) => card,
+        other => panic!("unexpected {other:?}"),
+    }
+}
+
+fn trick_of(leader: u8, spec: &str, winner: u8) -> CompletedTrick {
+    CompletedTrick { leader: s(leader), cards: parse_trick(spec), winner: s(winner) }
+}
+
+#[test]
+fn play_single_legal_card_and_follow_suit() {
+    let v = play_view("H2 S3 SK", Trump::Spades, "1:H5", vec![], 3, 0, false);
+    assert_eq!(played(&v), one("H2"));
+    let v = play_view("H2 HA S3 SK", Trump::Spades, "1:H5", vec![], 3, 0, false);
+    assert_eq!(played(&v).suit, Suit::Hearts);
+}
+
+#[test]
+fn dasher_never_trumps_in_and_dumps_highest_loser() {
+    // Void in hearts; trump spades; non-trump off-suit cards never win: dump the highest (C9).
+    let v = play_view("S2 C9 D4 D3", Trump::Spades, "1:HK", vec![], 0, 0, true);
+    assert_eq!(played(&v), one("C9"));
+    // Following suit: highest card below the current winner.
+    let v = play_view("H3 H9 HQ", Trump::Spades, "1:HJ", vec![], 0, 0, true);
+    assert_eq!(played(&v), one("H9"));
+}
+
+#[test]
+fn dasher_plays_lowest_when_every_card_wins() {
+    let v = play_view("HQ HK HA", Trump::Spades, "1:H5", vec![], 0, 0, true);
+    assert_eq!(played(&v), one("HQ"));
+}
+
+#[test]
+fn target_met_plays_lowest_non_trump() {
+    let v = play_view("S2 C9 D4 DK", Trump::Spades, "1:HK", vec![], 3, 3, false);
+    assert_eq!(played(&v), one("D4"));
+    let v = play_view("S5 S2", Trump::Spades, "1:HK", vec![], 3, 3, false);
+    assert_eq!(played(&v), one("S2"));
+}
+
+#[test]
+fn lead_master_trump_then_master_side_card_then_highest() {
+    // Spade ace is master trump.
+    let v = play_view("SA S3 HK D5", Trump::Spades, "", vec![], 3, 0, false);
+    assert_eq!(played(&v), one("SA"));
+    // SK is not master while the ace is unseen; no master side card either: highest card.
+    let v = play_view("SK S3 HK D5", Trump::Spades, "", vec![], 3, 0, false);
+    assert_eq!(played(&v), one("SK"));
+    // Once the spade ace has been played, SK is master trump (beats the master side card HA).
+    let t = trick_of(1, "1:SA 2:S2 3:S4 0:S5", 1);
+    let v = play_view("SK HA D3", Trump::Spades, "", vec![t], 3, 0, false);
+    assert_eq!(played(&v), one("SK"));
+    // Master side card beats a higher non-master: HA master, DK is not (DA unseen).
+    let v = play_view("HA DK C3", Trump::Spades, "", vec![], 3, 0, false);
+    assert_eq!(played(&v), one("HA"));
+    // Master side card chosen over a higher-ranked non-master card.
+    let v = play_view("HK DQ C3", Trump::Spades, "", vec![trick_of(1, "1:HA 2:H2 3:H3 0:H4", 1)], 3, 0, false);
+    assert_eq!(played(&v), one("HK"));
+    // No master at all: highest card.
+    let v = play_view("HQ DK C3", Trump::Spades, "", vec![], 3, 0, false);
+    assert_eq!(played(&v), one("DK"));
+}
+
+#[test]
+fn follow_cheapest_winner_trump_in_or_discard() {
+    let v = play_view("H6 HJ HK", Trump::Spades, "1:H5 2:H9", vec![], 3, 0, false);
+    assert_eq!(played(&v), one("HJ"));
+    // Cannot win: lowest of the led suit.
+    let v = play_view("H2 H6", Trump::Spades, "1:HA", vec![], 3, 0, false);
+    assert_eq!(played(&v), one("H2"));
+    // Void: lowest winning trump (S3 does not beat S9).
+    let v = play_view("S3 SJ SK C2", Trump::Spades, "1:H5 2:S9", vec![], 3, 0, false);
+    assert_eq!(played(&v), one("SJ"));
+    // Void, no trump held: lowest card.
+    let v = play_view("C7 D2", Trump::Spades, "1:H5", vec![], 3, 0, false);
+    assert_eq!(played(&v), one("D2"));
+}
+
+#[test]
+fn one_round_bot_games_play_only_legal_cards() {
+    let mut full = 0;
+    for seed in 0..20u8 {
+        let mut g = Game::new(GameConfig::default(), [seed; 32]);
+        let mut r = rng();
+        let mut plays = 0;
+        while let Some(seat) = g.to_act() {
+            let a = decide(&g.view(seat), &mut r).expect("action");
+            if matches!(a, Action::Play { .. }) {
+                plays += 1;
+            }
+            g.apply(seat, a).expect("legal");
+        }
+        assert!(plays == 0 || plays == 52, "{plays}"); // 0 = void round
+        full += usize::from(plays == 52);
+    }
+    assert!(full > 0);
 }

@@ -47,6 +47,9 @@ pub struct ViewMsg {
     pub view: PlayerView,
     /// Public events, identical for every seat.
     pub events: Vec<Event>,
+    /// Milliseconds from send time until the pending human turn deadline fires (AD28);
+    /// `None` when the pending turn is a safe/bot move or no human is on the clock.
+    pub deadline_ms: Option<u32>,
 }
 
 /// An error reply.
@@ -198,9 +201,10 @@ mod tests {
     fn view_msg_json_shape() {
         let game = game_core::Game::new(game_core::GameConfig::default(), [7u8; 32]);
         let seat = Seat::new(0).expect("seat");
-        let m = ServerMsg::View(ViewMsg { view: game.view(seat), events: vec![] });
+        let m = ServerMsg::View(ViewMsg { view: game.view(seat), events: vec![], deadline_ms: Some(9000) });
         let v = serde_json::to_value(&m).expect("s");
         assert_eq!(v["type"], "View");
+        assert_eq!(v["payload"]["deadline_ms"], 9000);
         assert_eq!(v["payload"]["events"], json!([]));
         assert_eq!(v["payload"]["view"]["seat"], 0);
         let back: ServerMsg = serde_json::from_value(v).expect("d");

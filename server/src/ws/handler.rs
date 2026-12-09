@@ -16,7 +16,7 @@ use crate::{
     auth::jwt,
     room::{Conn, RoomCmd},
     state::AppState,
-    ws::heartbeat::{HeartbeatConfig, Liveness, Tick},
+    ws::heartbeat::{Liveness, Tick},
     ws::protocol::{ClientMsg, ErrorMsg, ServerMsg},
 };
 
@@ -53,10 +53,9 @@ pub async fn ws_handler(
     Extension(user_id): Extension<Uuid>,
     Query(params): Query<WsQuery>,
     State(state): State<AppState>,
-    heartbeat: Option<Extension<HeartbeatConfig>>,
 ) -> impl IntoResponse {
-    let hb = heartbeat.map(|Extension(c)| c).unwrap_or_default();
-    ws.on_upgrade(move |socket| handle_socket(socket, state, user_id, params.room_id, hb))
+    let interval = state.timings.heartbeat;
+    ws.on_upgrade(move |socket| handle_socket(socket, state, user_id, params.room_id, interval))
 }
 
 fn error_msg(code: &str, message: &str) -> ServerMsg {
@@ -76,7 +75,7 @@ async fn handle_socket(
     state: AppState,
     user_id: Uuid,
     room_id: Uuid,
-    hb: HeartbeatConfig,
+    interval: std::time::Duration,
 ) {
     let handle = state.rooms.read().await.get(&room_id).cloned();
     let Some(handle) = handle else {
@@ -98,7 +97,7 @@ async fn handle_socket(
     // The writer also sends heartbeat pings and ends (closing the socket) on `Tick::Drop`.
     let liveness = std::sync::Arc::new(std::sync::Mutex::new(Liveness::new()));
     let writer_liveness = liveness.clone();
-    let interval = hb.interval.max(std::time::Duration::from_millis(1));
+    let interval = interval.max(std::time::Duration::from_millis(1));
     let mut send_task = tokio::spawn(async move {
         let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + interval, interval);
         loop {

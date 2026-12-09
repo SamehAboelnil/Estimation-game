@@ -86,6 +86,21 @@ pub enum RoomCmd {
         /// The message.
         msg: ClientMsg,
     },
+    /// Test hook: snapshot the game and seat controllers.
+    #[cfg(test)]
+    Inspect {
+        /// Reply with the snapshot.
+        reply: oneshot::Sender<Inspect>,
+    },
+}
+
+/// Test-only snapshot of actor internals.
+#[cfg(test)]
+pub struct Inspect {
+    /// The live game, if started.
+    pub game: Option<game_core::Game>,
+    /// Controller per seat: "Human", "Away" or "Bot".
+    pub controllers: [&'static str; 4],
 }
 
 /// Why a join, leave or connect failed.
@@ -148,6 +163,20 @@ pub struct RoomTimings {
     pub after_trick: Duration,
     /// Pause before the next round (D25).
     pub next_round: Duration,
+    /// Time an Away seat keeps getting safe actions before the bot takes over (D13).
+    pub takeover: Duration,
+    /// Extra time before the first decision of a round while the deal is shown (D28).
+    pub deal_preview: Duration,
+    /// WebSocket heartbeat interval (AD30); never zero.
+    pub heartbeat: Duration,
+}
+
+/// Turn length for a room; values outside 5/10/15/30 fall back to 10 s.
+pub fn turn_duration(turn_seconds: u16) -> Duration {
+    match turn_seconds {
+        5 | 10 | 15 | 30 => Duration::from_secs(u64::from(turn_seconds)),
+        _ => Duration::from_secs(10),
+    }
 }
 
 impl Default for RoomTimings {
@@ -158,6 +187,9 @@ impl Default for RoomTimings {
             bot_move: Duration::from_millis(900),
             after_trick: Duration::from_secs(2),
             next_round: Duration::from_secs(5),
+            takeover: Duration::from_secs(60),
+            deal_preview: Duration::from_secs(10),
+            heartbeat: Duration::from_secs(15),
         }
     }
 }
@@ -171,6 +203,9 @@ impl RoomTimings {
             bot_move: Duration::ZERO,
             after_trick: Duration::ZERO,
             next_round: Duration::ZERO,
+            takeover: Duration::from_secs(60),
+            deal_preview: Duration::ZERO,
+            heartbeat: Duration::from_secs(15),
         }
     }
 }

@@ -7,20 +7,6 @@ pub const HEARTBEAT_MAX_MISSED: u8 = 2;
 /// Default interval between server pings.
 pub const DEFAULT_HEARTBEAT: Duration = Duration::from_secs(15);
 
-/// Heartbeat interval for the WebSocket handler; inject it as an axum `Extension`.
-/// Without one the handler uses [`DEFAULT_HEARTBEAT`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct HeartbeatConfig {
-    /// Time between ticks. Must be non-zero (tokio intervals panic on zero).
-    pub interval: Duration,
-}
-
-impl Default for HeartbeatConfig {
-    fn default() -> Self {
-        HeartbeatConfig { interval: DEFAULT_HEARTBEAT }
-    }
-}
-
 /// What the handler should do on a heartbeat tick.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tick {
@@ -92,10 +78,5 @@ mod tests {
             l.on_frame();
             assert_eq!(l.on_tick(), Tick::Ping);
         }
-    }
-
-    #[test]
-    fn default_interval_is_fifteen_seconds() {
-        assert_eq!(HeartbeatConfig::default().interval, Duration::from_secs(15));
     }
 }

@@ -13,4 +13,9 @@ view: PlayerView,
 /**
  * Public events, identical for every seat.
  */
-events: Array<Event>, };
+events: Array<Event>, 
+/**
+ * Milliseconds from send time until the pending human turn deadline fires (AD28);
+ * `None` when the pending turn is a safe/bot move or no human is on the clock.
+ */
+deadline_ms: number | null, };

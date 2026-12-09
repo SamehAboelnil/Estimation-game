@@ -1,5 +1,6 @@
 //! `cargo run -p soak -- --games 10 --clients 1` — see `docs/milestones/M6.md` (AD40).
 use clap::Parser;
+use soak::checks::check_metrics;
 use soak::client::{run_game, Opts};
 use soak::report::{summarize, GameReport};
 use std::sync::Arc;
@@ -20,7 +21,7 @@ struct Args {
     #[arg(long, default_value_t = 1)]
     parallel: usize,
     /// Server base URL.
-    #[arg(long, default_value = "http://localhost:8080")]
+    #[arg(long, default_value = "http://127.0.0.1:8080")]
     base_url: String,
     /// Milliseconds without a view before a stall is declared.
     #[arg(long, default_value_t = 5000)]
@@ -31,12 +32,15 @@ struct Args {
     /// Base RNG seed.
     #[arg(long, default_value_t = 1)]
     seed: u64,
-    /// Probability of dropping the socket before a decision (T5; not implemented yet).
+    /// Per-decision probability that a client drops its socket and rejoins.
     #[arg(long, default_value_t = 0.0)]
     drop: f64,
-    /// Round at which client 1 leaves (T5; not implemented yet).
+    /// Round at which client 1 (the second client) sends Leave; needs --clients >= 2.
     #[arg(long)]
     leave_at: Option<u8>,
+    /// Bearer token of `/metrics` (the server's `METRICS_TOKEN`); enables check 6 on a dedicated server.
+    #[arg(long, env = "METRICS_TOKEN")]
+    metrics_token: Option<String>,
 }
 
 async fn connect_db() -> Option<sqlx::PgPool> {
@@ -60,21 +64,35 @@ async fn main() -> std::process::ExitCode {
         eprintln!("--clients must be 1..=4");
         return std::process::ExitCode::from(2);
     }
-    if a.drop > 0.0 || a.leave_at.is_some() {
-        eprintln!("--drop and --leave-at are part of M6-T5 and not implemented yet");
+    if !(0.0..=1.0).contains(&a.drop) {
+        eprintln!("--drop must be a probability in 0..=1");
         return std::process::ExitCode::from(2);
     }
+    if let Some(r) = a.leave_at {
+        if a.clients < 2 || !(1..=18).contains(&r) {
+            eprintln!("--leave-at needs --clients >= 2 and a round in 1..=18");
+            return std::process::ExitCode::from(2);
+        }
+    }
+    let http = reqwest::Client::new();
     let db = connect_db().await;
     if db.is_none() {
         eprintln!("warning: persistence check (5) disabled");
     }
     let opts = Opts {
-        base_url: a.base_url,
+        base_url: a.base_url.clone(),
         stall_ms: a.stall_ms,
         game_timeout_s: a.game_timeout_s,
         clients: a.clients,
         seed: a.seed,
         db,
+        http: http.clone(),
+        drop: a.drop,
+        leave_at: a.leave_at,
+    };
+    let before = match &a.metrics_token {
+        Some(t) => scrape(&http, &a.base_url, t).await,
+        None => None,
     };
     let start = Instant::now();
     let sem = Arc::new(Semaphore::new(a.parallel.max(1)));
@@ -85,9 +103,10 @@ async fn main() -> std::process::ExitCode {
             let _permit = sem.acquire_owned().await;
             let r = run_game(&opts, i as u64).await;
             eprintln!(
-                "game {i}: finished={} failures={} {:.1}s",
+                "game {i}: finished={} failures={} audits={} {:.1}s",
                 r.finished,
                 r.failures.len(),
+                r.audits,
                 r.duration_s
             );
             for f in &r.failures {
@@ -103,14 +122,39 @@ async fn main() -> std::process::ExitCode {
             Err(e) => eprintln!("game task panicked: {e}"),
         }
     }
-    let summary = summarize(&reports, start.elapsed().as_secs_f64());
+    let mut summary = summarize(&reports, start.elapsed().as_secs_f64());
+    if let (Some(t), Some(before)) = (&a.metrics_token, &before) {
+        let started = reports.iter().filter(|r| r.room_id.is_some()).count();
+        let deadline = Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            let after = scrape(&http, &a.base_url, t).await.unwrap_or_default();
+            let f = check_metrics(before, &after, started, summary.finished);
+            if f.is_empty() || Instant::now() > deadline {
+                summary.metrics_failures = f;
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        }
+        summary.metrics_checked = true;
+    } else {
+        eprintln!("warning: metrics check (6) skipped (no --metrics-token / METRICS_TOKEN or scrape failed)");
+    }
     match serde_json::to_string_pretty(&summary) {
         Ok(s) => println!("{s}"),
         Err(e) => eprintln!("summary: {e}"),
     }
-    if summary.failed_games == 0 && reports.len() == a.games {
+    if summary.failed_games == 0 && summary.metrics_failures.is_empty() && reports.len() == a.games {
         std::process::ExitCode::SUCCESS
     } else {
         std::process::ExitCode::FAILURE
     }
+}
+
+/// Fetches `/metrics` with the bearer token; `None` if unreachable or not 200.
+async fn scrape(http: &reqwest::Client, base: &str, token: &str) -> Option<String> {
+    let resp = http.get(format!("{}/metrics", base.trim_end_matches('/'))).bearer_auth(token).send().await.ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    resp.text().await.ok()
 }

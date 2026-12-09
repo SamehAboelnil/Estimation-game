@@ -21,6 +21,8 @@ pub enum Check {
     Scores,
     /// The `games` row is missing, duplicated or different from the final result.
     Persistence,
+    /// `/metrics` disagrees with what the run did (check 6).
+    Metrics,
     /// The game could not be set up (register, create, join, connect).
     Setup,
 }
@@ -139,6 +141,13 @@ impl ScoreTracker {
         out
     }
 
+    /// Adopts the scores of a view; used after a rejoin, when the events in between were missed.
+    pub fn resync(&mut self, v: &PlayerView) {
+        if v.seats.len() == 4 {
+            self.scores = v.seats.iter().map(|s| s.score).collect();
+        }
+    }
+
     /// Checks the final result against the last `scores_after` (or unchanged scores).
     pub fn on_game_over(&self, f: &FinalResult) -> Vec<Failure> {
         if f.scores == self.scores {
@@ -192,6 +201,11 @@ impl FairnessTracker {
         if self.event_round.is_none() {
             self.event_round = Some(v.round);
         }
+    }
+
+    /// After a rejoin: events of the away period are lost, so continue from the view's round.
+    pub fn resync(&mut self, v: &PlayerView) {
+        self.event_round = Some(v.round);
     }
 
     /// Processes one public event.
@@ -286,6 +300,58 @@ impl FairnessTracker {
             )]
         }
     }
+}
+
+/// Sum of every sample of metric `name` (all label sets) in Prometheus text; `None` if absent.
+pub fn metric_sum(text: &str, name: &str) -> Option<f64> {
+    let mut found = false;
+    let mut sum = 0.0;
+    for line in text.lines().filter(|l| !l.starts_with('#')) {
+        let Some(rest) = line.strip_prefix(name) else { continue };
+        if !(rest.starts_with(' ') || rest.starts_with('{')) {
+            continue;
+        }
+        if let Some(v) = line.rsplit(' ').next().and_then(|v| v.parse::<f64>().ok()) {
+            found = true;
+            sum += v;
+        }
+    }
+    found.then_some(sum)
+}
+
+/// Check 6: compares two `/metrics` scrapes taken before and after a run on a dedicated server.
+/// `started`/`finished` are the games the run created and saw finish; the gauges must be back at 0.
+pub fn check_metrics(before: &str, after: &str, started: usize, finished: usize) -> Vec<Failure> {
+    let mut out = Vec::new();
+    let mut fail = |d: String| out.push(Failure::new(Check::Metrics, d));
+    let delta = |name: &str| metric_sum(after, name).unwrap_or(0.0) - metric_sum(before, name).unwrap_or(0.0);
+    // game_autopilot_seats only exists once a human seat has gone Away, so absent means 0.
+    for name in ["game_games_started_total", "game_games_finished_total", "game_decision_seconds_count", "game_rooms_active", "game_ws_connections"] {
+        if metric_sum(after, name).is_none() {
+            fail(format!("series {name} is missing"));
+        }
+    }
+    let (s, f) = (delta("game_games_started_total"), delta("game_games_finished_total"));
+    if s != started as f64 {
+        fail(format!("game_games_started_total rose by {s}, run started {started}"));
+    }
+    if f != finished as f64 {
+        fail(format!("game_games_finished_total rose by {f}, run finished {finished}"));
+    }
+    for name in ["game_stuck_total", "game_games_abandoned_total"] {
+        let d = delta(name);
+        if d != 0.0 {
+            fail(format!("{name} rose by {d}"));
+        }
+    }
+    for name in ["game_rooms_active", "game_ws_connections", "game_autopilot_seats"] {
+        if let Some(v) = metric_sum(after, name) {
+            if v != 0.0 {
+                fail(format!("{name} is {v} after the run, expected 0"));
+            }
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -471,5 +537,55 @@ mod tests {
         let mut t = FairnessTracker::new(seat(0));
         t.on_event(&Event::RoundVoid { round: 1, next_multiplier: 2 });
         assert_eq!(t.finish().len(), 1);
+    }
+
+    #[test]
+    fn resync_continues_from_the_view() {
+        let seed = [9u8; 32];
+        let hand = deal(seed)[0].clone();
+        let mut t = FairnessTracker::new(seat(0));
+        t.anchor(&view_for(0, 1, hand.clone(), None));
+        let v = view_for(0, 4, hand, None);
+        t.resync(&v);
+        t.on_event(&Event::TrickWon { trick: CompletedTrick { leader: seat(0), cards: vec![], winner: seat(1) }, number: 1 });
+        assert!(t.rounds.contains_key(&4), "tricks must be filed under the resynced round");
+        let mut s = ScoreTracker::default();
+        let mut v2 = v.clone();
+        for (i, seat) in v2.seats.iter_mut().enumerate() {
+            seat.score = 10 * i as i32;
+        }
+        s.resync(&v2);
+        assert_eq!(s.scores(), &[0, 10, 20, 30]);
+        assert!(s.check_view(&v2).is_empty());
+    }
+
+    const SCRAPE_BEFORE: &str = "game_games_started_total 5\ngame_games_finished_total 5\n";
+    fn scrape_after(started: u32, rooms: u32) -> String {
+        format!(
+            "# TYPE x counter\ngame_games_started_total {started}\ngame_games_finished_total {started}\n\
+             game_decision_seconds_count{{by=\"bot\"}} 7\ngame_decision_seconds_count{{by=\"safe\"}} 3\n\
+             game_rooms_active {rooms}\ngame_ws_connections 0\ngame_autopilot_seats 0\n"
+        )
+    }
+
+    #[test]
+    fn metric_sum_adds_label_sets_and_ignores_prefixes() {
+        let t = scrape_after(7, 0);
+        assert_eq!(metric_sum(&t, "game_decision_seconds_count"), Some(10.0));
+        assert_eq!(metric_sum(&t, "game_games_started_total"), Some(7.0));
+        assert_eq!(metric_sum(&t, "game_games"), None);
+        assert_eq!(metric_sum(&t, "game_stuck_total"), None);
+    }
+
+    #[test]
+    fn metrics_check_accepts_a_clean_run_and_flags_drift() {
+        assert!(check_metrics(SCRAPE_BEFORE, &scrape_after(7, 0), 2, 2).is_empty());
+        let f = check_metrics(SCRAPE_BEFORE, &scrape_after(7, 0), 3, 2);
+        assert!(f.iter().any(|f| f.detail.contains("started")), "{f:?}");
+        let f = check_metrics(SCRAPE_BEFORE, &scrape_after(7, 1), 2, 2);
+        assert!(f.iter().any(|f| f.detail.contains("game_rooms_active")), "{f:?}");
+        let stuck = format!("{}game_stuck_total 1\n", scrape_after(7, 0));
+        assert!(!check_metrics(SCRAPE_BEFORE, &stuck, 2, 2).is_empty());
+        assert!(!check_metrics(SCRAPE_BEFORE, "", 2, 2).is_empty());
     }
 }

@@ -31,6 +31,12 @@ pub struct Opts {
     pub seed: u64,
     /// Database for the persistence check, if configured.
     pub db: Option<PgPool>,
+    /// Shared HTTP client (one connection pool for the whole run).
+    pub http: reqwest::Client,
+    /// Per-decision probability that a soak client drops its socket and rejoins.
+    pub drop: f64,
+    /// Round at which the second soak client (index 1) leaves for good.
+    pub leave_at: Option<u8>,
 }
 
 #[derive(Deserialize)]
@@ -68,6 +74,8 @@ struct ClientOutcome {
     final_result: Option<FinalResult>,
     audits: u32,
     server_errors: u32,
+    left: bool,
+    drops: u32,
 }
 
 fn ws_url(base: &str, token: &str, room: Uuid) -> String {
@@ -79,6 +87,8 @@ fn ws_url(base: &str, token: &str, room: Uuid) -> String {
     } else {
         base.to_string()
     };
+    // tokio-tungstenite tries `::1` first and the Windows refusal takes ~2 s, long enough to miss round 1.
+    let ws = ws.replacen("//localhost", "//127.0.0.1", 1);
     format!("{ws}/ws?token={token}&room_id={room}")
 }
 
@@ -132,10 +142,55 @@ async fn setup(http: &reqwest::Client, o: &Opts) -> anyhow::Result<(Uuid, Vec<St
     Ok((room, tokens))
 }
 
-async fn play_client(url: String, seed: u64, stall_ms: u64) -> ClientOutcome {
-    let mut out = ClientOutcome { failures: vec![], final_result: None, audits: 0, server_errors: 0 };
-    let mut ws = match connect_async(&url).await {
-        Ok((ws, _)) => ws,
+/// True when a setup error means the bot-fill timer won the race for a seat.
+fn is_room_full(e: &anyhow::Error) -> bool {
+    let s = format!("{e:#}");
+    s.contains("ROOM_FULL") || s.contains("GAME_STARTED")
+}
+
+/// [`setup`] with up to three attempts on `ROOM_FULL`/`GAME_STARTED`; a retry is setup noise,
+/// not a failure (counted in `retries`).
+async fn setup_with_retry(http: &reqwest::Client, o: &Opts, retries: &mut u32) -> anyhow::Result<(Uuid, Vec<String>)> {
+    let mut attempt = 0;
+    loop {
+        match setup(http, o).await {
+            Err(e) if is_room_full(&e) && attempt < 3 => {
+                attempt += 1;
+                *retries += 1;
+            }
+            other => return other,
+        }
+    }
+}
+
+/// Per-client behaviour: random socket drops and an explicit Leave (M6-T5).
+#[derive(Clone, Copy, Debug, Default)]
+struct Plan {
+    /// Probability of dropping the socket instead of sending an action.
+    drop: f64,
+    /// Round at which this client sends Leave.
+    leave_at: Option<u8>,
+}
+
+type Ws = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+
+/// Opens the socket, retrying briefly (a rejoin right after a drop can race the server).
+async fn open_ws(url: &str) -> Result<Ws, String> {
+    let mut last = String::new();
+    for _ in 0..5 {
+        match connect_async(url).await {
+            Ok((ws, _)) => return Ok(ws),
+            Err(e) => last = e.to_string(),
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    Err(last)
+}
+
+async fn play_client(url: String, seed: u64, stall_ms: u64, plan: Plan) -> ClientOutcome {
+    let mut out = ClientOutcome { failures: vec![], final_result: None, audits: 0, server_errors: 0, left: false, drops: 0 };
+    let mut ws = match open_ws(&url).await {
+        Ok(ws) => ws,
         Err(e) => {
             out.failures.push(Failure::new(Check::Setup, format!("ws connect: {e}")));
             return out;
@@ -148,6 +203,7 @@ async fn play_client(url: String, seed: u64, stall_ms: u64) -> ClientOutcome {
     let mut fair: Option<FairnessTracker> = None;
     let mut ticker = tokio::time::interval(Duration::from_millis(200));
     let mut ticks = 0u32;
+    let mut resync = false;
     loop {
         tokio::select! {
             _ = ticker.tick() => {
@@ -178,6 +234,12 @@ async fn play_client(url: String, seed: u64, stall_ms: u64) -> ClientOutcome {
                         stall.on_view(clock.now_ms());
                         let f = fair.get_or_insert_with(|| FairnessTracker::new(vm.view.seat));
                         f.anchor(&vm.view);
+                        if resync && vm.events.is_empty() {
+                            // First view after a rejoin: events of the away period are gone.
+                            f.resync(&vm.view);
+                            scores.resync(&vm.view);
+                        }
+                        resync = false;
                         let mut over = false;
                         for ev in &vm.events {
                             out.failures.extend(f.on_event(ev));
@@ -201,8 +263,27 @@ async fn play_client(url: String, seed: u64, stall_ms: u64) -> ClientOutcome {
                             out.audits = f.reveals();
                             return out;
                         }
+                        if plan.leave_at.is_some_and(|r| vm.view.round >= r) {
+                            let _ = ws.send(Message::Text(json!({"type": "Leave"}).to_string())).await;
+                            let _ = ws.close(None).await;
+                            out.left = true;
+                            return out;
+                        }
                         if let Some(action) = ai::decide(&vm.view, &mut rng) {
-                            if let Err(e) = send_act(&mut ws, &action).await {
+                            if plan.drop > 0.0 && rng.gen_bool(plan.drop.min(1.0)) {
+                                let _ = ws.close(None).await;
+                                out.drops += 1;
+                                tokio::time::sleep(Duration::from_millis(rng.gen_range(100..1500))).await;
+                                ws = match open_ws(&url).await {
+                                    Ok(w) => w,
+                                    Err(e) => {
+                                        out.failures.push(Failure::new(Check::Setup, format!("rejoin: {e}")));
+                                        return out;
+                                    }
+                                };
+                                stall = StallDetector::new(stall_ms);
+                                resync = true;
+                            } else if let Err(e) = send_act(&mut ws, &action).await {
                                 out.failures.push(Failure::new(Check::Stall, format!("send failed: {e}")));
                                 return out;
                             }
@@ -269,9 +350,9 @@ async fn check_persistence(pool: &PgPool, room: Uuid, fr: &FinalResult) -> Vec<F
 /// Plays one full game (one private room) and returns its report.
 pub async fn run_game(o: &Opts, index: u64) -> GameReport {
     let start = Instant::now();
-    let mut rep = GameReport { room_id: None, finished: false, failures: vec![], duration_s: 0.0, audits: 0, server_errors: 0 };
-    let http = reqwest::Client::new();
-    let (room, tokens) = match setup(&http, o).await {
+    let mut rep = GameReport { room_id: None, finished: false, failures: vec![], duration_s: 0.0, audits: 0, server_errors: 0, drops: 0, leaves: 0, setup_retries: 0 };
+    let http = o.http.clone();
+    let (room, tokens) = match setup_with_retry(&http, o, &mut rep.setup_retries).await {
         Ok(x) => x,
         Err(e) => {
             rep.failures.push(Failure::new(Check::Setup, format!("{e:#}")));
@@ -282,7 +363,8 @@ pub async fn run_game(o: &Opts, index: u64) -> GameReport {
     rep.room_id = Some(room);
     let seed_base = o.seed.wrapping_add(index.wrapping_mul(1000));
     let clients = tokens.iter().enumerate().map(|(i, t)| {
-        play_client(ws_url(&o.base_url, t, room), seed_base.wrapping_add(i as u64), o.stall_ms)
+        let plan = Plan { drop: o.drop, leave_at: if i == 1 { o.leave_at } else { None } };
+        play_client(ws_url(&o.base_url, t, room), seed_base.wrapping_add(i as u64), o.stall_ms, plan)
     });
     let outcomes = match timeout(Duration::from_secs(o.game_timeout_s), futures_util::future::join_all(clients)).await {
         Ok(v) => v,
@@ -297,12 +379,14 @@ pub async fn run_game(o: &Opts, index: u64) -> GameReport {
         rep.failures.extend(oc.failures);
         rep.audits += oc.audits;
         rep.server_errors += oc.server_errors;
+        rep.drops += oc.drops;
+        rep.leaves += usize::from(oc.left);
         if let Some(f) = oc.final_result {
             finals.push(f);
         }
     }
     rep.duration_s = start.elapsed().as_secs_f64();
-    rep.finished = finals.len() == o.clients;
+    rep.finished = finals.len() + rep.leaves == o.clients;
     if let Some(first) = finals.first() {
         if finals.iter().any(|f| f != first) {
             rep.failures.push(Failure::new(Check::Scores, "clients disagree on the final result"));
@@ -321,8 +405,14 @@ mod tests {
     #[test]
     fn ws_url_maps_scheme() {
         let id = Uuid::nil();
-        assert_eq!(ws_url("http://localhost:8080/", "T", id), format!("ws://localhost:8080/ws?token=T&room_id={id}"));
+        assert_eq!(ws_url("http://localhost:8080/", "T", id), format!("ws://127.0.0.1:8080/ws?token=T&room_id={id}"));
         assert_eq!(ws_url("https://x.io", "T", id), format!("wss://x.io/ws?token=T&room_id={id}"));
+    }
+
+    #[test]
+    fn room_full_is_recognised_for_retry() {
+        assert!(is_room_full(&anyhow!("join room: HTTP 409 Conflict: {{\"code\":\"ROOM_FULL\"}}")));
+        assert!(!is_room_full(&anyhow!("join room: HTTP 401")));
     }
 
     #[test]

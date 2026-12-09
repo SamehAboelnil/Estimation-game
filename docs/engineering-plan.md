@@ -25,6 +25,20 @@ bot at once (AD27, AD33), Redis action log + `replay` (AD29), heartbeat (AD30), 
 - `cargo fmt --check` is still non-blocking in CI (no local rustfmt; AD7).
 - Action-log writes on a Redis without streams fail per record (logged, non-fatal).
 
+**M6-T5 soak acceptance (2026-12-10, local debug build, `ROOM_TIMINGS=fast`, Redis 3.0):**
+
+| Run | Command | Finished | Stalls | Disputes | p50 / p95 | Notes |
+|---|---|---|---|---|---|---|
+| Bot-only | `soak --games 100 --clients 1 --parallel 10` | 100/100 | 0 | 0 | 41.5 s / 46.3 s | 1800 commit-reveal audits (18 per game); `/metrics` check clean; no panics in server stderr |
+| Mixed | `soak --games 20 --clients 3 --parallel 10 --drop 0.02 --leave-at 9` | 20/20 | 0 | 0 | 38.4 s / 47.5 s | 237 drop-and-rejoin, 20 Leave (client 1, round 9), 720 audits (36 per game, the leaver is not audited); `/metrics` check clean (started/finished deltas, no stuck/abandoned, gauges back to 0); server run with `RUST_BACKTRACE=1`, no "panicked at" |
+
+Fixes found by the soak: (1) the 178-of-180 audit count was harness-side: `localhost` made
+tokio-tungstenite try `::1` first (about 2 s refusal on Windows), so the client connected after
+round 1 was already played by its Away seat; the harness now uses `127.0.0.1`. Engine/server
+emit `DealRevealed` for every round, void included. (2) The Redis action-log writer reopened a
+connection after every failed `XADD` (Redis 3.0 has no streams), exhausting Windows ephemeral
+ports after ~35 games; it now reconnects only on I/O errors.
+
 **Local-environment caveats:**
 - Local Redis is the Windows 3.0 port (no streams). `action_log_tests` skips locally with a
   `SKIPPED` line and **fails** when env `CI` is set; CI runs `redis:7`. The live server logs an

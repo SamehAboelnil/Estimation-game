@@ -19,6 +19,12 @@ pub struct GameReport {
     pub audits: u32,
     /// `Error` frames the server sent (informational).
     pub server_errors: u32,
+    /// Socket drops followed by a rejoin (summed over clients).
+    pub drops: u32,
+    /// Clients that sent Leave.
+    pub leaves: usize,
+    /// Setup attempts repeated because the room filled with bots first.
+    pub setup_retries: u32,
 }
 
 /// Aggregate of a whole run, printed as JSON on stdout.
@@ -40,12 +46,22 @@ pub struct Summary {
     pub audits: u32,
     /// Server `Error` frames received.
     pub server_errors: u32,
+    /// Socket drops followed by a rejoin.
+    pub drops: u32,
+    /// Clients that left for good.
+    pub leaves: usize,
+    /// Setup retries after `ROOM_FULL`.
+    pub setup_retries: u32,
     /// Median game duration in seconds.
     pub p50_s: f64,
     /// 95th percentile game duration in seconds.
     pub p95_s: f64,
     /// Wall time of the run in seconds.
     pub wall_s: f64,
+    /// Whether the `/metrics` check (6) ran.
+    pub metrics_checked: bool,
+    /// Failed `/metrics` checks.
+    pub metrics_failures: Vec<Failure>,
 }
 
 /// Nearest-rank percentile of `sorted` (ascending); 0 for an empty slice.
@@ -79,9 +95,14 @@ pub fn summarize(reports: &[GameReport], wall_s: f64) -> Summary {
         failed_games: reports.iter().filter(|r| !r.failures.is_empty() || !r.finished).count(),
         audits: reports.iter().map(|r| r.audits).sum(),
         server_errors: reports.iter().map(|r| r.server_errors).sum(),
+        drops: reports.iter().map(|r| r.drops).sum(),
+        leaves: reports.iter().map(|r| r.leaves).sum(),
+        setup_retries: reports.iter().map(|r| r.setup_retries).sum(),
         p50_s: percentile(&durations, 50.0),
         p95_s: percentile(&durations, 95.0),
         wall_s,
+        metrics_checked: false,
+        metrics_failures: vec![],
     }
 }
 
@@ -90,7 +111,7 @@ mod tests {
     use super::*;
 
     fn rep(finished: bool, failures: Vec<Failure>, d: f64) -> GameReport {
-        GameReport { room_id: None, finished, failures, duration_s: d, audits: 18, server_errors: 0 }
+        GameReport { room_id: None, finished, failures, duration_s: d, audits: 18, server_errors: 0, drops: 0, leaves: 0, setup_retries: 0 }
     }
 
     #[test]

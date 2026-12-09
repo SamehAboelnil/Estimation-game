@@ -193,7 +193,11 @@ pub fn spawn_log_writer(client: redis::Client) -> LogSender {
                 .await;
             if let Err(e) = res {
                 tracing::error!(error = %e, "action log write failed");
-                conn = None;
+                // Reconnect only when the socket is gone; a rejected command (e.g. Redis 3.0 has no
+                // XADD) must not open a new connection per entry and exhaust local ports.
+                if e.is_io_error() || e.is_connection_dropped() {
+                    conn = None;
+                }
             }
         }
     });

@@ -15,6 +15,8 @@ pub struct Config {
     #[allow(dead_code)]
     pub fcm_server_key: String,
     pub port: u16,
+    /// Bearer token for `GET /metrics`; the endpoint is disabled when unset.
+    pub metrics_token: Option<String>,
 }
 
 impl Config {
@@ -36,6 +38,7 @@ impl Config {
                 .unwrap_or_else(|_| "8080".into())
                 .parse()
                 .expect("PORT must be a number"),
+            metrics_token: env::var("METRICS_TOKEN").ok().filter(|t| !t.is_empty()),
         }
     }
 }
@@ -57,6 +60,7 @@ impl Config {
             revenuecat_api_key: String::new(),
             fcm_server_key: String::new(),
             port: 8080,
+            metrics_token: None,
         }
     }
 }

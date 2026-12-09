@@ -17,6 +17,8 @@ pub struct AppState {
     /// Action log writer handed to every spawned room.
     pub log: LogSender,
     pub cfg: Config,
+    /// Prometheus handle; `None` when no recorder is installed.
+    pub metrics: Option<metrics_exporter_prometheus::PrometheusHandle>,
 }
 
 #[cfg(test)]
@@ -41,6 +43,7 @@ impl AppState {
             recorder,
             log,
             cfg,
+            metrics: None,
         }
     }
 }

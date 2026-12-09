@@ -91,6 +91,7 @@ async fn handle_socket(
         return reject(socket, "NOT_IN_ROOM", "you do not hold a seat in this room").await;
     }
 
+    let _ws_count = crate::metrics::WsGuard::open();
     let (mut ws_tx, mut ws_rx) = socket.split();
 
     // Writer: ends when the actor drops its sender (e.g. a newer connection replaced this one).

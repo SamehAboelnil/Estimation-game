@@ -89,6 +89,25 @@ pub(super) struct Actor {
     left_early: [bool; 4],
     /// Seats whose human explicitly left mid-game; they cannot return (D27, AD32).
     left: [bool; 4],
+    /// Autopilot seats already added to `game_autopilot_seats` by this actor.
+    autopilot_reported: i64,
+    /// True once `run` counted this room in `game_rooms_active`.
+    counted: bool,
+}
+
+/// Zeroes this room's share of the gauges and counts an abandoned game when the actor ends.
+impl Drop for Actor {
+    fn drop(&mut self) {
+        if self.autopilot_reported != 0 {
+            crate::metrics::autopilot_delta(-self.autopilot_reported);
+        }
+        if self.counted {
+            crate::metrics::room_delta(-1);
+            if self.status == RoomStatus::InProgress {
+                crate::metrics::game_abandoned();
+            }
+        }
+    }
 }
 
 fn protocol_error(code: &str, message: &str) -> ServerMsg {
@@ -129,6 +148,8 @@ impl Actor {
             last_phrase: [None; 4],
             left_early: [false; 4],
             left: [false; 4],
+            autopilot_reported: 0,
+            counted: false,
         };
         (actor, summary_rx)
     }
@@ -138,6 +159,8 @@ impl Actor {
     }
 
     pub(super) async fn run(mut self) {
+        self.counted = true;
+        crate::metrics::room_delta(1);
         loop {
             let next = self.next_wake();
             tokio::select! {
@@ -153,11 +176,29 @@ impl Actor {
                     self.on_wake(wake);
                 }
             }
+            self.sync_autopilot();
             if self.should_exit() {
                 break;
             }
         }
         self.deps.registry.write().await.remove(&self.cfg.id);
+    }
+
+    /// Reports the change in human seats not under their player's control (AD39).
+    fn sync_autopilot(&mut self) {
+        let now = if self.status == RoomStatus::InProgress {
+            self.seats
+                .iter()
+                .zip(self.controllers.iter())
+                .filter(|(o, c)| matches!(o, Occupant::Human(_)) && **c != Controller::Human)
+                .count() as i64
+        } else {
+            0
+        };
+        if now != self.autopilot_reported {
+            crate::metrics::autopilot_delta(now - self.autopilot_reported);
+            self.autopilot_reported = now;
+        }
     }
 
     /// The earliest of the single turn/lobby timer and the derived Takeover deadlines.
@@ -353,6 +394,10 @@ impl Actor {
     fn apply_and_broadcast(&mut self, seat: Seat, action: Action, by: ActBy) -> Result<(), GameError> {
         let Some(game) = self.game.as_mut() else { return Ok(()) };
         let events = game.apply(seat, action)?;
+        crate::metrics::decision(
+            by,
+            Instant::now().saturating_duration_since(self.turn_ready).as_secs_f64(),
+        );
         // Logged before the broadcast (AD29); only successful actions get here.
         self.log(LogEntry::Act { seat, action, by });
         self.after_change(events);
@@ -456,6 +501,11 @@ impl Actor {
         let Some(game) = self.game.as_ref() else { return };
         let Some(seat) = game.to_act() else { return };
         let i = seat.index();
+        match kind {
+            TurnKind::Deadline => crate::metrics::timeout(crate::metrics::TimeoutReason::Deadline),
+            TurnKind::Safe => crate::metrics::timeout(crate::metrics::TimeoutReason::Away),
+            TurnKind::Bot => {}
+        }
         let by = if kind == TurnKind::Bot { ActBy::Bot } else { ActBy::Safe };
         let chosen = match kind {
             TurnKind::Deadline | TurnKind::Safe => game.safe_action(seat),
@@ -477,9 +527,13 @@ impl Actor {
             Some(a) => {
                 if let Err(e) = self.apply_and_broadcast(seat, a, ActBy::Safe) {
                     tracing::error!(error = %e, seat = i, "safe action failed; game is stuck");
+                    crate::metrics::game_stuck();
                 }
             }
-            None => tracing::error!(seat = i, "safe action failed; game is stuck"),
+            None => {
+                tracing::error!(seat = i, "safe action failed; game is stuck");
+                crate::metrics::game_stuck();
+            }
         }
     }
 
@@ -504,6 +558,7 @@ impl Actor {
             return;
         }
         self.status = RoomStatus::Finished;
+        crate::metrics::game_finished();
         self.timer = None;
         let seats = self
             .seats
@@ -598,6 +653,7 @@ impl Actor {
             };
         }
         self.game = Some(game);
+        crate::metrics::game_started();
         self.status = RoomStatus::InProgress;
         self.started_at = Some(Utc::now());
         self.timer = None;

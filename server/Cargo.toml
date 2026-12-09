@@ -31,6 +31,8 @@ rand_chacha = "0.3"
 ts-rs = { version = "10.1", features = ["uuid-impl"] }
 base64 = "0.21"
 tokio-util = { version = "0.7", features = ["rt"] }
+metrics = "0.25"
+metrics-exporter-prometheus = { version = "0.19", default-features = false }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }

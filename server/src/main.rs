@@ -35,6 +35,18 @@ async fn main() {
         .expect("Redis PING failed");
     tracing::info!("Connected to Redis");
 
+    let metrics = cfg.metrics_token.as_ref().map(|_| {
+        use metrics_exporter_prometheus::{Matcher, PrometheusBuilder};
+        PrometheusBuilder::new()
+            .set_buckets_for_metric(
+                Matcher::Full(server::metrics::DECISION_SECONDS.into()),
+                &server::metrics::DECISION_BUCKETS,
+            )
+            .expect("valid histogram buckets")
+            .install_recorder()
+            .expect("Failed to install metrics recorder")
+    });
+
     let recorder = spawn_recorder(pool.clone());
     let log = spawn_log_writer(redis.clone());
     server::jobs::spawn_purge_job(pool.clone());
@@ -46,6 +58,7 @@ async fn main() {
         recorder,
         log,
         cfg: cfg.clone(),
+        metrics,
     };
 
     let app = create_app(state);

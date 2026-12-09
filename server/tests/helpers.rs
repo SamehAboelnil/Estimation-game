@@ -88,6 +88,15 @@ impl TestApp {
 
     /// Like `spawn`, with explicit room timings.
     pub async fn spawn_with(timings: RoomTimings) -> Self {
+        Self::spawn_full(timings, None, None).await
+    }
+
+    /// Like `spawn_with`, with an optional metrics handle and bearer token for `/metrics`.
+    pub async fn spawn_full(
+        timings: RoomTimings,
+        metrics: Option<metrics_exporter_prometheus::PrometheusHandle>,
+        metrics_token: Option<String>,
+    ) -> Self {
         let db = test_pool().await;
 
         let redis_url = test_redis_url();
@@ -113,7 +122,9 @@ impl TestApp {
                 revenuecat_api_key: String::new(),
                 fcm_server_key: String::new(),
                 port,
+                metrics_token,
             },
+            metrics,
         };
 
         tokio::spawn(async move {

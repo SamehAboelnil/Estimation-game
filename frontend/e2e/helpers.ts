@@ -80,9 +80,9 @@ export async function playRoundToScoreboard(page: Page, budgetMs = 120_000): Pro
       continue
     }
     if (id.startsWith('hand-card-')) {
-      // Fanned cards overlap and hover-lift, so geometry-based clicks are flaky; the card's own
-      // onClick handler is what the game listens to, so dispatch the click on it directly.
-      await page.getByTestId(id).locator('> *').first().dispatchEvent('click', undefined, { timeout: 2_000 }).catch(() => undefined)
+      // Real pointer click (AD42): Playwright's hit-target check proves a human could click this
+      // card. A transient miss (the hand re-rendered under the pointer) is retried by the loop.
+      await page.getByTestId(id).click({ timeout: 2_000 }).catch(() => undefined)
     } else if (id.startsWith('est-num-')) {
       await page.getByTestId(id).click({ timeout: 2_000 }).catch(() => undefined)
       await page.getByTestId('est-confirm').click({ timeout: 2_000 }).catch(() => undefined)

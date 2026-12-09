@@ -12,8 +12,9 @@ async function request<T>(
   if (token) headers['Authorization'] = `Bearer ${token}`
 
   const res = await fetch(BASE + path, {
-    headers: { ...headers, ...(init?.headers as Record<string, string>) },
     ...init,
+    // After ...init so a caller-supplied headers object can never drop Authorization.
+    headers: { ...headers, ...(init?.headers as Record<string, string>) },
   })
   const text = await res.text()
   if (!text)

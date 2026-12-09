@@ -28,3 +28,13 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
 export function getGameSettings(): GameSettings {
   return { ...DEFAULT_GAME_SETTINGS }
 }
+
+/** Milliseconds a new round's hand is previewed before the first decision (VITE_PREVIEW_MS overrides). */
+function readPreviewMs(): number {
+  const raw: unknown = import.meta.env.VITE_PREVIEW_MS
+  const n = typeof raw === 'string' ? Number(raw) : Number.NaN
+  return Number.isFinite(n) && n >= 0 ? n : 10_000
+}
+export const PREVIEW_MS: number = readPreviewMs()
+/** Milliseconds the finished trick stays on the table after TrickWon. */
+export const SWEEP_MS = 1_500

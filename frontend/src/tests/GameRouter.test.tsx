@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { GameRouter } from '../components/GameRouter'
 import { useRoomStore } from '../store/roomStore'
 import { useTableStore } from '../store/tableStore'
@@ -24,8 +25,11 @@ beforeEach(() => {
 describe('GameRouter (switch on uiPhaseOf)', () => {
   it('connecting before any RoomState', async () => {
     await seedTable(null, null)
-    render(<GameRouter />)
+    render(<MemoryRouter><GameRouter /></MemoryRouter>)
     expect(screen.getByTestId('connecting')).toBeTruthy()
+    useRoomStore.setState({ roomId: 'r9' })
+    fireEvent.click(screen.getByTestId('connecting-home'))
+    expect(useRoomStore.getState().roomId).toBeNull()
   })
 
   it('Waiting -> WaitingTable; host sees the InviteTable first', async () => {

@@ -12,7 +12,7 @@ import type { RoundResult } from '../types/generated/RoundResult'
 vi.mock('../components/ChatPanel', () => ({ ChatPanel: () => null }))
 vi.mock('../lib/sounds', () => ({ playSound: vi.fn(), resumeAudio: vi.fn() }))
 
-const names = ['Ann', 'Bot', 'Bot', 'Bot']
+const names = ['Ann', 'Bot 2', 'Bot 3', 'Bot 4']
 
 beforeEach(() => {
   useRoomStore.setState({ phase: 'joined', isHost: false })

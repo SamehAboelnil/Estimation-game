@@ -2,8 +2,9 @@ import type { ClientMsg } from '../types/generated/ClientMsg'
 import type { ServerMsg } from '../types/generated/ServerMsg'
 import type { GameTransport, TransportStatus } from './GameTransport'
 
-const MAX_RETRIES = 5
 const BASE_RETRY_MS = 1000
+/** Reconnect delay ceiling: 1, 2, 4, 8, then every 10 s (AD48). Reconnect never gives up. */
+export const MAX_RETRY_MS = 10_000
 const SERVER_TYPES = ['RoomState', 'View', 'Error', 'Phrase']
 
 /** Narrowing guard for frames from the server. */
@@ -28,7 +29,8 @@ export interface SocketLike {
 export interface WsTransportOptions {
   baseUrl: string
   roomId: string
-  token: string
+  /** Called before every connection attempt (access tokens expire); null counts as a failed attempt. */
+  getToken: () => Promise<string | null>
   WebSocketImpl?: new (url: string) => SocketLike
 }
 
@@ -42,6 +44,9 @@ export class WsTransport implements GameTransport {
   private retries = 0
   private retryTimer: ReturnType<typeof setTimeout> | null = null
   private closedByUser = false
+  /** Bumped by close(); an attempt whose token arrives after a close is discarded. */
+  private generation = 0
+  private pending = false
   private readonly msgHandlers = new Set<(m: ServerMsg) => void>()
   private readonly statusHandlers = new Set<(s: TransportStatus) => void>()
 
@@ -49,12 +54,12 @@ export class WsTransport implements GameTransport {
     this.o = o
   }
 
-  /** Connects (idempotent while a socket exists). */
+  /** Connects (idempotent while a socket exists or a token is being fetched). */
   open(): void {
-    if (this.socket !== null) return
+    if (this.socket !== null || this.pending) return
     this.closedByUser = false
     this.setStatus('connecting')
-    this.connect()
+    void this.attempt()
   }
 
   /** Sends a client message when the socket is open. */
@@ -79,6 +84,8 @@ export class WsTransport implements GameTransport {
   /** Closes for good: no further reconnects. */
   close(): void {
     this.closedByUser = true
+    this.generation += 1
+    this.pending = false
     if (this.retryTimer !== null) clearTimeout(this.retryTimer)
     this.retryTimer = null
     const s = this.socket
@@ -94,14 +101,43 @@ export class WsTransport implements GameTransport {
     this.statusHandlers.forEach((h) => h(s))
   }
 
-  private url(): string {
+  private url(token: string): string {
     const base = this.o.baseUrl.replace(/^http/, 'ws').replace(/\/$/, '')
-    return `${base}/ws?token=${encodeURIComponent(this.o.token)}&room_id=${encodeURIComponent(this.o.roomId)}`
+    return `${base}/ws?token=${encodeURIComponent(token)}&room_id=${encodeURIComponent(this.o.roomId)}`
   }
 
-  private connect(): void {
+  /** Fetches a fresh token, then opens a socket; any failure schedules the next attempt. */
+  private async attempt(): Promise<void> {
+    const gen = this.generation
+    this.pending = true
+    let token: string | null = null
+    try {
+      token = await this.o.getToken()
+    } catch {
+      token = null
+    }
+    if (gen !== this.generation) return // closed meanwhile
+    this.pending = false
+    if (token === null) {
+      this.scheduleRetry()
+      return
+    }
+    this.connect(token)
+  }
+
+  private scheduleRetry(): void {
+    const delay = Math.min(BASE_RETRY_MS * 2 ** Math.min(this.retries, 30), MAX_RETRY_MS)
+    this.retries += 1
+    this.setStatus('reconnecting')
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null
+      void this.attempt()
+    }, delay)
+  }
+
+  private connect(token: string): void {
     const ws: SocketLike =
-      this.o.WebSocketImpl !== undefined ? new this.o.WebSocketImpl(this.url()) : new WebSocket(this.url())
+      this.o.WebSocketImpl !== undefined ? new this.o.WebSocketImpl(this.url(token)) : new WebSocket(this.url(token))
     this.socket = ws
     ws.onopen = () => {
       this.retries = 0
@@ -115,23 +151,17 @@ export class WsTransport implements GameTransport {
       } catch {
         return
       }
-      if (isServerMsg(parsed)) this.msgHandlers.forEach((h) => h(parsed))
+      if (isServerMsg(parsed)) {
+        this.msgHandlers.forEach((h) => h(parsed))
+        // The room is gone or not ours: reconnecting can never help (AD48).
+        if (parsed.type === 'Error' && parsed.payload.code === 'NOT_IN_ROOM') this.close()
+      }
     }
     ws.onerror = () => ws.close()
     ws.onclose = () => {
       this.socket = null
       if (this.closedByUser) return
-      if (this.retries >= MAX_RETRIES) {
-        this.setStatus('closed')
-        return
-      }
-      const delay = BASE_RETRY_MS * 2 ** this.retries
-      this.retries += 1
-      this.setStatus('reconnecting')
-      this.retryTimer = setTimeout(() => {
-        this.retryTimer = null
-        this.connect()
-      }, delay)
+      this.scheduleRetry()
     }
   }
 }

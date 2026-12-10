@@ -271,3 +271,302 @@ describe('clearError', () => {
     expect(useAuthStore.getState().error).toBeNull();
   });
 });
+
+// ── session restore (#12) ────────────────────────────────────────────────────
+
+describe('session restore', () => {
+  function route(handlers: Record<string, () => { status: number; body?: object } | Promise<never>>) {
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const path = new URL(url, 'http://x').pathname;
+      calls.push(path);
+      const h = handlers[path];
+      if (!h) throw new Error(`unexpected ${path}`);
+      const r = await h();
+      return { ok: r.status >= 200 && r.status < 300, status: r.status, json: async () => r.body ?? {} };
+    }));
+    return calls;
+  }
+  const okRefresh = () => ({ status: 200, body: { data: { access_token: makeFakeJwt(), refresh_token: 'rt-new' } } });
+  const okMe = () => ({ status: 200, body: { data: FAKE_USER } });
+
+  it('is not ready while a stored token is being exchanged, and ready without one', async () => {
+    useAuthStore.setState({ sessionReady: true });
+    localStorage.setItem('refresh_token', 'rt-old');
+    route({ '/auth/refresh': okRefresh, '/auth/me': okMe });
+    const p = useAuthStore.getState().loadFromStorage();
+    expect(useAuthStore.getState().sessionReady).toBe(false);
+    await p;
+    const s = useAuthStore.getState();
+    expect(s.sessionReady).toBe(true);
+    expect(s.user).toEqual(FAKE_USER);
+    expect(localStorage.getItem('refresh_token')).toBe('rt-new');
+
+    localStorage.clear();
+    useAuthStore.setState({ user: null, sessionReady: false });
+    await useAuthStore.getState().loadFromStorage();
+    expect(useAuthStore.getState().sessionReady).toBe(true);
+    expect(useAuthStore.getState().user).toBeNull();
+  });
+
+  it('StrictMode double restore exchanges the rotating token once', async () => {
+    localStorage.setItem('refresh_token', 'rt-old');
+    const calls = route({ '/auth/refresh': okRefresh, '/auth/me': okMe });
+    await Promise.all([useAuthStore.getState().loadFromStorage(), useAuthStore.getState().loadFromStorage()]);
+    expect(calls.filter((c) => c === '/auth/refresh')).toHaveLength(1);
+    expect(useAuthStore.getState().user).toEqual(FAKE_USER);
+  });
+
+  it('concurrent refreshes share one exchange and both succeed', async () => {
+    localStorage.setItem('refresh_token', 'rt-old');
+    const calls = route({ '/auth/refresh': okRefresh });
+    const [a, b] = await Promise.all([useAuthStore.getState().refreshAccessToken(), useAuthStore.getState().refreshAccessToken()]);
+    expect(a).toBeTruthy();
+    expect(b).toBe(a);
+    expect(calls).toHaveLength(1);
+    expect(localStorage.getItem('refresh_token')).toBe('rt-new');
+  });
+
+  it('a refused token signs out and clears storage', async () => {
+    localStorage.setItem('refresh_token', 'rt-old');
+    route({ '/auth/refresh': () => ({ status: 401 }) });
+    await useAuthStore.getState().loadFromStorage();
+    const s = useAuthStore.getState();
+    expect(s.user).toBeNull();
+    expect(s.sessionReady).toBe(true);
+    expect(s.sessionUnreachable).toBe(false);
+    expect(localStorage.getItem('refresh_token')).toBeNull();
+  });
+
+  it('a network failure keeps the token and flags the server as unreachable', async () => {
+    localStorage.setItem('refresh_token', 'rt-old');
+    route({ '/auth/refresh': () => Promise.reject(new TypeError('Failed to fetch')) });
+    await useAuthStore.getState().loadFromStorage();
+    const s = useAuthStore.getState();
+    expect(s.user).toBeNull();
+    expect(s.sessionReady).toBe(true);
+    expect(s.sessionUnreachable).toBe(true);
+    expect(localStorage.getItem('refresh_token')).toBe('rt-old');
+  });
+
+  it('a 5xx on refresh is transient, not a refusal', async () => {
+    localStorage.setItem('refresh_token', 'rt-old');
+    route({ '/auth/refresh': () => ({ status: 503 }) });
+    await useAuthStore.getState().loadFromStorage();
+    expect(useAuthStore.getState().sessionUnreachable).toBe(true);
+    expect(localStorage.getItem('refresh_token')).toBe('rt-old');
+  });
+
+  it('a failed /auth/me: 500 keeps the session for retry, 401 signs out', async () => {
+    localStorage.setItem('refresh_token', 'rt-old');
+    route({ '/auth/refresh': okRefresh, '/auth/me': () => ({ status: 500 }) });
+    await useAuthStore.getState().loadFromStorage();
+    expect(useAuthStore.getState().sessionUnreachable).toBe(true);
+    expect(useAuthStore.getState().user).toBeNull();
+    expect(localStorage.getItem('refresh_token')).toBe('rt-new');
+
+    route({ '/auth/refresh': okRefresh, '/auth/me': () => ({ status: 401 }) });
+    await useAuthStore.getState().loadFromStorage();
+    expect(useAuthStore.getState().sessionUnreachable).toBe(false);
+    expect(localStorage.getItem('refresh_token')).toBeNull();
+  });
+});
+
+describe('getFreshAccessToken and timeouts', () => {
+  it('returns the token when more than 30 s remain, or when its expiry is unknown', async () => {
+    const f = vi.fn();
+    vi.stubGlobal('fetch', f);
+    const tok = makeFakeJwt(600);
+    useAuthStore.setState({ accessToken: tok });
+    expect(await useAuthStore.getState().getFreshAccessToken()).toBe(tok);
+    useAuthStore.setState({ accessToken: 'opaque' });
+    expect(await useAuthStore.getState().getFreshAccessToken()).toBe('opaque');
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it('refreshes when 30 s or less remain, and returns null if that fails', async () => {
+    localStorage.setItem('refresh_token', 'rt-old');
+    useAuthStore.setState({ accessToken: makeFakeJwt(20) });
+    const fresh = makeFakeJwt(900);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ data: { access_token: fresh, refresh_token: 'rt-new' } }) }));
+    expect(await useAuthStore.getState().getFreshAccessToken()).toBe(fresh);
+
+    useAuthStore.setState({ accessToken: makeFakeJwt(5) });
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')));
+    expect(await useAuthStore.getState().getFreshAccessToken()).toBeNull();
+    expect(localStorage.getItem('refresh_token')).toBe('rt-new');
+  });
+
+  it('a refresh that never answers is aborted after 8 s and counts as unreachable', async () => {
+    vi.useFakeTimers();
+    try {
+      localStorage.setItem('refresh_token', 'rt-old');
+      vi.stubGlobal('fetch', vi.fn((_u: string, init: RequestInit) => new Promise((_res, rej) => {
+        init.signal?.addEventListener('abort', () => rej(new DOMException('aborted', 'AbortError')));
+      })));
+      const p = useAuthStore.getState().loadFromStorage();
+      await vi.advanceTimersByTimeAsync(8_001);
+      await p;
+      const s = useAuthStore.getState();
+      expect(s.sessionReady).toBe(true);
+      expect(s.sessionUnreachable).toBe(true);
+      expect(localStorage.getItem('refresh_token')).toBe('rt-old');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+// ── races between refresh, logout and login (S2) ─────────────────────────────
+
+describe('session races', () => {
+  type Res = { ok: boolean; status: number; json: () => Promise<unknown> };
+  const reply = (status: number, body: unknown = {}): Res => ({ ok: status < 300, status, json: async () => body });
+  /** fetch mock whose answers are released by hand, per path. */
+  function controlled() {
+    const pending: Record<string, ((r: Res) => void)[]> = {};
+    const calls: { path: string; body: string }[] = [];
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      const path = new URL(url, 'http://x').pathname;
+      calls.push({ path, body: String(init?.body ?? '') });
+      return new Promise<Res>((resolve) => { (pending[path] ??= []).push(resolve); });
+    }));
+    return { calls, release: (path: string, r: Res, i = 0) => pending[path]?.[i]?.(r) };
+  }
+  const pair = (rt: string) => ({ data: { access_token: makeFakeJwt(), refresh_token: rt } });
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+
+  it('logout during a pending refresh that then succeeds leaves everything signed out', async () => {
+    localStorage.setItem('refresh_token', 'rt-a');
+    useAuthStore.setState({ user: FAKE_USER, accessToken: makeFakeJwt() });
+    const c = controlled();
+    const p = useAuthStore.getState().refreshAccessToken();
+    await flush();
+    const out = useAuthStore.getState().logout();
+    c.release('/auth/refresh', reply(200, pair('rt-a2')));
+    await p;
+    c.release('/auth/logout', reply(200));
+    await out;
+    const s = useAuthStore.getState();
+    expect(s.user).toBeNull();
+    expect(s.accessToken).toBeNull();
+    expect(localStorage.getItem('refresh_token')).toBeNull();
+  });
+
+  it("another login while A's refresh is pending survives A's success and A's 401", async () => {
+    for (const status of [200, 401]) {
+      localStorage.setItem('refresh_token', 'rt-a');
+      const c = controlled();
+      const p = useAuthStore.getState().refreshAccessToken();
+      await flush();
+      // B logs in: its tokens replace A's.
+      useAuthStore.getState()._setTokens(makeFakeJwt(), 'rt-b');
+      useAuthStore.setState({ user: { ...FAKE_USER, id: 'b' } });
+      c.release('/auth/refresh', status === 200 ? reply(200, pair('rt-a2')) : reply(401));
+      await p;
+      expect(localStorage.getItem('refresh_token')).toBe('rt-b');
+      expect(useAuthStore.getState().accessToken).not.toBeNull();
+      expect(useAuthStore.getState().user?.id).toBe('b');
+    }
+  });
+
+  it("B's own refresh does not join A's pending flight", async () => {
+    localStorage.setItem('refresh_token', 'rt-a');
+    const c = controlled();
+    const pa = useAuthStore.getState().refreshAccessToken();
+    await flush();
+    useAuthStore.getState()._setTokens(makeFakeJwt(), 'rt-b');
+    const pb = useAuthStore.getState().refreshAccessToken();
+    await flush();
+    expect(c.calls.map((x) => JSON.parse(x.body).refresh_token)).toEqual(['rt-a', 'rt-b']);
+    c.release('/auth/refresh', reply(200, pair('rt-b2')), 1);
+    expect(await pb).toBeTruthy();
+    c.release('/auth/refresh', reply(401), 0);
+    await pa;
+    expect(localStorage.getItem('refresh_token')).toBe('rt-b2');
+  });
+
+  it('accepts a response whose successor token is already stored (replay returns the same successor)', async () => {
+    localStorage.setItem('refresh_token', 'rt-a');
+    const c = controlled();
+    const p = useAuthStore.getState().refreshAccessToken();
+    await flush();
+    localStorage.setItem('refresh_token', 'rt-a2'); // a sibling tab already stored the successor
+    c.release('/auth/refresh', reply(200, pair('rt-a2')));
+    expect(await p).toBeTruthy();
+    expect(localStorage.getItem('refresh_token')).toBe('rt-a2');
+    expect(useAuthStore.getState().accessToken).not.toBeNull();
+  });
+
+  it('logout during a pending /auth/me keeps the user null', async () => {
+    localStorage.setItem('refresh_token', 'rt-a');
+    const c = controlled();
+    const p = useAuthStore.getState().loadFromStorage();
+    await flush();
+    c.release('/auth/refresh', reply(200, pair('rt-a2')));
+    await flush();
+    const out = useAuthStore.getState().logout();
+    c.release('/auth/me', reply(200, { data: FAKE_USER }));
+    c.release('/auth/logout', reply(200));
+    await Promise.all([p, out]);
+    expect(useAuthStore.getState().user).toBeNull();
+    expect(useAuthStore.getState().sessionReady).toBe(true);
+    expect(localStorage.getItem('refresh_token')).toBeNull();
+  });
+
+  it('logout clears local state before the logout POST resolves', async () => {
+    localStorage.setItem('refresh_token', 'rt-a');
+    useAuthStore.setState({ user: FAKE_USER, accessToken: makeFakeJwt() });
+    const c = controlled();
+    const out = useAuthStore.getState().logout();
+    await flush();
+    expect(c.calls.map((x) => x.path)).toEqual(['/auth/logout']);
+    expect(JSON.parse(c.calls[0].body).refresh_token).toBe('rt-a');
+    expect(useAuthStore.getState().user).toBeNull();
+    expect(localStorage.getItem('refresh_token')).toBeNull();
+    c.release('/auth/logout', reply(200));
+    await out;
+  });
+});
+
+describe('retry after an unreachable /auth/me (T1, T2)', () => {
+  it('keeps the unreachable state when the retry cannot refresh (no login despite a valid token)', async () => {
+    localStorage.setItem('refresh_token', 'rt-a');
+    const ok = (rt: string) => ({ ok: true, status: 200, json: async () => ({ data: { access_token: makeFakeJwt(), refresh_token: rt } }) });
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.endsWith('/auth/refresh')) return ok('rt-b');
+      return { ok: false, status: 500, json: async () => ({}) };
+    }));
+    await useAuthStore.getState().loadFromStorage();
+    expect(useAuthStore.getState().sessionUnreachable).toBe(true);
+    expect(useAuthStore.getState().accessToken).not.toBeNull();
+
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')));
+    await useAuthStore.getState().loadFromStorage();
+    const s = useAuthStore.getState();
+    expect(s.user).toBeNull();
+    expect(s.sessionUnreachable).toBe(true);
+    expect(localStorage.getItem('refresh_token')).toBe('rt-b');
+  });
+
+  it('logout while the refresh body is still arriving leaves everything signed out', async () => {
+    localStorage.setItem('refresh_token', 'rt-a');
+    useAuthStore.setState({ user: FAKE_USER, accessToken: makeFakeJwt() });
+    let releaseBody: (v: unknown) => void = () => {};
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.endsWith('/auth/refresh')) {
+        return { ok: true, status: 200, json: () => new Promise((r) => { releaseBody = r; }) };
+      }
+      return { ok: true, status: 200, json: async () => ({}) };
+    }));
+    const p = useAuthStore.getState().refreshAccessToken();
+    await new Promise((r) => setTimeout(r, 0));
+    await useAuthStore.getState().logout();
+    releaseBody({ data: { access_token: makeFakeJwt(), refresh_token: 'rt-a2' } });
+    expect(await p).toBeNull();
+    const s = useAuthStore.getState();
+    expect(s.user).toBeNull();
+    expect(s.accessToken).toBeNull();
+    expect(localStorage.getItem('refresh_token')).toBeNull();
+  });
+});

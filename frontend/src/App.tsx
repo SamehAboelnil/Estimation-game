@@ -5,6 +5,7 @@ import { HomeScreen } from './components/screens/HomeScreen'
 import { GameSetup } from './components/screens/GameSetup'
 import JoinByCodeScreen from './components/screens/JoinByCodeScreen'
 import { GameRouter } from './components/GameRouter'
+import { SessionGate } from './components/SessionGate'
 import { AuthScreen } from './components/screens/AuthScreen'
 import { ForgotPasswordScreen } from './components/screens/ForgotPasswordScreen'
 import { OAuthCallback } from './components/screens/OAuthCallback'
@@ -24,23 +25,42 @@ import { startOfflineGame } from './lib/offline'
 
 // ── Protected route ───────────────────────────────────────────────────────────
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
+  return (
+    <SessionGate>
+      <RequireUser>{children}</RequireUser>
+    </SessionGate>
+  )
+}
+
+/** Sends a signed-out visitor to login, remembering the full URL (query string included). */
+function RequireUser({ children }: { children: React.ReactNode }) {
   const user = useAuthStore((s) => s.user)
-  const isLoading = useAuthStore((s) => s.isLoading)
   const location = useLocation()
-
-  if (isLoading) {
-    return (
-      <div className="min-h-screen bg-blue-950 flex items-center justify-center">
-        <div className="w-8 h-8 border-4 border-blue-400 border-t-transparent rounded-full animate-spin" />
-      </div>
-    )
-  }
-
   if (!user) {
-    return <Navigate to="/auth" state={{ returnUrl: location.pathname }} replace />
+    return <Navigate to="/auth" state={{ returnUrl: `${location.pathname}${location.search}${location.hash}` }} replace />
   }
-
   return <>{children}</>
+}
+
+// ── /game: after a page refresh the table is empty, so rejoin the remembered room ──
+function GameRoute() {
+  const navigate = useNavigate()
+  const error = useTableStore((s) => s.error)
+
+  useEffect(() => {
+    if (useTableStore.getState().transport !== null) return
+    if (!useRoomStore.getState().resumeRoom()) navigate('/', { replace: true })
+  }, [navigate])
+
+  // Only the server saying the room is gone or not ours forgets it (AD48); a socket failure never does.
+  useEffect(() => {
+    if (error?.code === 'NOT_IN_ROOM') {
+      useRoomStore.getState().reset()
+      navigate('/', { replace: true })
+    }
+  }, [error, navigate])
+
+  return <GameRouter />
 }
 
 // ── Offline game: no account, never recorded (D30) ───────────────────────────
@@ -61,7 +81,7 @@ function OfflineGame() {
       <button
         data-testid="offline-leave"
         onClick={() => { useTableStore.getState().leave(); navigate('/') }}
-        className="absolute left-3 top-[64px] z-30 px-3 py-1 rounded-lg text-xs"
+        className="absolute left-3 top-[calc(58%+52px)] z-30 px-3 py-1 rounded-lg text-xs"
         style={{ background: 'rgba(26,26,26,0.85)', border: '1px solid #444', color: '#a1a1aa', cursor: 'pointer' }}
       >
         Leave
@@ -74,9 +94,11 @@ function OfflineGame() {
 function Entry() {
   const navigate  = useNavigate()
   const user      = useAuthStore((s) => s.user)
-  const [screen, setScreen] = useState<'splash' | 'home'>(user ? 'home' : 'splash')
+  const [splashDone, setSplashDone] = useState(user !== null)
   const roomPhase = useRoomPhase()
   const roomReset = useRoomStore((s) => s.reset)
+  const sessionReady = useAuthStore((s) => s.sessionReady)
+  const sessionUnreachable = useAuthStore((s) => s.sessionUnreachable)
 
   useEffect(() => {
     // Navigate to game as soon as a room is joined — GameTable handles
@@ -90,14 +112,13 @@ function Entry() {
     }
   }, [roomPhase, navigate])
 
-  if (screen === 'splash') {
-    return <SplashScreen onDone={() => {
-      if (!user) {
-        navigate('/auth', { replace: true })
-      } else {
-        setScreen('home')
-      }
-    }} />
+  if (!splashDone) {
+    return <SplashScreen onDone={() => setSplashDone(true)} />
+  }
+
+  // The splash never decides on login: wait for the stored session to be resolved first.
+  if (!sessionReady || (sessionUnreachable && user === null)) {
+    return <SessionGate><></></SessionGate>
   }
 
   // Not logged in — redirect to auth, then back to home after login
@@ -143,13 +164,13 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/"        element={<Entry />} />
-        <Route path="/auth"    element={<AuthScreen />} />
+        <Route path="/auth"    element={<SessionGate><AuthScreen /></SessionGate>} />
         <Route path="/auth/forgot-password" element={<ForgotPasswordScreen onBack={() => window.history.back()} onSubmit={async () => {}} />} />
         <Route path="/auth/callback" element={<OAuthCallback />} />
         <Route path="/profile" element={<ProtectedRoute><ProfileScreen /></ProtectedRoute>} />
         <Route path="/setup"   element={<ProtectedRoute><GameSetup /></ProtectedRoute>} />
         <Route path="/join/:roomId" element={<ProtectedRoute><JoinByCodeScreen /></ProtectedRoute>} />
-        <Route path="/game"    element={<ProtectedRoute><GameRouter /></ProtectedRoute>} />
+        <Route path="/game"    element={<ProtectedRoute><GameRoute /></ProtectedRoute>} />
         <Route path="/offline" element={<OfflineGame />} />
         <Route path="/rules"   element={<RulesScreen />} />
         <Route path="/leaderboard" element={<Leaderboard />} />

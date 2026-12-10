@@ -57,7 +57,7 @@ describe('turn and balance', () => {
 
 describe('rows', () => {
   const names = seatNames(makeRoom('InProgress'))
-  it('seatNames', () => expect(names).toEqual(['Ann', 'Bot', 'Bot', 'Bot']))
+  it('seatNames', () => expect(names).toEqual(['Ann', 'Bot 2', 'Bot 3', 'Bot 4']))
   it('scoreRows reproduces the worked example', () => {
     const rows = scoreRows(workedExample, names)
     expect(rows.map((r) => r.total)).toEqual([35, -1, -1, -1])

@@ -18,7 +18,7 @@ const made = vi.hoisted(() => ({ list: [] as unknown[] }))
 vi.mock('../transport/WsTransport', async () => {
   const { FakeTransport: Fake } = await import('./fixtures/views')
   class WsTransport extends Fake {
-    constructor(public opts: { baseUrl: string; roomId: string; token: string }) {
+    constructor(public opts: { baseUrl: string; roomId: string; getToken: () => Promise<string | null> }) {
       super()
       made.list.push(this)
     }
@@ -31,7 +31,7 @@ import { useTableStore } from '../store/tableStore'
 import { useAuthStore } from '../store/authStore'
 import { makeRoom } from './fixtures/views'
 
-type Made = FakeTransport & { opts: { roomId: string; token: string } }
+type Made = FakeTransport & { opts: { roomId: string; getToken: () => Promise<string | null> } }
 const lastTransport = () => made.list[made.list.length - 1] as Made
 
 const created = (over: Record<string, unknown> = {}) => ({
@@ -63,7 +63,7 @@ describe('roomStore', () => {
     expect(s.isHost).toBe(true)
     expect(made.list).toHaveLength(1)
     expect(lastTransport().opts.roomId).toBe('abc-123')
-    expect(lastTransport().opts.token).toBe('tok')
+    expect(await lastTransport().opts.getToken()).toBe('tok')
     expect(lastTransport().opened).toBe(true)
     expect(useTableStore.getState().transport).toBe(lastTransport())
   })
@@ -113,5 +113,40 @@ describe('roomStore', () => {
     expect(t.closed).toBe(true)
     expect(useRoomStore.getState().phase).toBe('idle')
     expect(useTableStore.getState().room).toBeNull()
+  })
+})
+
+describe('resume after a page refresh (#12)', () => {
+  beforeEach(() => {
+    sessionStorage.clear()
+    useRoomStore.getState().reset()
+    useAuthStore.setState({ accessToken: 'tok-9' })
+    made.list.length = 0
+  })
+
+  it('remembers the room on connect and reconnects to it once, with the current token', async () => {
+    mockCreate.mockResolvedValue(created())
+    await useRoomStore.getState().createRoom({ is_private: false, turn_seconds: 10, username: 'Ann' })
+    expect(sessionStorage.getItem('active_room_id')).toBe('abc-123')
+
+    // Simulate the reload: transport and room store are gone, sessionStorage survives.
+    useTableStore.getState().disconnect()
+    useRoomStore.setState({ phase: 'idle', roomId: null })
+    made.list.length = 0
+    expect(useRoomStore.getState().resumeRoom()).toBe(true)
+    expect(made.list).toHaveLength(1)
+    expect(lastTransport().opts.roomId).toBe('abc-123')
+    expect(await lastTransport().opts.getToken()).toBe('tok-9')
+    // A second call (StrictMode) finds a transport and does nothing.
+    expect(useRoomStore.getState().resumeRoom()).toBe(false)
+    expect(made.list).toHaveLength(1)
+  })
+
+  it('has nothing to resume without a remembered room, and leaving forgets it', async () => {
+    expect(useRoomStore.getState().resumeRoom()).toBe(false)
+    mockCreate.mockResolvedValue(created())
+    await useRoomStore.getState().createRoom({ is_private: false, turn_seconds: 10, username: 'Ann' })
+    await useRoomStore.getState().leaveRoom()
+    expect(sessionStorage.getItem('active_room_id')).toBeNull()
   })
 })

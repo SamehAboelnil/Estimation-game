@@ -74,6 +74,20 @@ function GameEndView({ onVerify }: { onVerify: (round: number) => void }) {
   )
 }
 
+/** Shown until the first room snapshot; Home forgets the remembered room and leaves (the socket may never connect). */
+function ConnectingScreen() {
+  const navigate = useNavigate()
+  return (
+    <div data-testid="connecting" className="w-full h-full flex flex-col items-center justify-center" style={{ background: '#0f1f0d', color: '#a1a1aa', fontFamily: "'Cinzel', serif", letterSpacing: 2 }}>
+      CONNECTING…
+      <button data-testid="connecting-home" onClick={() => { useRoomStore.getState().reset(); navigate('/') }}
+        className="mt-6 px-6 py-2 rounded-lg text-sm" style={{ background: '#333', border: '1px solid #555', color: '#e4e4e7', cursor: 'pointer' }}>
+        Home
+      </button>
+    </div>
+  )
+}
+
 /** Picks the screen from `uiPhaseOf(room, view, previewUntil, now)`. Never stores the phase. */
 export function GameRouter() {
   const room = useTableStore((s) => s.room)
@@ -132,11 +146,7 @@ export function GameRouter() {
 
   switch (phase) {
     case 'connecting':
-      return withChrome(
-        <div data-testid="connecting" className="w-full h-full flex items-center justify-center" style={{ background: '#0f1f0d', color: '#a1a1aa', fontFamily: "'Cinzel', serif", letterSpacing: 2 }}>
-          CONNECTING…
-        </div>,
-      )
+      return withChrome(<ConnectingScreen />)
 
     case 'waiting':
       if (showInvite && roomPhase === 'waiting') return withChrome(<InviteTable />)

@@ -124,17 +124,50 @@ async fn store_refresh_token(
     Ok(())
 }
 
-/// Deletes a refresh token from Redis.
+/// Rotation script (AD49): returns `{user id, refresh token}` or false.
+/// Plain keys rotate to `new` and leave a 30 s `next:` link; linked keys
+/// follow the chain to the live token.
+const ROTATE_SCRIPT: &str = r#"
+local key = KEYS[1]
+local v = redis.call('GET', key)
+if not v then return false end
+if string.sub(v,1,5) ~= 'next:' then
+  redis.call('SET', 'refresh:'..ARGV[1], v, 'EX', ARGV[2])
+  redis.call('SET', key, 'next:'..ARGV[1], 'EX', 30)
+  return {v, ARGV[1]}
+end
+for i=1,8 do
+  local t = string.sub(v,6)
+  v = redis.call('GET', 'refresh:'..t)
+  if not v then return false end
+  if string.sub(v,1,5) ~= 'next:' then return {v, t} end
+end
+return false
+"#;
+
+/// Revocation script (AD49): deletes a token and every successor in its chain.
+const REVOKE_SCRIPT: &str = r#"
+local key = KEYS[1]
+for i=1,9 do
+  local v = redis.call('GET', key)
+  redis.call('DEL', key)
+  if not v or string.sub(v,1,5) ~= 'next:' then return 1 end
+  key = 'refresh:'..string.sub(v,6)
+end
+return 1
+"#;
+
+/// Deletes a refresh token and its successor chain from Redis.
 async fn delete_refresh_token(client: &redis::Client, token: &str) -> Result<(), AppError> {
     let mut con = client
         .get_multiplexed_async_connection()
         .await
         .map_err(|e| AppError::Internal(anyhow::anyhow!("Redis: {e}")))?;
-    redis::cmd("DEL")
-        .arg(format!("refresh:{token}"))
-        .query_async::<()>(&mut con)
+    redis::Script::new(REVOKE_SCRIPT)
+        .key(format!("refresh:{token}"))
+        .invoke_async::<i64>(&mut con)
         .await
-        .map_err(|e| AppError::Internal(anyhow::anyhow!("Redis DEL: {e}")))?;
+        .map_err(|e| AppError::Internal(anyhow::anyhow!("Redis EVAL: {e}")))?;
     Ok(())
 }
 
@@ -294,25 +327,35 @@ pub async fn refresh(
         .await
         .map_err(|e| AppError::Internal(anyhow::anyhow!("Redis: {e}")))?;
 
-    let key = format!("refresh:{}", body.refresh_token);
+    let new_token = Uuid::new_v4().to_string();
+    let term_secs = (state.cfg.refresh_token_expiry_days * 86_400) as i64;
 
-    let user_id_str: Option<String> = redis::cmd("GET")
-        .arg(&key)
-        .query_async(&mut con)
+    let rotated: Option<(String, String)> = redis::Script::new(ROTATE_SCRIPT)
+        .key(format!("refresh:{}", body.refresh_token))
+        .arg(&new_token)
+        .arg(term_secs)
+        .invoke_async(&mut con)
         .await
-        .map_err(|e| AppError::Internal(anyhow::anyhow!("Redis GET: {e}")))?;
-
-    let user_id_str = user_id_str.ok_or(AppError::Unauthorized)?;
+        .map_err(|e| AppError::Internal(anyhow::anyhow!("Redis EVAL: {e}")))?;
+    let (user_id_str, refresh_token) = rotated.ok_or(AppError::Unauthorized)?;
     let user_id: Uuid = user_id_str.parse().map_err(|_| AppError::Unauthorized)?;
 
-    // Rotate: delete old token.
-    redis::cmd("DEL")
-        .arg(&key)
-        .query_async::<()>(&mut con)
+    // Reject deleted or purged accounts and revoke the chain.
+    if crate::db::users::get_by_id(&state.pool, user_id)
         .await
-        .map_err(|e| AppError::Internal(anyhow::anyhow!("Redis DEL: {e}")))?;
+        .map_err(AppError::Db)?
+        .is_none() {
+        delete_refresh_token(&state.redis, &body.refresh_token).await?;
+        return Err(AppError::Unauthorized);
+    }
 
-    let tokens = issue_tokens(&state, user_id).await?;
+    let access_token = crate::auth::jwt::issue(
+        user_id,
+        state.cfg.jwt_expiry_seconds,
+        &state.cfg.jwt_secret,
+    )
+    .map_err(|e| AppError::Internal(anyhow::anyhow!("JWT issue: {e}")))?;
+    let tokens = TokenResponse { access_token, refresh_token };
     Ok(Json(json!({ "data": tokens, "error": null })))
 }
 

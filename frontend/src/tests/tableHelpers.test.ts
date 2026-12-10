@@ -6,7 +6,7 @@ describe('tableHelpers (new protocol)', () => {
   it('playersFromRoom maps occupants, Empty and Away', () => {
     const room = { ...makeRoom('Waiting'), seats: [{ Human: { user_id: 'u', username: 'Ann', connected: false } }, 'Bot', 'Empty', 'Empty'] as never }
     const p = playersFromRoom(room)
-    expect(p.map((x) => x.name)).toEqual(['Ann', 'Bot', '', ''])
+    expect(p.map((x) => x.name)).toEqual(['Ann', 'Bot 2', '', ''])
     expect(p.map((x) => x.hasJoined)).toEqual([true, true, false, false])
     expect(p[0].away).toBe(true)
     expect(p[1].away).toBe(false)
@@ -38,5 +38,17 @@ describe('tableHelpers (new protocol)', () => {
     expect(withEstimate).toMatchObject({ bidState: 'bid', bid: 4, tricks: 3, score: 7 })
     expect(mk({ type: 'Playing', payload: { turn: 2 } }, null).bidState).toBe('waiting')
     expect(mk({ type: 'Playing', payload: { turn: 2 } }, 4)).toMatchObject({ bidState: 'bid', bid: 4, tricks: 3, score: 7 })
+  })
+})
+
+describe('bot labels (#13)', () => {
+  it('gives each bot seat a distinct label, stable across room updates', () => {
+    const before = { ...makeRoom('InProgress'), seats: [{ Human: { user_id: 'u', username: 'Ann', connected: true } }, 'Bot', 'Bot', 'Bot'] as never }
+    const names = playersFromRoom(before).map((p) => p.name)
+    expect(names).toEqual(['Ann', 'Bot 2', 'Bot 3', 'Bot 4'])
+    expect(new Set(names).size).toBe(4)
+    // A human who drops and is replaced by a bot takes that seat's label; other labels do not move.
+    const after = { ...before, seats: [{ Human: { user_id: 'u', username: 'Ann', connected: true } }, { Human: { user_id: 'v', username: 'Bea', connected: true } }, 'Bot', 'Bot'] as never }
+    expect(playersFromRoom(after).map((p) => p.name)).toEqual(['Ann', 'Bea', 'Bot 3', 'Bot 4'])
   })
 })

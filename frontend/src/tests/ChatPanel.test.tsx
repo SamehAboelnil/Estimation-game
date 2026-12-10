@@ -75,3 +75,23 @@ describe('PhraseBubble', () => {
     expect(screen.queryByTestId('phrase-bubble-1')).toBeNull()
   })
 })
+
+describe('ChatPanel placement (#10)', () => {
+  it('is not anchored to the top-left corner (the score widget lives there), button or picker', () => {
+    render(<ChatPanel />)
+    const btn = screen.getByTitle('Open phrases')
+    expect(btn.className).not.toMatch(/\btop-3\b/)
+    expect(btn.className).toContain('left-3')
+    fireEvent.click(btn)
+    expect(screen.getByTestId('phrase-picker').className).not.toMatch(/\btop-3\b/)
+  })
+
+  it('anchors the open picker above the bottom 35% so the hand stays visible (R5)', () => {
+    render(<ChatPanel />)
+    fireEvent.click(screen.getByTitle('Open phrases'))
+    const cls = screen.getByTestId('phrase-picker').className
+    expect(cls).toContain('left-3')
+    expect(cls).toContain('bottom-[35%]')
+    expect(cls).not.toMatch(/\btop-/)
+  })
+})

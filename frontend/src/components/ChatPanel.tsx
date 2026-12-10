@@ -3,6 +3,14 @@ import { Users, Eye, X, MessageCircle } from "lucide-react";
 import { PHRASES } from "../config/phrases";
 import { useTableStore } from "../store/tableStore";
 
+/**
+ * Phrase button / picker anchor: the left edge, below the top-left corner (score widget) and the
+ * left opponent's seat. The Offline Leave button in App.tsx sits right under it.
+ */
+const CHAT_ANCHOR = "left-3 top-[58%]";
+/** The open picker grows upward from the bottom-35% line, so the hand area always stays visible. */
+const PICKER_ANCHOR = "left-3 bottom-[35%]";
+
 interface ChatPanelProps {
   playerCount?: number;
   viewerCount?: number;
@@ -24,7 +32,7 @@ export function ChatPanel({
         <button
           title="Open phrases"
           onClick={() => setIsOpen(true)}
-          className="absolute left-3 top-3 z-20 w-11 h-11 rounded-lg flex items-center justify-center transition-all"
+          className={`absolute ${CHAT_ANCHOR} z-20 w-11 h-11 rounded-lg flex items-center justify-center transition-all`}
           style={{ background: "rgba(26,26,26,0.85)", border: "1px solid #444", color: "#a1a1aa" }}
         >
           <MessageCircle className="w-5 h-5" />
@@ -34,7 +42,7 @@ export function ChatPanel({
       {isOpen && (
         <div
           data-testid="phrase-picker"
-          className="absolute left-3 top-3 z-20 w-72 rounded-xl overflow-hidden"
+          className={`absolute ${PICKER_ANCHOR} z-20 w-72 rounded-xl overflow-hidden`}
           style={{ background: "rgba(26,26,26,0.97)", border: "1px solid #333", boxShadow: "0 12px 40px rgba(0,0,0,0.6)", backdropFilter: "blur(8px)" }}
         >
           <div style={{ borderBottom: "1px solid #2a2a2a" }}>

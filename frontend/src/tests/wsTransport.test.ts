@@ -39,11 +39,20 @@ describe('WsTransport', () => {
     vi.useRealTimers()
   })
 
-  const make = (): WsTransport =>
-    new WsTransport({ baseUrl: 'http://host:8080', roomId: 'r1', token: 't k', WebSocketImpl: FakeSocket })
+  let tokens: (string | null)[] = []
+  let calls = 0
+  const getToken = (): Promise<string | null> => {
+    calls += 1
+    return Promise.resolve(tokens.length > 0 ? (tokens.shift() as string | null) : 't k')
+  }
+  const make = (g: () => Promise<string | null> = getToken): WsTransport =>
+    new WsTransport({ baseUrl: 'http://host:8080', roomId: 'r1', getToken: g, WebSocketImpl: FakeSocket })
+  const tick = async (ms: number): Promise<void> => { await vi.advanceTimersByTimeAsync(ms) }
+  beforeEach(() => { tokens = []; calls = 0 })
 
-  it('connects with token and room_id', () => {
+  it('connects with token and room_id', async () => {
     make().open()
+    await tick(0)
     const u = new URL(FakeSocket.all[0]?.url ?? '')
     expect(u.protocol).toBe('ws:')
     expect(u.pathname).toBe('/ws')
@@ -51,11 +60,12 @@ describe('WsTransport', () => {
     expect(u.searchParams.get('room_id')).toBe('r1')
   })
 
-  it('ignores non-ServerMsg frames and delivers valid ones', () => {
+  it('ignores non-ServerMsg frames and delivers valid ones', async () => {
     const t = make()
     const got: ServerMsg[] = []
     t.onMessage((m) => got.push(m))
     t.open()
+    await tick(0)
     const s = FakeSocket.all[0]
     s?.open()
     s?.frame('not json')
@@ -66,45 +76,108 @@ describe('WsTransport', () => {
     expect(s?.sent).toEqual(['{"type":"Ping"}'])
   })
 
-  it('reconnects with 1 s then 2 s backoff and reports statuses', () => {
+  it('reconnects with 1 s then 2 s backoff, fetching the token again each time', async () => {
+    tokens = ['a', 'b', 'c']
     const t = make()
     const st: TransportStatus[] = []
     t.onStatus((s) => st.push(s))
     t.open()
+    await tick(0)
     FakeSocket.all[0]?.open()
     FakeSocket.all[0]?.close()
-    vi.advanceTimersByTime(999)
+    await tick(999)
     expect(FakeSocket.all).toHaveLength(1)
-    vi.advanceTimersByTime(1)
+    await tick(1)
     expect(FakeSocket.all).toHaveLength(2)
+    expect(new URL(FakeSocket.all[1]?.url ?? '').searchParams.get('token')).toBe('b')
     FakeSocket.all[1]?.close() // never opened: retries not reset
-    vi.advanceTimersByTime(1999)
+    await tick(1999)
     expect(FakeSocket.all).toHaveLength(2)
-    vi.advanceTimersByTime(1)
+    await tick(1)
     expect(FakeSocket.all).toHaveLength(3)
+    expect(new URL(FakeSocket.all[2]?.url ?? '').searchParams.get('token')).toBe('c')
+    expect(calls).toBe(3)
     FakeSocket.all[2]?.open()
     expect(st).toEqual(['connecting', 'open', 'reconnecting', 'reconnecting', 'open'])
   })
 
-  it('status sequence connecting, open, reconnecting, open', () => {
-    const t = make()
+  it('a null token is a failed attempt: no socket, retried with backoff', async () => {
+    tokens = [null, null, 'ok']
     const st: TransportStatus[] = []
+    const t = make()
     t.onStatus((s) => st.push(s))
     t.open()
-    FakeSocket.all[0]?.open()
-    FakeSocket.all[0]?.close()
-    vi.advanceTimersByTime(1000)
-    FakeSocket.all[1]?.open()
-    expect(st).toEqual(['connecting', 'open', 'reconnecting', 'open'])
+    await tick(0)
+    expect(FakeSocket.all).toHaveLength(0)
+    await tick(1000)
+    expect(FakeSocket.all).toHaveLength(0)
+    await tick(2000)
+    expect(FakeSocket.all).toHaveLength(1)
+    expect(st).toEqual(['connecting', 'reconnecting', 'reconnecting'])
   })
 
-  it('close() stops retries', () => {
+  it('open() is idempotent while the token is pending', async () => {
     const t = make()
     t.open()
+    t.open()
+    await tick(0)
+    expect(calls).toBe(1)
+    expect(FakeSocket.all).toHaveLength(1)
+  })
+
+  it('close() while the token is pending opens no socket', async () => {
+    let release: (v: string) => void = () => {}
+    const t = make(() => new Promise<string | null>((r) => { release = r }))
+    t.open()
+    t.close()
+    release('late')
+    await tick(60000)
+    expect(FakeSocket.all).toHaveLength(0)
+  })
+
+  it('never gives up and caps the delay at 10 s', async () => {
+    const t = make()
+    t.open()
+    await tick(0)
+    for (let i = 0; i < 8; i++) {
+      FakeSocket.all[FakeSocket.all.length - 1]?.close()
+      const before = FakeSocket.all.length
+      await tick(10_000)
+      expect(FakeSocket.all.length).toBe(before + 1)
+    }
+    expect(FakeSocket.all.length).toBeGreaterThan(6)
+    // A further failure is still retried after at most 10 s.
+    FakeSocket.all[FakeSocket.all.length - 1]?.close()
+    await tick(9_999)
+    const n = FakeSocket.all.length
+    await tick(1)
+    expect(FakeSocket.all.length).toBe(n + 1)
+  })
+
+  it('NOT_IN_ROOM is delivered, then the transport closes for good', async () => {
+    const t = make()
+    const got: ServerMsg[] = []
+    const st: TransportStatus[] = []
+    t.onMessage((m) => got.push(m))
+    t.onStatus((s) => st.push(s))
+    t.open()
+    await tick(0)
+    FakeSocket.all[0]?.open()
+    FakeSocket.all[0]?.frame('{"type":"Error","payload":{"code":"NOT_IN_ROOM","message":"no such room"}}')
+    expect(got).toHaveLength(1)
+    expect(st[st.length - 1]).toBe('closed')
+    await tick(60_000)
+    expect(FakeSocket.all).toHaveLength(1)
+  })
+
+  it('close() stops retries', async () => {
+    const t = make()
+    t.open()
+    await tick(0)
     FakeSocket.all[0]?.open()
     FakeSocket.all[0]?.close()
     t.close()
-    vi.advanceTimersByTime(60000)
+    await tick(60000)
     expect(FakeSocket.all).toHaveLength(1)
   })
 })

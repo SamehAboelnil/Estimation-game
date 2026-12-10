@@ -68,7 +68,7 @@ export function PlayingTable() {
 
   const extras = (
     <>
-      <div className="absolute top-2 left-2 sm:left-4 z-20">
+      <div data-testid="score-widget-slot" className="absolute top-2 left-2 sm:left-4 z-20 origin-top-left scale-[0.75] sm:scale-100">
         <ScoreWidget
           round={view.round}
           totalRounds={view.total_rounds}

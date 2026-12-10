@@ -18,6 +18,92 @@ async function box(page: Page, testId: string): Promise<Box> {
   return b as Box
 }
 
+async function boxOf(page: Page, selector: string): Promise<Box | null> {
+  const loc = page.locator(selector).first()
+  return (await loc.count()) === 0 ? null : loc.boundingBox()
+}
+
+/** Phrase button, Offline Leave and every avatar stay clear of each other (#10) and of the score widget in play. */
+async function checkCorner(page: Page, playing: boolean): Promise<void> {
+  const others: [string, Box | null][] = [
+    ['phrase button', await boxOf(page, 'button[title="Open phrases"]')],
+    ['leave button', await boxOf(page, '[data-testid="offline-leave"]')],
+  ]
+  for (let s = 0; s < 4; s++) others.push([`seat-${s}`, await boxOf(page, `[data-testid="seat-${s}"]`)])
+  for (let i = 0; i < others.length; i++) {
+    for (let j = i + 1; j < others.length; j++) {
+      const a = others[i][1]
+      const b = others[j][1]
+      if (a && b) expect(intersects(a, b), `${others[i][0]} overlaps ${others[j][0]}`).toBe(false)
+    }
+  }
+  if (!playing) return
+  const widget = await box(page, 'score-widget')
+  const vp = page.viewportSize()
+  expect(widget.x).toBeGreaterThanOrEqual(0)
+  expect(widget.y).toBeGreaterThanOrEqual(0)
+  expect(widget.x + widget.width).toBeLessThanOrEqual(vp?.width ?? 0)
+  for (const [name, b] of others) if (b) expect(intersects(widget, b), `score widget overlaps ${name}`).toBe(false)
+  // Nothing paints over the panel: every sampled point hit-tests to the widget itself.
+  const covered = await page.evaluate(() => {
+    const w = document.querySelector<HTMLElement>('[data-testid="score-widget"]')
+    if (!w) return ['missing']
+    const r = w.getBoundingClientRect()
+    const bad: string[] = []
+    for (let i = 0; i < 6; i++) {
+      for (let j = 0; j < 6; j++) {
+        const top = document.elementFromPoint(r.left + ((i + 0.5) / 6) * r.width, r.top + ((j + 0.5) / 6) * r.height)
+        if (!top || !w.contains(top)) bad.push(`${i},${j}`)
+      }
+    }
+    return bad
+  })
+  expect(covered, 'score widget points covered by another element').toEqual([])
+}
+
+/** Opening the phrase picker must not cover the score widget either (#10). */
+async function checkPicker(page: Page): Promise<void> {
+  await page.locator('button[title="Open phrases"]').click()
+  const picker = await box(page, 'phrase-picker')
+  const widget = await box(page, 'score-widget')
+  expect(intersects(picker, widget), 'phrase picker overlaps the score widget').toBe(false)
+  const handIds = await page.locator('[data-testid="my-hand"] > [data-testid^="hand-card-"]').evaluateAll(
+    (els) => els.map((e) => (e as HTMLElement).dataset.testid ?? ''),
+  )
+  for (const id of handIds) expect(intersects(picker, await box(page, id)), `phrase picker overlaps ${id}`).toBe(false)
+  await page.getByRole('button', { name: 'Close phrases' }).click()
+}
+
+/** The LAST TRICK box stays clear of the across seat and the round pill (R7). */
+async function checkLastTrickBox(page: Page): Promise<void> {
+  const lt = await box(page, 'last-trick-box')
+  expect(intersects(lt, await box(page, 'seat-2')), 'last trick overlaps seat-2').toBe(false)
+  expect(intersects(lt, await box(page, 'round-pill')), 'last trick overlaps the round pill').toBe(false)
+}
+
+/** The local name is on screen, unobscured, and no hand card sits on it (#11). */
+async function checkOwnName(page: Page): Promise<void> {
+  const res = await page.evaluate(() => {
+    const seat = document.querySelector<HTMLElement>('[data-testid="seat-0"]')
+    if (!seat) return { ok: false, why: 'no seat-0' }
+    const leaf = Array.from(seat.querySelectorAll<HTMLElement>('*')).find((e) => e.children.length === 0 && (e.textContent ?? '').trim() === 'You')
+    if (!leaf) return { ok: false, why: 'no name element' }
+    const r = leaf.getBoundingClientRect()
+    if (r.left < 0 || r.top < 0 || r.right > window.innerWidth || r.bottom > window.innerHeight) return { ok: false, why: 'name outside the viewport' }
+    for (let i = 0; i < 5; i++) {
+      const x = r.left + ((i + 0.5) / 5) * r.width
+      const top = document.elementFromPoint(x, r.top + r.height / 2)
+      if (!top || !leaf.contains(top)) return { ok: false, why: `point ${i} of the name is covered` }
+    }
+    for (const c of Array.from(document.querySelectorAll<HTMLElement>('[data-testid="my-hand"] > [data-testid^="hand-card-"]'))) {
+      const b = c.getBoundingClientRect()
+      if (b.left < r.right && r.left < b.right && b.top < r.bottom && r.top < b.bottom) return { ok: false, why: `${c.dataset.testid} overlaps the name` }
+    }
+    return { ok: true, why: '' }
+  })
+  expect(res.ok, res.why).toBe(true)
+}
+
 /** Checks that need the dealt hand on screen (#1 #2 #4 #6 #8). */
 async function checkDealt(page: Page): Promise<void> {
   const ids = await page.locator('[data-testid="my-hand"] > [data-testid^="hand-card-"]').evaluateAll(
@@ -68,14 +154,16 @@ async function checkDealt(page: Page): Promise<void> {
   expect(first.x).toBeGreaterThanOrEqual(0)
 
   expect(await page.locator('svg.lucide-settings, svg.lucide-info').count()).toBe(0)
+  await checkOwnName(page)
+  await checkCorner(page, false)
 }
 
-for (const vp of [{ width: 375, height: 667 }, { width: 1280, height: 650 }]) {
+for (const vp of [{ width: 375, height: 667 }, { width: 768, height: 800 }, { width: 1280, height: 650 }, { width: 1280, height: 800 }]) {
   test(`table layout at ${vp.width}x${vp.height}`, async ({ page }) => {
     await page.setViewportSize(vp)
     await page.goto('/offline')
 
-    const done = { dealt: false, auction: false, dash: false, sawEmpty: false, sawFour: false, playing: false }
+    const done = { picker: false, dealt: false, auction: false, dash: false, sawEmpty: false, sawFour: false, playing: false }
 
     const onTick = async (p: Page): Promise<void> => {
       const handVisible = await p.getByTestId('my-hand').isVisible()
@@ -106,6 +194,13 @@ for (const vp of [{ width: 375, height: 667 }, { width: 1280, height: 650 }]) {
       }
       if (await p.getByTestId('playing-table').isVisible()) {
         done.playing = true
+        await checkCorner(p, true)
+        await checkOwnName(p)
+        await checkLastTrickBox(p)
+        if (!done.picker) {
+          done.picker = true
+          await checkPicker(p)
+        }
         expect(await p.getByTestId('playing-table').getByText('PASS', { exact: true }).count()).toBe(0)
       }
     }

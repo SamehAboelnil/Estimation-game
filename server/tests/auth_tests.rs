@@ -244,20 +244,17 @@ async fn refresh_token_issues_new_jwt() {
     .expect("new JWT should be valid");
 }
 
-// ── refresh_token_cannot_be_reused ────────────────────────────────────────────
+// ── refresh rotation (AD49) ───────────────────────────────────────────────────
 
-#[tokio::test]
-async fn refresh_token_cannot_be_reused() {
-    let app = helpers::TestApp::spawn().await;
-
+/// Registers a user; returns (access token, refresh token).
+async fn reg(app: &helpers::TestApp, tag: &str) -> (String, String) {
     let suffix = uuid::Uuid::new_v4().to_string()[..8].to_string();
-    let email = format!("reuse_{suffix}@test.example");
-    let reg = app
+    let r = app
         .http
         .post(format!("{}/auth/register", app.address))
         .json(&json!({
-            "username": format!("reuse_{suffix}"),
-            "email": email,
+            "username": format!("{tag}_{suffix}"),
+            "email": format!("{tag}_{suffix}@test.example"),
             "password": "Password123!"
         }))
         .send()
@@ -266,26 +263,144 @@ async fn refresh_token_cannot_be_reused() {
         .json::<Value>()
         .await
         .unwrap();
+    (
+        r["data"]["tokens"]["access_token"].as_str().unwrap().to_string(),
+        r["data"]["tokens"]["refresh_token"].as_str().unwrap().to_string(),
+    )
+}
 
-    let refresh_token = reg["data"]["tokens"]["refresh_token"].as_str().unwrap().to_string();
-
-    // First use — should succeed.
-    let first = app
+/// POSTs /auth/refresh; returns (status, refresh token if any).
+async fn rf(app: &helpers::TestApp, tok: &str) -> (u16, Option<String>) {
+    let res = app
         .http
         .post(format!("{}/auth/refresh", app.address))
-        .json(&json!({ "refresh_token": refresh_token }))
+        .json(&json!({ "refresh_token": tok }))
         .send()
         .await
         .unwrap();
-    assert_eq!(first.status().as_u16(), 200, "first refresh should succeed");
+    let status = res.status().as_u16();
+    let body: Value = res.json().await.unwrap_or(Value::Null);
+    (status, body["data"]["refresh_token"].as_str().map(str::to_string))
+}
 
-    // Second use of the SAME token — must fail (token rotation).
-    let second = app
+async fn logout(app: &helpers::TestApp, tok: &str) {
+    let res = app
         .http
-        .post(format!("{}/auth/refresh", app.address))
-        .json(&json!({ "refresh_token": refresh_token }))
+        .post(format!("{}/auth/logout", app.address))
+        .json(&json!({ "refresh_token": tok }))
         .send()
         .await
         .unwrap();
-    assert_eq!(second.status().as_u16(), 401, "reused refresh token should return 401");
+    assert_eq!(res.status().as_u16(), 200);
+}
+
+async fn redis_con() -> redis::aio::MultiplexedConnection {
+    redis::Client::open(helpers::test_redis_url().as_str())
+        .unwrap()
+        .get_multiplexed_async_connection()
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn refresh_token_cannot_be_reused() {
+    let app = helpers::TestApp::spawn().await;
+    let (_, old) = reg(&app, "reuse").await;
+    let mut con = redis_con().await;
+    let key = format!("refresh:{old}");
+
+    let (s1, new) = rf(&app, &old).await;
+    assert_eq!(s1, 200);
+    let new = new.unwrap();
+    assert_ne!(new, old);
+
+    // Replay inside the window returns the SAME refresh token.
+    let (s2, again) = rf(&app, &old).await;
+    assert_eq!(s2, 200);
+    assert_eq!(again.as_deref(), Some(new.as_str()));
+
+    // Old key TTL is 1..=30 and a replay does not lengthen it.
+    let ttl1: i64 = redis::cmd("TTL").arg(&key).query_async(&mut con).await.unwrap();
+    assert!((1..=30).contains(&ttl1), "old TTL {ttl1}");
+    let _ = rf(&app, &old).await;
+    let ttl2: i64 = redis::cmd("TTL").arg(&key).query_async(&mut con).await.unwrap();
+    assert!((1..=ttl1).contains(&ttl2), "replay lengthened TTL: {ttl1} -> {ttl2}");
+
+    // Once the old key is gone: old is 401, new still works.
+    redis::cmd("DEL").arg(&key).query_async::<()>(&mut con).await.unwrap();
+    assert_eq!(rf(&app, &old).await.0, 401);
+    assert_eq!(rf(&app, &new).await.0, 200);
+}
+
+#[tokio::test]
+async fn concurrent_refreshes_return_same_token() {
+    let app = helpers::TestApp::spawn().await;
+    let (_, old) = reg(&app, "conc").await;
+    let (a, b) = tokio::join!(rf(&app, &old), rf(&app, &old));
+    assert_eq!((a.0, b.0), (200, 200));
+    assert!(a.1.is_some());
+    assert_eq!(a.1, b.1);
+}
+
+#[tokio::test]
+async fn logout_of_new_token_revokes_old_and_new() {
+    let app = helpers::TestApp::spawn().await;
+    let (_, old) = reg(&app, "lonew").await;
+    let new = rf(&app, &old).await.1.unwrap();
+    logout(&app, &new).await;
+    assert_eq!(rf(&app, &old).await.0, 401);
+    assert_eq!(rf(&app, &new).await.0, 401);
+}
+
+#[tokio::test]
+async fn logout_of_old_token_revokes_new() {
+    let app = helpers::TestApp::spawn().await;
+    let (_, old) = reg(&app, "loold").await;
+    let new = rf(&app, &old).await.1.unwrap();
+    logout(&app, &old).await;
+    assert_eq!(rf(&app, &new).await.0, 401);
+}
+
+#[tokio::test]
+async fn old_token_follows_chain_to_newest() {
+    let app = helpers::TestApp::spawn().await;
+    let (_, old) = reg(&app, "chain").await;
+    let new = rf(&app, &old).await.1.unwrap();
+    let newer = rf(&app, &new).await.1.unwrap();
+    assert_ne!(new, newer);
+    let (s, got) = rf(&app, &old).await;
+    assert_eq!(s, 200);
+    assert_eq!(got.as_deref(), Some(newer.as_str()));
+}
+
+#[tokio::test]
+async fn deleted_account_tokens_are_rejected() {
+    let app = helpers::TestApp::spawn().await;
+    let suffix = uuid::Uuid::new_v4().to_string()[..8].to_string();
+    let email = format!("delacct_{suffix}@test.example");
+    let register = app
+        .http
+        .post(format!("{}/auth/register", app.address))
+        .json(&json!({ "username": format!("delacct_{suffix}"), "email": email, "password": "Password123!" }))
+        .send().await.unwrap().json::<Value>().await.unwrap();
+    let access = register["data"]["tokens"]["access_token"].as_str().unwrap().to_string();
+    let device1 = register["data"]["tokens"]["refresh_token"].as_str().unwrap().to_string();
+    let login = app
+        .http
+        .post(format!("{}/auth/login", app.address))
+        .json(&json!({ "email": email, "password": "Password123!" }))
+        .send().await.unwrap().json::<Value>().await.unwrap();
+    let device2 = login["data"]["tokens"]["refresh_token"].as_str().unwrap().to_string();
+
+    let del = app
+        .http
+        .delete(format!("{}/auth/account", app.address))
+        .bearer_auth(&access)
+        .json(&json!({ "refresh_token": device1 }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(del.status().as_u16(), 200);
+    assert_eq!(rf(&app, &device1).await.0, 401);
+    assert_eq!(rf(&app, &device2).await.0, 401);
 }

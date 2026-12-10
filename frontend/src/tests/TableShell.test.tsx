@@ -50,6 +50,15 @@ describe('TableShell chrome', () => {
     expect(screen.queryAllByTestId('last-trick-card')).toHaveLength(0)
   })
 
+  it('scales the LAST TRICK box down below sm so it clears the round pill and across seat (R7)', async () => {
+    await seedTable(makeView(playing), makeRoom('InProgress'))
+    render(<TableShell testId="t" lastTrick={null} />)
+    const cls = screen.getByTestId('last-trick-box').className
+    expect(cls).toContain('origin-top-right')
+    expect(cls).toContain('scale-50')
+    expect(cls).toContain('sm:scale-100')
+  })
+
   it('shows four face-up cards after a trick', async () => {
     await seedTable(makeView(playing), makeRoom('InProgress'))
     render(<TableShell testId="t" lastTrick={trick} />)
@@ -80,5 +89,48 @@ describe('TableShell chrome', () => {
     expect(screen.getByTestId('table-center').className).toContain('z-20')
     expect(screen.getByTestId('table-overlay').className).toContain('z-30')
     for (const s of [0, 1, 2, 3]) expect(screen.getByTestId(`seat-${s}`).className).toContain('z-10')
+  })
+})
+
+describe('TableShell bottom band (#11, #14)', () => {
+  it('with a hand, the local seat is positioned above the cards (sm:relative, sm:z-30) so no card can cover the name', async () => {
+    await seedTable(makeView(playing, [], { hand: unsorted }), makeRoom('InProgress'))
+    render(<TableShell testId="t" />)
+    const cls = screen.getByTestId('seat-0').className
+    expect(cls).toContain('sm:relative')
+    expect(cls).toContain('sm:z-30')
+    expect(cls).not.toContain('sm:static')
+    expect(screen.queryByTestId('cards-placeholder')).toBeNull()
+  })
+
+  it('before the deal, the seat stacks under the placeholder instead of sharing its line, in normal flow', async () => {
+    await seedTable(null, makeRoom('Waiting'))
+    render(<TableShell testId="t" showHand={false} />)
+    const band = screen.getByTestId('table-band')
+    expect(band.className).toContain('flex-col-reverse')
+    expect(screen.getByTestId('cards-placeholder')).toBeTruthy()
+    const cls = screen.getByTestId('seat-0').className
+    expect(cls).not.toContain('absolute')
+    expect(band.contains(screen.getByTestId('seat-0'))).toBe(true)
+  })
+
+  it('the table is a column: the band takes its own height, so it cannot be pushed off screen', async () => {
+    await seedTable(null, makeRoom('Waiting'))
+    render(<TableShell testId="t" showHand={false} />)
+    expect(screen.getByTestId('t').className).toContain('flex-col')
+    expect(screen.getByTestId('table-band').className).toContain('shrink-0')
+    expect(screen.getByTestId('table-middle').className).toContain('min-h-0')
+  })
+})
+
+describe('TableShell top-left corner (#10)', () => {
+  it('keeps the left opponent below the score widget band (same slot height as the right opponent)', async () => {
+    await seedTable(makeView(playing), makeRoom('InProgress'))
+    render(<TableShell testId="t" />)
+    const left = screen.getByTestId('seat-3').className
+    const right = screen.getByTestId('seat-1').className
+    const tops = (c: string) => c.split(' ').filter((x) => x.includes('top-[')).sort()
+    expect(tops(left)).toEqual(tops(right))
+    expect(left).not.toMatch(/top-\[1[0-9]%\]/)
   })
 })

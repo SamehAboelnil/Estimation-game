@@ -2,6 +2,7 @@ import type { PlayerView } from '../types/generated/PlayerView'
 import type { RoomStateMsg } from '../types/generated/RoomStateMsg'
 import type { SeatOccupant } from '../types/generated/SeatOccupant'
 import type { Trump } from '../types/generated/Trump'
+import { botName } from './seatLabels'
 
 export interface TablePlayer {
   name: string
@@ -38,7 +39,7 @@ export function trumpToSuit(t: Trump): AvatarSuit {
 
 function occupantName(o: SeatOccupant | undefined, seat: number): string {
   if (o === undefined || o === 'Empty') return ''
-  if (o === 'Bot') return 'Bot'
+  if (o === 'Bot') return botName(seat)
   return o.Human.username || `Player ${seat + 1}`
 }
 

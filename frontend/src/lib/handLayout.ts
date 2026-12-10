@@ -5,7 +5,7 @@ export const HAND_STEP_MAX_PX = 28
 /** Never thinner than this, so the rank index stays readable. */
 export const HAND_STEP_MIN_PX = 14
 /** Width kept for the local seat beside the hand (band >= `SEAT_BESIDE_MIN_PX`). */
-export const LOCAL_SEAT_RESERVE_PX = 150
+export const LOCAL_SEAT_RESERVE_PX = 168
 /** Band width from which the local seat sits beside the hand (Tailwind `sm`). */
 export const SEAT_BESIDE_MIN_PX = 640
 /** Band padding plus room for the fan rotation of the outer cards. */

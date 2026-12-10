@@ -29,7 +29,7 @@ vi.mock('../lib/api', () => ({
 
 vi.mock('../transport/WsTransport', () => ({ WsTransport: class { open() {} close() {} send() {} onMessage() { return () => {} } onStatus() { return () => {} } } }))
 vi.mock('../store/authStore', () => {
-  const state = { user: { username: 'Player1' }, accessToken: 'test-token' }
+  const state = { user: { username: 'Player1' }, accessToken: 'test-token', getFreshAccessToken: () => Promise.resolve('test-token') }
   const useAuthStore = (sel: (s: typeof state) => unknown) => sel(state)
   useAuthStore.getState = () => state
   return { useAuthStore }

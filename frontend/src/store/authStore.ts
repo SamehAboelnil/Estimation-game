@@ -24,6 +24,14 @@ interface AuthState {
   /** Access token lives in memory only — never persisted. */
   accessToken: string | null;
   isLoading: boolean;
+  /**
+   * Whether the stored session has been resolved. False only while a refresh token is being
+   * exchanged at start-up; route guards wait for it instead of treating "no user yet" as signed out.
+   * Separate from `isLoading`, which also drives form submits.
+   */
+  sessionReady: boolean;
+  /** Set when the restore could not reach the server (token kept); cleared by a retry. */
+  sessionUnreachable: boolean;
   error: string | null;
   _refreshTimer: ReturnType<typeof setTimeout> | null;
 
@@ -43,6 +51,8 @@ interface AuthState {
   linkProvider: (provider: 'google' | 'apple', idToken: string) => Promise<void>;
   unlinkProvider: (provider: 'google' | 'apple') => Promise<void>;
   refreshAccessToken: () => Promise<string | null>;
+  /** Access token with more than 30 s left (or of unknown expiry); refreshes it otherwise. */
+  getFreshAccessToken: () => Promise<string | null>;
   loadFromStorage: () => Promise<void>;
   /** Re-fetches the signed-in user's profile (e.g. coins after a purchase). */
   refreshProfile: () => Promise<void>;
@@ -64,10 +74,56 @@ function parseJwtExp(token: string): number | null {
   }
 }
 
+/** Network calls of the session restore give up after this long (an unreachable server must not hang the UI). */
+const AUTH_TIMEOUT_MS = 8_000;
+/** An access token with less than this left is refreshed before use. */
+const FRESH_MARGIN_S = 30;
+
+/** fetch that aborts after AUTH_TIMEOUT_MS (rejects like a network failure). */
+async function fetchWithTimeout(url: string, init: RequestInit = {}): Promise<Response> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), AUTH_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...init, signal: ctl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Outcome of one refresh-token exchange. */
+type RefreshResult =
+  | { kind: 'ok'; accessToken: string }
+  | { kind: 'none' }
+  | { kind: 'rejected' }
+  | { kind: 'unreachable' };
+
+/** Status codes that mean the server refused the token (anything else is treated as transient). */
+function isRejection(status: number): boolean {
+  return status >= 400 && status < 500 && status !== 408 && status !== 429;
+}
+
+/** True when a refresh token is stored (a session may be restored). */
+function hasStoredSession(): boolean {
+  try {
+    return localStorage.getItem(REFRESH_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
+// Refresh tokens rotate, so concurrent exchanges of one token are wasteful and risky. Callers share
+// one in-flight exchange, but only while the stored token is still the one that exchange sent: a
+// different login must never join (or be undone by) another account's exchange.
+let refreshInFlight: { sent: string; promise: Promise<RefreshResult> } | null = null;
+let restoreInFlight: Promise<void> | null = null;
+
 export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   accessToken: null,
   isLoading: false,
+  // A stored token means the first paint must wait for the restore (no flash of the login screen).
+  sessionReady: !hasStoredSession(),
+  sessionUnreachable: false,
   error: null,
   _refreshTimer: null,
 
@@ -162,9 +218,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   async logout() {
     const refreshToken = localStorage.getItem(REFRESH_KEY);
+    // Sign out locally first: an in-flight refresh or profile fetch must find nothing to resurrect.
+    get()._clearTokens();
     if (refreshToken) {
       try {
-        await fetch(`${API}/auth/logout`, {
+        await fetchWithTimeout(`${API}/auth/logout`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ refresh_token: refreshToken }),
@@ -173,7 +231,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         // best-effort
       }
     }
-    get()._clearTokens();
   },
 
   async deleteAccount() {
@@ -235,49 +292,101 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   async refreshAccessToken() {
-    const refreshToken = localStorage.getItem(REFRESH_KEY);
-    if (!refreshToken) return null;
-    try {
-      const res = await fetch(`${API}/auth/refresh`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refresh_token: refreshToken }),
+    const stored = localStorage.getItem(REFRESH_KEY);
+    if (!stored) return null;
+    if (refreshInFlight === null || refreshInFlight.sent !== stored) {
+      const sent = stored;
+      const promise = (async (): Promise<RefreshResult> => {
+        try {
+          const res = await fetchWithTimeout(`${API}/auth/refresh`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ refresh_token: sent }),
+          });
+          // The world may have changed while the request was out (logout, another login).
+          const nowStored = localStorage.getItem(REFRESH_KEY);
+          if (!res.ok) {
+            if (!isRejection(res.status)) return { kind: 'unreachable' };
+            if (nowStored !== sent) return { kind: 'none' };
+            get()._clearTokens();
+            return { kind: 'rejected' };
+          }
+          const json = await res.json();
+          const received = json.data.refresh_token as string;
+          // Re-read: a logout or login may have happened while the body was arriving.
+          const storedAfter = localStorage.getItem(REFRESH_KEY);
+          if (storedAfter !== sent && storedAfter !== received) return { kind: 'none' };
+          get()._setTokens(json.data.access_token, received);
+          return { kind: 'ok', accessToken: json.data.access_token as string };
+        } catch {
+          return { kind: 'unreachable' };
+        }
+      })();
+      const flight = { sent, promise };
+      refreshInFlight = flight;
+      void promise.finally(() => {
+        if (refreshInFlight === flight) refreshInFlight = null;
       });
-      if (!res.ok) {
-        get()._clearTokens();
-        return null;
-      }
-      const json = await res.json();
-      get()._setTokens(json.data.access_token, json.data.refresh_token);
-      return json.data.access_token as string;
-    } catch {
-      get()._clearTokens();
-      return null;
     }
+    const result = await refreshInFlight.promise;
+    // A refusal already ended the session inside the exchange; a network failure keeps the token.
+    return result.kind === 'ok' ? result.accessToken : null;
   },
 
-  async loadFromStorage() {
-    const refreshToken = localStorage.getItem(REFRESH_KEY);
-    if (!refreshToken) return;
-    set({ isLoading: true });
-    const newAccessToken = await get().refreshAccessToken();
-    if (!newAccessToken) {
-      set({ isLoading: false });
-      return;
+  async getFreshAccessToken() {
+    const token = get().accessToken;
+    if (token !== null) {
+      const exp = parseJwtExp(token);
+      if (exp === null || exp * 1000 - Date.now() > FRESH_MARGIN_S * 1000) return token;
     }
-    try {
-      const json = await get().fetchWithAuth<{ data: AuthUser }>(`${API}/auth/me`);
-      set({ user: json.data, isLoading: false });
-    } catch {
-      set({ isLoading: false });
+    return get().refreshAccessToken();
+  },
+
+  loadFromStorage() {
+    if (restoreInFlight === null) {
+      restoreInFlight = (async () => {
+        if (!hasStoredSession()) {
+          set({ sessionReady: true, sessionUnreachable: false });
+          return;
+        }
+        set({ sessionReady: false, sessionUnreachable: false });
+        const accessToken = await get().refreshAccessToken();
+        if (accessToken === null) {
+          // Token gone or refused -> signed out; token still stored -> server unreachable.
+          set({ sessionReady: true, sessionUnreachable: hasStoredSession() && get().user === null });
+          return;
+        }
+        try {
+          const res = await fetchWithTimeout(`${API}/auth/me`, { headers: { Authorization: `Bearer ${accessToken}` } });
+          // Apply the result only if no logout/login replaced this session meanwhile.
+          const current = get().accessToken === accessToken;
+          if (!current) {
+            set({ sessionReady: true });
+          } else if (res.ok) {
+            const json = await res.json();
+            if (get().accessToken === accessToken) set({ user: json.data, sessionReady: true });
+            else set({ sessionReady: true });
+          } else if (isRejection(res.status)) {
+            get()._clearTokens();
+            set({ sessionReady: true });
+          } else {
+            set({ sessionReady: true, sessionUnreachable: true });
+          }
+        } catch {
+          set({ sessionReady: true, sessionUnreachable: true });
+        }
+      })().finally(() => {
+        restoreInFlight = null;
+      });
     }
+    return restoreInFlight;
   },
 
   async refreshProfile() {
     if (!get().user) return;
     try {
       const json = await get().fetchWithAuth<{ data: AuthUser }>(`${API}/auth/me`);
-      set({ user: json.data });
+      if (get().user) set({ user: json.data });
     } catch {
       // keep the cached profile
     }

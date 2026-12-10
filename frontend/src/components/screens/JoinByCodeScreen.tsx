@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useRoomStore } from "../../store/roomStore";
 import { useAuthStore } from "../../store/authStore";
@@ -18,10 +18,19 @@ export default function JoinByCodeScreen() {
   const user = useAuthStore((s) => s.user);
   const accessToken = useAuthStore((s) => s.accessToken);
 
+  // One POST per roomId even though React StrictMode runs effects twice in dev.
+  const startedFor = useRef<string | null>(null);
+  // The roomId on screen now; results for an older roomId are ignored.
+  const current = useRef<string | undefined>(roomId);
+  current.current = roomId;
   const [joinState, setJoinState] = useState<JoinState>("joining");
   const [errorMessage, setErrorMessage] = useState("");
 
   useEffect(() => {
+    setJoinState("joining");
+    setErrorMessage("");
+    if (startedFor.current === (roomId ?? "")) return;
+    startedFor.current = roomId ?? "";
     if (!accessToken) {
       sessionStorage.setItem("returnUrl", `/join/${roomId}`);
       navigate("/");
@@ -36,14 +45,24 @@ export default function JoinByCodeScreen() {
 
     const username = user?.username ?? "Player";
     joinByRoomId(roomId, username)
-      .then(() => navigate("/game"))
+      .then(() => {
+        if (current.current === roomId) navigate("/game", { replace: true });
+      })
       .catch((err: Error) => {
+        if (current.current !== roomId) return;
         // Server returns AppError::NotFound ("not found") for an unknown room id.
         const msg = err.message === "not found" ? "ROOM_NOT_FOUND" : err.message;
         setJoinState("error");
         setErrorMessage(ERROR_MESSAGES[msg] ?? "Failed to join. Please try again.");
       });
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [roomId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The failed join left the room store in 'error' (which renders a bogus waiting room). Clear just
+  // that; reset() would drop another live room.
+  const goHome = () => {
+    useRoomStore.setState({ phase: "idle", errorMessage: null });
+    navigate("/");
+  };
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-green-800 to-green-950 flex items-center justify-center">
@@ -57,7 +76,7 @@ export default function JoinByCodeScreen() {
           <p className="text-2xl font-semibold">Could not join</p>
           <p className="text-gray-300">{errorMessage}</p>
           <button
-            onClick={() => navigate("/")}
+            onClick={goHome}
             className="bg-green-600 hover:bg-green-500 text-white px-8 py-3 rounded-xl text-lg transition-all"
           >
             Go home

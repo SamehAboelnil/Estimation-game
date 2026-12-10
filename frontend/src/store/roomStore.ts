@@ -58,6 +58,12 @@ interface RoomStore {
   leaveRoom: (username?: string) => Promise<void>
   setShowExitConfirm: (v: boolean) => void
   setShowInvitePanel: (val: boolean) => void
+  /**
+   * After a page refresh: reconnects to the room remembered for this tab (the server re-attaches
+   * the socket to the seat the user still holds). Returns false when there is nothing to resume
+   * or a transport already exists.
+   */
+  resumeRoom: () => boolean
   /** Back to idle and drop any transport. */
   reset: () => void
 }
@@ -76,8 +82,8 @@ const INITIAL = {
 }
 
 /** Bearer token for room REST calls (the server requires it). */
-function authToken(): string | undefined {
-  return useAuthStore.getState().accessToken ?? undefined
+async function authToken(): Promise<string | undefined> {
+  return (await useAuthStore.getState().getFreshAccessToken()) ?? undefined
 }
 
 function wsBaseUrl(): string {
@@ -86,10 +92,32 @@ function wsBaseUrl(): string {
   return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.hostname}:8080`
 }
 
+/** sessionStorage key of the room this tab is seated in, so a page refresh can rejoin it. */
+export const ACTIVE_ROOM_KEY = 'active_room_id'
+
+function storeActiveRoom(roomId: string | null): void {
+  try {
+    if (roomId === null) sessionStorage.removeItem(ACTIVE_ROOM_KEY)
+    else sessionStorage.setItem(ACTIVE_ROOM_KEY, roomId)
+  } catch {
+    // storage unavailable: the refresh just will not rejoin
+  }
+}
+
+/** Room id remembered for this tab, if any. */
+export function storedRoomId(): string | null {
+  try {
+    return sessionStorage.getItem(ACTIVE_ROOM_KEY)
+  } catch {
+    return null
+  }
+}
+
 /** Connects tableStore to the room over WebSocket. */
 function connectTable(roomId: string): void {
-  const token = useAuthStore.getState().accessToken ?? ''
-  useTableStore.getState().connect(new WsTransport({ baseUrl: wsBaseUrl(), roomId, token }))
+  storeActiveRoom(roomId)
+  const getToken = (): Promise<string | null> => useAuthStore.getState().getFreshAccessToken()
+  useTableStore.getState().connect(new WsTransport({ baseUrl: wsBaseUrl(), roomId, getToken }))
 }
 
 function message(err: unknown, fallback: string): string {
@@ -117,7 +145,7 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
         username: opts.username,
         chat_enabled: opts.chat_enabled,
         user_id: opts.user_id,
-      }, authToken())
+      }, await authToken())
       const mySlot = result.slot ?? 0
       set({
         phase: 'joined',
@@ -152,11 +180,11 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
       }
     }, 1000)
     try {
-      const result = await api.rooms.quickJoin({ username, user_id: userId }, authToken())
+      const result = await api.rooms.quickJoin({ username, user_id: userId }, await authToken())
       stopSearchTimer()
       if (get().phase !== 'searching') {
         // Cancelled while the request was in flight: free the seat (best effort).
-        void api.rooms.leave(result.room_id, { username, user_id: userId }, authToken()).catch(() => undefined)
+        void api.rooms.leave(result.room_id, { username, user_id: userId }, await authToken()).catch(() => undefined)
         return
       }
       set({
@@ -175,7 +203,7 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
   createPrivateRoom: async (_name, username) => {
     set({ phase: 'searching', errorMessage: null })
     try {
-      const result = await api.rooms.create({ is_private: true, turn_seconds: 10, username }, authToken())
+      const result = await api.rooms.create({ is_private: true, turn_seconds: 10, username }, await authToken())
       set({
         phase: 'joined',
         roomId: result.room_id,
@@ -192,7 +220,7 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
   joinByCode: async (roomId, inviteCode, username) => {
     set({ phase: 'searching', errorMessage: null })
     try {
-      const result = await api.rooms.joinByCode(roomId, { invite_code: inviteCode, username }, authToken())
+      const result = await api.rooms.joinByCode(roomId, { invite_code: inviteCode, username }, await authToken())
       set({
         phase: 'joined',
         roomId: result.room_id,
@@ -208,7 +236,7 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
   joinByRoomId: async (roomId, username) => {
     set({ phase: 'searching', errorMessage: null })
     try {
-      const result = await api.rooms.joinByRoomId(roomId, { username }, authToken())
+      const result = await api.rooms.joinByRoomId(roomId, { username }, await authToken())
       set({
         phase: 'joined',
         roomId: result.room_id,
@@ -224,7 +252,7 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
   joinByInviteCode: async (code, username) => {
     set({ phase: 'searching', errorMessage: null })
     try {
-      const result = await api.rooms.joinByInviteCode(code, { username }, authToken())
+      const result = await api.rooms.joinByInviteCode(code, { username }, await authToken())
       set({
         phase: 'joined',
         roomId: result.room_id,
@@ -241,7 +269,16 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
   leaveRoom: async () => {
     stopSearchTimer()
     useTableStore.getState().leave()
+    storeActiveRoom(null)
     set({ ...INITIAL })
+  },
+
+  resumeRoom: () => {
+    const roomId = storedRoomId()
+    if (roomId === null || useTableStore.getState().transport !== null) return false
+    set({ phase: 'joined', roomId, errorMessage: null })
+    connectTable(roomId)
+    return true
   },
 
   setShowExitConfirm: (v) => set({ showExitConfirm: v }),
@@ -250,6 +287,7 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
   reset: () => {
     stopSearchTimer()
     useTableStore.getState().disconnect()
+    storeActiveRoom(null)
     set({ ...INITIAL })
   },
 }))

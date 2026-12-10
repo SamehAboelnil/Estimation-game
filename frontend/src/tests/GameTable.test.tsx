@@ -59,7 +59,7 @@ describe('GameTable', () => {
     renderTable()
     expect(screen.getByText('TestPlayer1')).toBeTruthy()
     expect(screen.getByText('TestPlayer2')).toBeTruthy()
-    expect(screen.getByText('Bot')).toBeTruthy()
+    expect(screen.getByText('Bot 3')).toBeTruthy()
     expect(screen.getByText('...')).toBeTruthy()
   })
 })

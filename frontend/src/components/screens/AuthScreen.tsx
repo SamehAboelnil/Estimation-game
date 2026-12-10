@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ImageWithFallback } from "../game/figma/ImageWithFallback";
 import { Mail, Eye, EyeOff, User, Check } from "lucide-react";
 import { useNavigate, useLocation } from "react-router";
@@ -33,6 +33,13 @@ export function AuthScreen() {
   const isLoading = useAuthStore((s) => s.isLoading);
   const error = useAuthStore((s) => s.error);
   const clearError = useAuthStore((s) => s.clearError);
+
+  const user = useAuthStore((s) => s.user);
+
+  // A restored (or just established) session never sits on the login form.
+  useEffect(() => {
+    if (user) navigate(returnUrl, { replace: true });
+  }, [user, returnUrl, navigate]);
 
   const [mode, setMode] = useState<AuthMode>("login");
   const [email, setEmail] = useState("");

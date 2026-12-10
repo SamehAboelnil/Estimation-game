@@ -21,7 +21,7 @@ import { useTableStore } from '../store/tableStore'
 const SLOT_CLASS = [
   'absolute right-4 sm:right-8 md:right-16 lg:right-24 xl:right-32 top-[30%] sm:top-[32%] md:top-[35%]',
   'absolute top-1 sm:top-2 md:top-4 left-1/2 -translate-x-1/2',
-  'absolute left-4 sm:left-8 md:left-16 lg:left-24 xl:left-32 top-[12%] sm:top-[14%] md:top-[16%]',
+  'absolute left-4 sm:left-8 md:left-16 lg:left-24 xl:left-32 top-[30%] sm:top-[32%] md:top-[35%]',
 ]
 
 /** Stacking order inside the table (literal class names so Tailwind keeps them). */
@@ -111,13 +111,14 @@ export function TableShell({ testId, children, overlay, showHand = true, roundLa
     )
   }
   const me = players.find((p) => p.seat === mySeat)
+  const hasHand = showHand && view !== null
 
   return (
-    <div data-testid={testId} className="w-full h-full relative overflow-hidden select-none" style={{ background: 'radial-gradient(ellipse at center, #2d5a27 0%, #1a3a15 50%, #0f1f0d 100%)' }}>
+    <div data-testid={testId} className="w-full h-full relative overflow-hidden select-none flex flex-col" style={{ background: 'radial-gradient(ellipse at center, #2d5a27 0%, #1a3a15 50%, #0f1f0d 100%)' }}>
       <div className="absolute inset-0 opacity-15" style={{ backgroundImage: 'repeating-conic-gradient(#1a3a15 0% 25%, transparent 0% 50%)', backgroundSize: '4px 4px' }} />
 
-      <div className="relative z-10 flex items-center justify-center gap-4 pt-2 md:pt-3">
-        <div className="px-3 py-1 md:px-4 md:py-1.5 rounded-lg flex items-center gap-2" style={{ background: 'rgba(26,26,26,0.7)', border: '1px solid #333' }}>
+      <div className="relative z-10 shrink-0 flex items-center justify-center gap-4 pt-2 md:pt-3">
+        <div data-testid="round-pill" className="px-3 py-1 md:px-4 md:py-1.5 rounded-lg flex items-center gap-2" style={{ background: 'rgba(26,26,26,0.7)', border: '1px solid #333' }}>
           <Calendar className="w-4 h-4 md:w-5 md:h-5" style={{ color: '#22c55e' }} />
           <span data-testid="round-label" className="text-xs sm:text-sm md:text-base" style={{ color: '#e4e4e7', fontFamily: "'Cinzel', serif" }}>
             {roundLabel ?? `Round ${view?.round ?? 1}`}
@@ -125,7 +126,7 @@ export function TableShell({ testId, children, overlay, showHand = true, roundLa
         </div>
       </div>
 
-      <div className="absolute top-2 right-2 sm:right-4 z-10">
+      <div data-testid="last-trick-box" className="absolute top-2 right-2 sm:right-4 z-10 origin-top-right scale-50 sm:scale-100">
         <div className="rounded-lg md:rounded-xl p-1.5 sm:p-2 md:p-3" style={{ background: 'rgba(26,26,26,0.8)', border: '1px solid #333' }}>
           <p className="text-[8px] sm:text-[10px] md:text-xs" style={{ color: '#22c55e', textAlign: 'center', letterSpacing: 2, fontFamily: "'Cinzel', serif" }}>LAST TRICK</p>
           {lastTrick ? (
@@ -142,7 +143,7 @@ export function TableShell({ testId, children, overlay, showHand = true, roundLa
         </div>
       </div>
 
-      <div className="relative z-10 flex items-center justify-center" style={{ height: 'calc(100% - 160px)' }}>
+      <div data-testid="table-middle" className="relative z-10 flex flex-1 min-h-0 items-center justify-center">
 
         {players.filter((p) => p.seat !== mySeat).map((p) => renderSeat(p, SLOT_CLASS[((p.seat - mySeat + 4) % 4) - 1]))}
 
@@ -151,10 +152,11 @@ export function TableShell({ testId, children, overlay, showHand = true, roundLa
         </div>
       </div>
 
-      <div ref={bandRef} className="relative z-10 flex items-end justify-center gap-2 px-1 sm:px-2 md:px-4 pb-1 sm:pb-2 -mt-4 sm:-mt-6">
-        {me && renderSeat(me, 'absolute left-1/2 -translate-x-1/2 bottom-[calc(100%+4px)] sm:static sm:translate-x-0 shrink-0')}
-        {showHand && view ? (
-          <div className="flex items-end" data-testid="my-hand">
+      <div ref={bandRef} data-testid="table-band" className={`relative z-10 shrink-0 flex justify-center px-1 sm:px-2 md:px-4 -mt-4 sm:-mt-6 ${hasHand ? 'items-end gap-2 pb-6 sm:pb-6' : 'flex-col-reverse items-center gap-3 pb-2 sm:pb-3'}`}>
+        {/* With a hand the seat sits beside it (sm+, above everything in the band so no card can cover the name) or just above it (below sm); without one it stacks under the placeholder. */}
+        {me && renderSeat(me, hasHand ? 'absolute left-1/2 -translate-x-1/2 bottom-[calc(100%+4px)] sm:relative sm:left-auto sm:translate-x-0 sm:bottom-auto sm:z-30 shrink-0' : 'shrink-0')}
+        {hasHand && view ? (
+          <div className="flex items-end sm:ml-3" data-testid="my-hand">
             {hand.map((card, i) => {
               const mid = (hand.length - 1) / 2
               const server = view.hand.find((c) => serverCardToCardData(c).id === card.id)
@@ -169,7 +171,7 @@ export function TableShell({ testId, children, overlay, showHand = true, roundLa
             })}
           </div>
         ) : (
-          <p className="pb-3" style={{ color: 'rgba(255,255,255,0.2)', fontSize: 12, fontFamily: "'Cinzel', serif", letterSpacing: 2 }}>
+          <p data-testid="cards-placeholder" className="text-center" style={{ color: 'rgba(255,255,255,0.2)', fontSize: 12, fontFamily: "'Cinzel', serif", letterSpacing: 2 }}>
             CARDS DEALT WHEN GAME STARTS
           </p>
         )}

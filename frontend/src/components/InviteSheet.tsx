@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCopy } from "../lib/clipboard";
 import { Share2, Copy, Check } from "lucide-react";
 import { BRAND_NAME } from "../config/brand";
 import {
@@ -16,7 +16,8 @@ interface InviteSheetProps {
 }
 
 export function InviteSheet({ inviteCode, roomId, isOpen, onClose }: InviteSheetProps) {
-  const [copied, setCopied] = useState(false);
+  const { status: copyStatus, copy } = useCopy();
+  const copied = copyStatus === "copied";
 
   const inviteUrl = `${window.location.origin}/join/${roomId}`;
 
@@ -34,9 +35,7 @@ export function InviteSheet({ inviteCode, roomId, isOpen, onClose }: InviteSheet
   }
 
   async function handleCopyLink() {
-    await navigator.clipboard.writeText(inviteUrl);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    await copy(inviteUrl);
   }
 
   return (
@@ -84,7 +83,7 @@ export function InviteSheet({ inviteCode, roomId, isOpen, onClose }: InviteSheet
             ) : (
               <>
                 <Copy className="w-5 h-5" />
-                Copy invite link
+                {copyStatus === "manual" ? "Select the code" : "Copy invite link"}
               </>
             )}
           </button>

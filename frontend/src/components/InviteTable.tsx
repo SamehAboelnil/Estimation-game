@@ -9,14 +9,17 @@ import { PlayerAvatar } from "./game/PlayerAvatar";
 import { ChatPanel } from "./ChatPanel";
 import { DEFAULT_AVATAR_URL } from "../lib/avatars";
 import { BRAND_NAME } from "../config/brand";
+import { useCopy } from "../lib/clipboard";
 
 export function InviteTable() {
   const room = useTableStore((s) => s.room);
   const players = useMemo(() => playersFromRoom(room), [room]);
 
   const [gameTime, setGameTime] = useState(0);
-  const [codeCopied, setCodeCopied] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const { status: codeStatus, copy: copyCode } = useCopy();
+  const { status: linkStatus, copy: copyLink } = useCopy();
+  const codeCopied = codeStatus === "copied";
+  const copied = linkStatus === "copied";
   const [countdown, setCountdown] = useState(60);
 
   const storeInviteCode = useRoomStore((s) => s.inviteCode);
@@ -41,28 +44,11 @@ export function InviteTable() {
     `${Math.floor(s / 60).toString().padStart(2, "0")}:${(s % 60).toString().padStart(2, "0")}`;
 
   const handleCopyCode = () => {
-    void navigator.clipboard.writeText(gameCode);
-    setCodeCopied(true);
-    setTimeout(() => setCodeCopied(false), 2000);
+    void copyCode(gameCode);
   };
 
   async function handleCopyLink() {
-    try {
-      await navigator.clipboard.writeText(joinUrl);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      const el = document.createElement("textarea");
-      el.value = joinUrl;
-      el.style.position = "fixed";
-      el.style.opacity = "0";
-      document.body.appendChild(el);
-      el.select();
-      document.execCommand("copy");
-      document.body.removeChild(el);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }
+    await copyLink(joinUrl);
   }
 
   async function handleInvite() {
@@ -137,7 +123,7 @@ export function InviteTable() {
                 <span style={{ fontFamily: "monospace", fontSize: 16, fontWeight: 700, color: "#eab308", letterSpacing: 3, background: "rgba(0,0,0,0.4)", padding: "4px 10px", borderRadius: 6, border: "1px solid #444" }}>{gameCode}</span>
                 <button onClick={handleCopyCode} className="flex items-center gap-1 px-2 py-1 rounded" style={{ background: codeCopied ? "rgba(34,197,94,0.2)" : "rgba(234,179,8,0.15)", border: `1px solid ${codeCopied ? "#22c55e" : "#eab308"}`, color: codeCopied ? "#22c55e" : "#eab308", fontSize: 11 }}>
                   {codeCopied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                  {codeCopied ? "Copied!" : "Copy"}
+                  {codeCopied ? "Copied!" : codeStatus === "manual" ? "Select the code" : "Copy"}
                 </button>
               </div>
             </div>
@@ -166,7 +152,7 @@ export function InviteTable() {
                 </button>
               )}
               <button onClick={handleCopyLink} className="w-full py-3 sm:py-3.5 md:py-4 rounded-lg flex items-center justify-center gap-3 transition-all" style={{ background: "linear-gradient(135deg, #22c55e, #16a34a)", border: "none" }}>
-                <span className="text-sm sm:text-base md:text-lg" style={{ color: "#fff", fontFamily: "'Cinzel', serif", fontWeight: 600 }}>{copied ? "Copied!" : "Copy link"}</span>
+                <span className="text-sm sm:text-base md:text-lg" style={{ color: "#fff", fontFamily: "'Cinzel', serif", fontWeight: 600 }}>{copied ? "Copied!" : linkStatus === "manual" ? "Select the link" : "Copy link"}</span>
               </button>
             </div>
           </div>

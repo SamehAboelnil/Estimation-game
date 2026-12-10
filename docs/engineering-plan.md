@@ -51,6 +51,28 @@ Verify deal (D36â€“D38) covered by unit tests with the real WASM audit (three âœ
 and by the soak's client-side `audit_deal` on every round; the M6-T2 manual click-through on an
 online game is not recorded here and should be done in the first human-game session.
 
+**ONLINE1 results (2026-12-10, AD46, AD47, AD50; real server, accounts, WebSockets and Redis 7):**
+"People" are simbots: `ai::decide` moves at human-like pace, not human play.
+
+| Scenario | Seats, timings | Finished | Stalls / disputes | Timeouts deadline / away | Drops (long) | Leaves | Rooms with takeover and return | End seen by a client |
+|---|---|---|---|---|---|---|---|---|
+| `quick-4sims` | 4 people, fast | 10/10 | 0 / 0 | 316 / 1130 | 134 (32) | 2 | 9 | 9/10 |
+| `quick-mix` | 2+2, 1+3 and 3+1 people+bots, fast | 30/30 | 0 / 0 | 462 / 1956 | 200 (28) | 6 | 12 | 24/30 |
+| `real-4sims` | 4 people, normal (50 min) | 1/1 | 0 / 0 | 35 / 28 | 18 (7) | 0 | 1 | 1/1 |
+| `real-mix` (round 2 build) | 2+2 and 1+3, normal | 2/2 | 0 / 0 | not separable | 10 (1) | 0 | 1 | 2/2 |
+| `e2e-server` | browser, fast | 14/14 tests; **only 2 use the real server** (full round 1; reload mid-game), 12 are offline or mocked | n/a | n/a | 1 reload | n/a | n/a | n/a |
+| c: the user's own browser game, with Verify deal | 1 person + simbots, normal | **pending user** (on hold at their request) | | | | | | |
+
+In all runs: 0 panics, 0 action-log errors; in round 3 also 0 late rejects and 0 unexpected socket
+losses. Games whose end no client saw are checked by server metrics, plus the saved `games` row when
+a simbot came back to a closed room. `real-mix` ran in parallel with `real-4sims`, so its server
+counters are shared; its takeover was read from the action log.
+
+Open point: round 2 lost 4 sockets (10053) on rejoins to a finished room, round 3 lost none in 24.
+Round 3 changed two things at once, the server drain in `reject()` and the simbots' ping burst after
+a drop, and no test reproduces the loss on the old `reject()`. So the cause is inferred, not proven.
+The harness now fails any such loss; a browser would only need one more retry.
+
 **Local-environment caveats:**
 - Local Redis is the Windows 3.0 port (no streams). `action_log_tests` skips locally with a
   `SKIPPED` line and **fails** when env `CI` is set; CI runs `redis:7`. The live server logs an

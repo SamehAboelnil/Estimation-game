@@ -3,6 +3,7 @@ name = "soak"
 version = "0.1.0"
 edition = "2021"
 description = "Black-box soak harness for the Estimation server (AD40)"
+default-run = "soak"
 
 [dependencies]
 game-core = { path = "../game-core" }

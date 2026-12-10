@@ -3,4 +3,6 @@
 //! hidden information, commit-reveal fairness, score arithmetic and persistence.
 pub mod checks;
 pub mod client;
+pub mod human;
 pub mod report;
+pub mod sim;

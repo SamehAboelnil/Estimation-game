@@ -1,9 +1,9 @@
-import { useState } from 'react'
 import { useRoomStore, useRoomPhase } from '../../store/roomStore'
 import { useTableStore } from '../../store/tableStore'
 import type { SeatOccupant } from '../../types/generated/SeatOccupant'
 import { ChatPanel } from '../ChatPanel'
 import { useStartCountdown } from '../../hooks/useStartCountdown'
+import { useCopy } from '../../lib/clipboard'
 
 /** 2×2 grid slot card showing a single player position. */
 function SlotCard({ slot, isMe, isHost }: { slot: SeatOccupant; isMe: boolean; isHost: boolean }) {
@@ -84,16 +84,15 @@ export default function WaitingRoomScreen() {
   const reset = useRoomStore((s) => s.reset)
   const phase = useRoomPhase()
   const room = useTableStore((s) => s.room)
-  const [copied, setCopied] = useState(false)
+  const { status: copyStatus, copy } = useCopy(1500)
+  const copied = copyStatus === 'copied'
   const slots: SeatOccupant[] = room?.seats ?? ['Empty', 'Empty', 'Empty', 'Empty']
   const inviteCode = room?.invite_code ?? inviteCodeStore
   const startCountdown = useStartCountdown(room?.starts_in_ms ?? null)
 
   function handleCopyCode() {
     if (!inviteCode) return
-    void navigator.clipboard.writeText(inviteCode)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1500)
+    void copy(inviteCode)
   }
 
   const humanCount = slots.filter((s) => typeof s === 'object').length
@@ -175,7 +174,7 @@ export default function WaitingRoomScreen() {
                 cursor: 'pointer', letterSpacing: 1, transition: 'all 0.2s',
               }}
             >
-              {copied ? '✓' : '📋'}
+              {copied ? '✓' : copyStatus === 'manual' ? 'Select the code' : '📋'}
             </button>
           </div>
           {isHost && (

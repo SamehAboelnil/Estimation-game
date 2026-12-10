@@ -42,13 +42,13 @@ pub struct Opts {
 #[derive(Deserialize)]
 #[serde(tag = "type", content = "payload")]
 #[allow(clippy::large_enum_variant)] // one short-lived value per frame
-enum In {
+pub(crate) enum In {
     View(ViewIn),
     Error(ErrorIn),
 }
 
 /// Parses a server frame; frames other than `View` and `Error` are ignored (`None`).
-fn parse_in(text: &str) -> Result<Option<In>, serde_json::Error> {
+pub(crate) fn parse_in(text: &str) -> Result<Option<In>, serde_json::Error> {
     let v: Value = serde_json::from_str(text)?;
     match v["type"].as_str() {
         Some("View" | "Error") => serde_json::from_value(v).map(Some),
@@ -57,15 +57,75 @@ fn parse_in(text: &str) -> Result<Option<In>, serde_json::Error> {
 }
 
 #[derive(Deserialize)]
-struct ViewIn {
-    view: PlayerView,
-    events: Vec<Event>,
+pub(crate) struct ViewIn {
+    pub(crate) view: PlayerView,
+    pub(crate) events: Vec<Event>,
+    /// Milliseconds left of the human turn when the view was sent (AD28).
+    #[serde(default)]
+    pub(crate) deadline_ms: Option<u32>,
 }
 
 #[derive(Deserialize)]
-struct ErrorIn {
-    code: String,
-    message: String,
+pub(crate) struct ErrorIn {
+    pub(crate) code: String,
+    pub(crate) message: String,
+}
+
+
+/// Per-seat state of checks 2-4 (hidden info, fairness audit, scores), shared by the soak
+/// client and the simbots so both apply identical verdicts.
+pub(crate) struct Checker {
+    fair: Option<FairnessTracker>,
+    scores: ScoreTracker,
+    resync: bool,
+    pub(crate) failures: Vec<Failure>,
+    pub(crate) final_result: Option<FinalResult>,
+    pub(crate) audits: u32,
+}
+
+impl Checker {
+    pub(crate) fn new() -> Self {
+        Checker { fair: None, scores: ScoreTracker::default(), resync: false, failures: vec![], final_result: None, audits: 0 }
+    }
+
+    /// The next view follows a rejoin: events of the away period are gone.
+    pub(crate) fn mark_resync(&mut self) {
+        self.resync = true;
+    }
+
+    /// Runs every check on one view; returns true when the view ends the game.
+    pub(crate) fn on_view(&mut self, vm: &ViewIn) -> bool {
+        let f = self.fair.get_or_insert_with(|| FairnessTracker::new(vm.view.seat));
+        f.anchor(&vm.view);
+        if self.resync && vm.events.is_empty() {
+            f.resync(&vm.view);
+            self.scores.resync(&vm.view);
+        }
+        self.resync = false;
+        let mut over = false;
+        for ev in &vm.events {
+            self.failures.extend(f.on_event(ev));
+            match ev {
+                Event::RoundScored { result } => self.failures.extend(self.scores.on_round_scored(result)),
+                Event::GameOver { result } => {
+                    self.failures.extend(self.scores.on_game_over(result));
+                    self.final_result = Some(result.clone());
+                    over = true;
+                }
+                _ => {}
+            }
+        }
+        self.failures.extend(f.on_view(&vm.view));
+        self.failures.extend(self.scores.check_view(&vm.view));
+        if over {
+            self.failures.extend(f.finish());
+            if vm.view.final_result != self.final_result {
+                self.failures.push(Failure::new(Check::Scores, "view.final_result differs from GameOver event"));
+            }
+            self.audits = f.reveals();
+        }
+        over
+    }
 }
 
 /// What one client saw.
@@ -78,7 +138,7 @@ struct ClientOutcome {
     drops: u32,
 }
 
-fn ws_url(base: &str, token: &str, room: Uuid) -> String {
+pub(crate) fn ws_url(base: &str, token: &str, room: Uuid) -> String {
     let base = base.trim_end_matches('/');
     let ws = if let Some(rest) = base.strip_prefix("https://") {
         format!("wss://{rest}")
@@ -92,7 +152,7 @@ fn ws_url(base: &str, token: &str, room: Uuid) -> String {
     format!("{ws}/ws?token={token}&room_id={room}")
 }
 
-async fn data_of(resp: reqwest::Response, what: &str) -> anyhow::Result<Value> {
+pub(crate) async fn data_of(resp: reqwest::Response, what: &str) -> anyhow::Result<Value> {
     let status = resp.status();
     let body: Value = resp.json().await.with_context(|| format!("{what}: bad JSON"))?;
     if !status.is_success() {
@@ -101,7 +161,7 @@ async fn data_of(resp: reqwest::Response, what: &str) -> anyhow::Result<Value> {
     Ok(body["data"].clone())
 }
 
-async fn register(http: &reqwest::Client, o: &Opts) -> anyhow::Result<String> {
+pub(crate) async fn register(http: &reqwest::Client, o: &Opts) -> anyhow::Result<String> {
     let tag = format!("{:08x}", rand::thread_rng().gen::<u32>());
     let body = json!({
         "username": format!("soak_{tag}"),
@@ -172,10 +232,10 @@ struct Plan {
     leave_at: Option<u8>,
 }
 
-type Ws = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+pub(crate) type Ws = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
 /// Opens the socket, retrying briefly (a rejoin right after a drop can race the server).
-async fn open_ws(url: &str) -> Result<Ws, String> {
+pub(crate) async fn open_ws(url: &str) -> Result<Ws, String> {
     let mut last = String::new();
     for _ in 0..5 {
         match connect_async(url).await {
@@ -199,11 +259,9 @@ async fn play_client(url: String, seed: u64, stall_ms: u64, plan: Plan) -> Clien
     let clock = SystemClock::new();
     let mut stall = StallDetector::new(stall_ms);
     let mut rng = ChaCha20Rng::seed_from_u64(seed);
-    let mut scores = ScoreTracker::default();
-    let mut fair: Option<FairnessTracker> = None;
+    let mut checker = Checker::new();
     let mut ticker = tokio::time::interval(Duration::from_millis(200));
     let mut ticks = 0u32;
-    let mut resync = false;
     loop {
         tokio::select! {
             _ = ticker.tick() => {
@@ -232,35 +290,11 @@ async fn play_client(url: String, seed: u64, stall_ms: u64, plan: Plan) -> Clien
                 match parse_in(&text) {
                     Ok(Some(In::View(vm))) => {
                         stall.on_view(clock.now_ms());
-                        let f = fair.get_or_insert_with(|| FairnessTracker::new(vm.view.seat));
-                        f.anchor(&vm.view);
-                        if resync && vm.events.is_empty() {
-                            // First view after a rejoin: events of the away period are gone.
-                            f.resync(&vm.view);
-                            scores.resync(&vm.view);
-                        }
-                        resync = false;
-                        let mut over = false;
-                        for ev in &vm.events {
-                            out.failures.extend(f.on_event(ev));
-                            match ev {
-                                Event::RoundScored { result } => out.failures.extend(scores.on_round_scored(result)),
-                                Event::GameOver { result } => {
-                                    out.failures.extend(scores.on_game_over(result));
-                                    out.final_result = Some(result.clone());
-                                    over = true;
-                                }
-                                _ => {}
-                            }
-                        }
-                        out.failures.extend(f.on_view(&vm.view));
-                        out.failures.extend(scores.check_view(&vm.view));
+                        let over = checker.on_view(&vm);
+                        out.failures.append(&mut checker.failures);
                         if over {
-                            out.failures.extend(f.finish());
-                            if vm.view.final_result != out.final_result {
-                                out.failures.push(Failure::new(Check::Scores, "view.final_result differs from GameOver event"));
-                            }
-                            out.audits = f.reveals();
+                            out.final_result = checker.final_result.take();
+                            out.audits = checker.audits;
                             return out;
                         }
                         if plan.leave_at.is_some_and(|r| vm.view.round >= r) {
@@ -282,7 +316,7 @@ async fn play_client(url: String, seed: u64, stall_ms: u64, plan: Plan) -> Clien
                                     }
                                 };
                                 stall = StallDetector::new(stall_ms);
-                                resync = true;
+                                checker.mark_resync();
                             } else if let Err(e) = send_act(&mut ws, &action).await {
                                 out.failures.push(Failure::new(Check::Stall, format!("send failed: {e}")));
                                 return out;
@@ -301,7 +335,7 @@ async fn play_client(url: String, seed: u64, stall_ms: u64, plan: Plan) -> Clien
     }
 }
 
-async fn send_act<S>(ws: &mut S, action: &Action) -> anyhow::Result<()>
+pub(crate) async fn send_act<S>(ws: &mut S, action: &Action) -> anyhow::Result<()>
 where
     S: futures_util::Sink<Message> + Unpin,
     S::Error: std::error::Error + Send + Sync + 'static,
@@ -312,7 +346,7 @@ where
 }
 
 /// Check 5: exactly one `games` row for the room, with the final scores.
-async fn check_persistence(pool: &PgPool, room: Uuid, fr: &FinalResult) -> Vec<Failure> {
+pub(crate) async fn check_persistence(pool: &PgPool, room: Uuid, fr: &FinalResult) -> Vec<Failure> {
     let fail = |d: String| vec![Failure::new(Check::Persistence, d)];
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {

@@ -9,7 +9,10 @@ use axum::{
 };
 use futures_util::{sink::SinkExt, stream::StreamExt};
 use serde::Deserialize;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{
+    atomic::{AtomicBool, AtomicU64, Ordering},
+    Arc,
+};
 use tokio::sync::{mpsc, oneshot};
 use uuid::Uuid;
 use crate::{
@@ -62,12 +65,29 @@ fn error_msg(code: &str, message: &str) -> ServerMsg {
     ServerMsg::Error(ErrorMsg { code: code.to_string(), message: message.to_string() })
 }
 
-/// Sends one error frame and closes the socket.
+/// How long a connection ended by the room waits for the client's Close before the socket is dropped.
+const CLOSE_GRACE: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Sends one error frame, closes the socket, then reads and discards frames until the client's
+/// Close (or the stream ends), bounded by `CLOSE_GRACE`, so a client writing meanwhile does not
+/// provoke a TCP reset that discards the error frame it has not read yet.
 async fn reject(mut socket: WebSocket, code: &str, message: &str) {
-    if let Ok(json) = serde_json::to_string(&error_msg(code, message)) {
-        let _ = socket.send(Message::Text(json)).await;
-    }
-    let _ = socket.close().await;
+    let socket = &mut socket;
+    let _ = tokio::time::timeout(CLOSE_GRACE, async {
+        if let Ok(json) = serde_json::to_string(&error_msg(code, message)) {
+            let _ = socket.send(Message::Text(json)).await;
+        }
+        let _ = socket.close().await;
+    })
+    .await;
+    let _ = tokio::time::timeout(CLOSE_GRACE, async {
+        while let Some(Ok(frame)) = socket.recv().await {
+            if matches!(frame, Message::Close(_)) {
+                break;
+            }
+        }
+    })
+    .await;
 }
 
 async fn handle_socket(
@@ -96,15 +116,25 @@ async fn handle_socket(
 
     // Writer: ends when the actor drops its sender (e.g. a newer connection replaced this one).
     // The writer also sends heartbeat pings and ends (closing the socket) on `Tick::Drop`.
-    let liveness = std::sync::Arc::new(std::sync::Mutex::new(Liveness::new()));
+    let liveness = Arc::new(std::sync::Mutex::new(Liveness::new()));
     let writer_liveness = liveness.clone();
+    // Set by the writer once the room ended this connection; the reader then ignores all but Close.
+    let room_ended_flag = Arc::new(AtomicBool::new(false));
+    let writer_flag = room_ended_flag.clone();
     let interval = interval.max(std::time::Duration::from_millis(1));
+    // The writer returns true when the room ended the connection (its sender was dropped), false
+    // when the peer died or a write failed.
     let mut send_task = tokio::spawn(async move {
+        let mut room_ended = false;
         let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + interval, interval);
         loop {
             tokio::select! {
                 msg = rx.recv() => {
-                    let Some(msg) = msg else { break };
+                    let Some(msg) = msg else {
+                        room_ended = true;
+                        writer_flag.store(true, Ordering::SeqCst);
+                        break;
+                    };
                     let Ok(json) = serde_json::to_string(&msg) else { continue };
                     if ws_tx.send(Message::Text(json)).await.is_err() {
                         break;
@@ -127,6 +157,7 @@ async fn handle_socket(
             }
         }
         let _ = ws_tx.close().await;
+        room_ended
     });
 
     // Reader: a weak sender, so only the actor keeps the writer alive.
@@ -143,6 +174,10 @@ async fn handle_socket(
                 Message::Close(_) => break,
                 _ => continue,
             };
+            // A connection the room has ended must not act (or Leave) for its user.
+            if room_ended_flag.load(Ordering::SeqCst) {
+                continue;
+            }
             match serde_json::from_str::<ClientMsg>(&text) {
                 Ok(msg) => {
                     if room_tx.send(RoomCmd::Client { user_id, msg }).await.is_err() {
@@ -159,7 +194,15 @@ async fn handle_socket(
     });
 
     tokio::select! {
-        _ = &mut send_task => recv_task.abort(),
+        ended = &mut send_task => {
+            // The room closed this connection (replaced by a newer one, or Leave). Keep reading
+            // for a moment so a frame the client sends meanwhile does not provoke a TCP reset that
+            // discards the final frames it has not read yet; the client's Close ends the reader.
+            if matches!(ended, Ok(true)) {
+                let _ = tokio::time::timeout(CLOSE_GRACE, &mut recv_task).await;
+            }
+            recv_task.abort();
+        }
         _ = &mut recv_task => send_task.abort(),
     }
 

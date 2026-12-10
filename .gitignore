@@ -27,3 +27,6 @@ frontend/src/wasm/pkg/
 # Playwright
 frontend/test-results/
 frontend/playwright-report/
+
+# Online test stack state (ONLINE1)
+.online/

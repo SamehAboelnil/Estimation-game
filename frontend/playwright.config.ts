@@ -22,6 +22,7 @@ export default defineConfig({
       VITE_PREVIEW_MS: '0',
       VITE_SERVER_URL: SERVER_URL,
       VITE_API_URL: SERVER_URL,
+      VITE_PROXY_TARGET: SERVER_URL,
     },
   },
 })

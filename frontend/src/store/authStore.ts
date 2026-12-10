@@ -60,8 +60,21 @@ interface AuthState {
   clearError: () => void;
 }
 
+/** Shown when the server cannot be reached at all. */
+const NETWORK_ERROR = 'Cannot reach the server, try again.';
+
+/** Error thrown by a sign-in/sign-up call: carries the HTTP status so the message can be friendly. */
+function authFailure(res: Response, serverMessage: string | undefined, fallback: string, wrong401: string): Error {
+  if (res.status === 401) return new Error(wrong401);
+  if (res.status >= 500) return new Error('Something went wrong on our side, try again.');
+  // Register conflicts arrive as readable text ("Email already registered"); anything bare/opaque gets the fallback.
+  const text = serverMessage?.trim();
+  return new Error(text && text !== 'unauthorized' ? text : fallback);
+}
+
 /** Extracts a displayable message from an unknown thrown value. */
 function errorMessage(e: unknown): string {
+  if (e instanceof TypeError || (e instanceof DOMException && e.name === 'AbortError')) return NETWORK_ERROR;
   return e instanceof Error ? e.message : String(e);
 }
 
@@ -171,7 +184,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         body: JSON.stringify({ username, email, password, avatar_url: avatarUrl }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error?.message ?? 'Registration failed');
+      if (!res.ok) throw authFailure(res, json.error?.message, 'Registration failed', 'Could not create the account.');
       get()._setTokens(json.data.tokens.access_token, json.data.tokens.refresh_token);
       set({ user: json.data.user, isLoading: false });
     } catch (e) {
@@ -189,7 +202,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         body: JSON.stringify({ email, password }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error?.message ?? 'Login failed');
+      if (!res.ok) throw authFailure(res, json.error?.message, 'Login failed', 'Wrong email or password.');
       get()._setTokens(json.data.tokens.access_token, json.data.tokens.refresh_token);
       set({ user: json.data.user, isLoading: false });
     } catch (e) {

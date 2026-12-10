@@ -45,13 +45,20 @@ describe('CreateGameScreen', () => {
     expect(screen.getByText('SINGLE')).toBeTruthy()
   })
 
-  it('switches game mode on button click', () => {
+  it('mode pills are display-only and the description is correct', () => {
     renderScreen()
-    fireEvent.click(screen.getByText('SINGLE'))
-    expect(screen.getByText('Single player mode with custom rules')).toBeTruthy()
+    for (const pill of screen.getAllByTestId('mode-pill')) expect(pill.tagName).not.toBe('BUTTON')
+    expect(screen.getByText('18 rounds (13 normal + 5 colors) · 4 players')).toBeTruthy()
+  })
 
-    fireEvent.click(screen.getByText('FULL'))
-    expect(screen.getByText(/normal 13 colours/)).toBeTruthy()
+  it('title and sub-line follow the visibility toggle', () => {
+    renderScreen()
+    expect(screen.getByText('PUBLIC GAME')).toBeTruthy()
+    expect(screen.getByText('Anyone can join via Quick Join')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('visibility-toggle'))
+    expect(screen.getByText('PRIVATE GAME')).toBeTruthy()
+    expect(screen.getByText(/You'll get a code to share next/)).toBeTruthy()
+    expect(screen.queryByText('Anyone can join via Quick Join')).toBeNull()
   })
 
   it('visibility toggle switches isPublic state', () => {

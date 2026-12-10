@@ -17,7 +17,6 @@ export interface CreateGameScreenProps {
 }
 
 export default function CreateGameScreen({ onBack, onStartGame }: CreateGameScreenProps) {
-  const [gameMode, setGameMode] = useState<GameMode>("FULL");
   const [isPublic, setIsPublic] = useState(true);
   const [timePerTurn, setTimePerTurn] = useState(10);
   const [loading, setLoading] = useState(false);
@@ -32,7 +31,7 @@ export default function CreateGameScreen({ onBack, onStartGame }: CreateGameScre
     setError(null);
     try {
       await createRoom({ is_private: !isPublic, turn_seconds: timePerTurn, username, user_id: user?.id });
-      onStartGame?.({ gameMode, isPublic, timePerTurn });
+      onStartGame?.({ gameMode: "FULL", isPublic, timePerTurn });
     } catch {
       setError("Failed to create room. Try again.");
       setLoading(false);
@@ -65,31 +64,21 @@ export default function CreateGameScreen({ onBack, onStartGame }: CreateGameScre
           <div>
             <h2 className="text-xs sm:text-sm md:text-base mb-3 sm:mb-4" style={{ color: "#888", textTransform: "uppercase", letterSpacing: 2, fontFamily: "'Cinzel', serif" }}>GAME MODE</h2>
             <div className="flex gap-3 sm:gap-4 mb-3">
-              <button onClick={() => setGameMode("FULL")} className="flex-1 py-3 sm:py-4 md:py-5 rounded-lg transition-all" style={{
-                background: gameMode === "FULL" ? "linear-gradient(135deg, #ef4444, #dc2626)" : "#1a1a1a",
-                border: `2px solid ${gameMode === "FULL" ? "#ef4444" : "#333"}`,
-                color: "#fff",
-                fontSize: "clamp(16px, 1.5vw, 22px)",
-                fontFamily: "'Cinzel', serif",
-                fontWeight: 700,
-              }}>
-                FULL
-              </button>
-              <button onClick={() => setGameMode("SINGLE")} className="flex-1 py-3 sm:py-4 md:py-5 rounded-lg transition-all" style={{
-                background: gameMode === "SINGLE" ? "linear-gradient(135deg, #ef4444, #dc2626)" : "#1a1a1a",
-                border: `2px solid ${gameMode === "SINGLE" ? "#ef4444" : "#333"}`,
-                color: "#fff",
-                fontSize: "clamp(16px, 1.5vw, 22px)",
-                fontFamily: "'Cinzel', serif",
-                fontWeight: 700,
-              }}>
-                SINGLE
-              </button>
+              {["FULL", "SINGLE"].map((label) => (
+                <div key={label} data-testid="mode-pill" className="flex-1 py-3 sm:py-4 rounded-lg text-center" style={{
+                  background: "#1a1a1a",
+                  border: "2px solid #6b5a1f",
+                  color: "#d4d4d8",
+                  fontSize: "clamp(14px, 1.3vw, 18px)",
+                  fontFamily: "'Cinzel', serif",
+                  fontWeight: 700,
+                }}>
+                  {label}
+                </div>
+              ))}
             </div>
-            <p className="text-xs sm:text-sm" style={{ color: "#666", fontStyle: "italic" }}>
-              {gameMode === "FULL"
-                ? "In addition to normal 13 colours, I'll reveal all 16 suit"
-                : "Single player mode with custom rules"}
+            <p className="text-xs sm:text-sm" style={{ color: "#888" }}>
+              18 rounds (13 normal + 5 colors) · 4 players
             </p>
           </div>
 
@@ -98,8 +87,8 @@ export default function CreateGameScreen({ onBack, onStartGame }: CreateGameScre
             <h2 className="text-xs sm:text-sm md:text-base mb-3 sm:mb-4" style={{ color: "#888", textTransform: "uppercase", letterSpacing: 2, fontFamily: "'Cinzel', serif" }}>VISIBILITY</h2>
             <div className="rounded-lg px-4 py-4 sm:px-5 sm:py-5 md:px-6 md:py-6 flex items-center justify-between" style={{ background: "#1a1a1a", border: "1px solid #333" }}>
               <div>
-                <p className="text-base sm:text-lg md:text-xl mb-1" style={{ color: "#fff", fontFamily: "'Cinzel', serif", fontWeight: 600 }}>PUBLIC GAME</p>
-                <p className="text-xs sm:text-sm" style={{ color: "#666" }}>Anyone can join via Quick Join</p>
+                <p className="text-base sm:text-lg md:text-xl mb-1" style={{ color: "#fff", fontFamily: "'Cinzel', serif", fontWeight: 600 }}>{isPublic ? "PUBLIC GAME" : "PRIVATE GAME"}</p>
+                <p className="text-xs sm:text-sm" style={{ color: "#666" }}>{isPublic ? "Anyone can join via Quick Join" : "Friends join with a code. You'll get a code to share next."}</p>
               </div>
               <button data-testid="visibility-toggle" onClick={() => setIsPublic(!isPublic)} className="relative flex-shrink-0 rounded-full transition-all" style={{ width: "clamp(52px, 6vw, 64px)", height: "clamp(28px, 3.2vw, 36px)", background: isPublic ? "#22c55e" : "#333", border: "2px solid #444" }}>
                 <div className="absolute top-1/2 -translate-y-1/2 rounded-full transition-all" style={{

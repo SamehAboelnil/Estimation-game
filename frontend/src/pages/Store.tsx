@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { api, type StoreItem } from '../lib/api'
+import { api, parsePriceUsd, type StoreItem } from '../lib/api'
 import { useAuthStore } from '../store/authStore'
 
 const TYPE_LABEL: Record<string, string> = {
@@ -40,8 +40,8 @@ function StoreCard({
           {item.price_coins != null && (
             <p className="text-yellow-400 text-sm font-bold">{item.price_coins.toLocaleString()} 🪙</p>
           )}
-          {item.price_usd != null && (
-            <p className="text-gray-400 text-xs">${item.price_usd.toFixed(2)}</p>
+          {parsePriceUsd(item.price_usd) !== null && (
+            <p className="text-gray-400 text-xs">${(parsePriceUsd(item.price_usd) ?? 0).toFixed(2)}</p>
           )}
         </div>
       </div>
@@ -75,12 +75,16 @@ export default function Store() {
   const [buying, setBuying] = useState<string | null>(null)
   const [toast, setToast] = useState('')
 
+  const [attempt, setAttempt] = useState(0)
+
   useEffect(() => {
+    setLoading(true)
+    setError('')
     api.store.items()
       .then(setItems)
-      .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load'))
+      .catch(() => setError('Could not load the store. Check your connection and try again.'))
       .finally(() => setLoading(false))
-  }, [])
+  }, [attempt])
 
   async function handleBuy(item: StoreItem) {
     if (!accessToken || !user) {
@@ -120,7 +124,14 @@ export default function Store() {
       )}
 
       {loading && <p className="text-gray-500 mt-8">Loading…</p>}
-      {error && <p className="text-red-400 mt-4 text-sm text-center">{error}</p>}
+      {error && (
+        <div role="alert" className="mt-4 flex flex-col items-center gap-3">
+          <p className="text-red-400 text-sm text-center">{error}</p>
+          <button onClick={() => setAttempt((n) => n + 1)} className="px-4 py-2 rounded-lg bg-gray-800 text-white text-sm">
+            Try again
+          </button>
+        </div>
+      )}
 
       {!loading && !error && items.length === 0 && (
         <p className="text-gray-500 mt-8 text-sm">No items available yet.</p>

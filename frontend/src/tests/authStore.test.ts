@@ -102,6 +102,32 @@ describe('register', () => {
   });
 });
 
+describe('friendly auth errors', () => {
+  it('wrong password (401 "unauthorized") reads as wrong email or password', async () => {
+    mockFetchFail({ error: { code: 'UNAUTHORIZED', message: 'unauthorized' }, data: null }, 401);
+    await expect(useAuthStore.getState().login('a@b.com', 'x')).rejects.toThrow('Wrong email or password.');
+    expect(useAuthStore.getState().error).toBe('Wrong email or password.');
+  });
+
+  it('a network failure reads as cannot reach the server', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+    await expect(useAuthStore.getState().login('a@b.com', 'x')).rejects.toThrow();
+    expect(useAuthStore.getState().error).toBe('Cannot reach the server, try again.');
+  });
+
+  it('register keeps a readable server message and hides a bare "unauthorized"', async () => {
+    mockFetchFail({ error: { code: 'BAD_REQUEST', message: 'Email already registered' }, data: null }, 400);
+    await expect(useAuthStore.getState().register('n', 'a@b.com', 'pw')).rejects.toThrow('Email already registered');
+    mockFetchFail({ error: { code: 'UNAUTHORIZED', message: 'unauthorized' }, data: null }, 401);
+    await expect(useAuthStore.getState().register('n', 'a@b.com', 'pw')).rejects.toThrow('Could not create the account.');
+  });
+
+  it('a server error reads as our side', async () => {
+    mockFetchFail({ error: { code: 'INTERNAL_ERROR', message: 'internal server error' }, data: null }, 500);
+    await expect(useAuthStore.getState().register('n', 'a@b.com', 'pw')).rejects.toThrow('Something went wrong on our side, try again.');
+  });
+});
+
 // ── 2. login stores tokens and user ──────────────────────────────────────────
 
 describe('login', () => {

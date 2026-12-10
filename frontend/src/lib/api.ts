@@ -132,10 +132,27 @@ export const api = {
   },
 
   store: {
-    items: () => request<StoreItem[]>('/api/store/items'),
+    items: () =>
+      request<RawStoreItem[]>('/api/store/items').then((rows) => rows.map(normalizeStoreItem)),
     purchase: (body: { item_id: string; receipt: string }, token: string) =>
       request('/api/store/purchase', { method: 'POST', body: JSON.stringify(body) }, token),
   },
+}
+
+/** Store row as the server sends it: NUMERIC columns arrive as strings. */
+interface RawStoreItem extends Omit<StoreItem, 'price_usd'> {
+  price_usd: number | string | null
+}
+
+/** Parses a USD price that may be a number or a numeric string; null when absent or not a number. */
+export function parsePriceUsd(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null
+  const n = typeof value === 'number' ? value : Number(value)
+  return Number.isFinite(n) ? n : null
+}
+
+function normalizeStoreItem(item: RawStoreItem): StoreItem {
+  return { ...item, price_usd: parsePriceUsd(item.price_usd) }
 }
 
 export interface StoreItem {

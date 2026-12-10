@@ -40,7 +40,8 @@ pub enum Filter {
     Ids(Vec<Uuid>),
     /// Clubs the caller is a live member of.
     Mine,
-    /// Public and request clubs with room, the caller not in and not blocked from: most members
+    /// Public and request clubs with room (or where the caller has a pending ask, so they can
+    /// withdraw it), the caller not in and not blocked from: most members
     /// first, newest first among equals, at most 50.
     Public,
     /// The club with this code.
@@ -73,7 +74,7 @@ pub async fn cards(conn: &mut PgConnection, me: Uuid, filter: Filter) -> sqlx::R
            WHERE ($2::uuid[] IS NULL OR c.id = ANY($2))
              AND ($3::text IS NULL OR c.code = $3)
              AND (NOT $4::bool OR me.status IN ('owner', 'member'))
-             AND (NOT $5::bool OR (c.join_mode IN ('public', 'request') AND cnt.n < 30
+             AND (NOT $5::bool OR (c.join_mode IN ('public', 'request') AND (cnt.n < 30 OR (me.status IN ('asked', 'declined') AND me.since > now() - interval '14 days'))
                                    AND (me.status IS NULL OR me.status IN ('asked', 'declined', 'withdrawn'))))
            ORDER BY (CASE WHEN $5::bool THEN cnt.n ELSE 0 END) DESC,
                     (CASE WHEN $5::bool THEN 1 ELSE -1 END) * extract(epoch FROM c.created_at) DESC
@@ -374,4 +375,23 @@ pub async fn history(
     .fetch_all(&mut *conn)
     .await?;
     Ok(rows.into_iter().map(|r| (r.id, r.created_at, r.seats, r.scores)).collect())
+}
+
+/// Whether the person is a live member (owner or member, account not deleted) of the club.
+pub async fn is_live_member(conn: &mut PgConnection, club: Uuid, user: Uuid) -> sqlx::Result<bool> {
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM live_club_members WHERE club_id = $1 AND user_id = $2) AS "e!""#,
+        club,
+        user
+    )
+    .fetch_one(&mut *conn)
+    .await
+}
+
+/// Usernames of these accounts: (user id, username).
+pub async fn usernames(conn: &mut PgConnection, ids: &[Uuid]) -> sqlx::Result<Vec<(Uuid, String)>> {
+    let rows = sqlx::query!("SELECT id, username FROM users WHERE id = ANY($1) AND deleted_at IS NULL AND purged_at IS NULL", ids)
+        .fetch_all(&mut *conn)
+        .await?;
+    Ok(rows.into_iter().map(|r| (r.id, r.username)).collect())
 }

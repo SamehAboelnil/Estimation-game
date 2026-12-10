@@ -937,3 +937,45 @@ async fn withdrawing_an_ask_frees_the_place_and_a_decline_stays_quiet() {
     assert!(page["data"]["requests"].as_array().unwrap().is_empty(), "the owner never sees it again");
     cleanup(&app).await;
 }
+
+#[tokio::test]
+async fn a_withdrawn_re_ask_hits_the_same_limits_as_a_fresh_ask() {
+    let app = TestApp::spawn().await;
+    let o = who(&app).await;
+    let (c, _) = seed_club(&app.db, o.id, "request").await;
+    let (d, e) = (who(&app).await, who(&app).await);
+    add_row(&app.db, c, d.id, "declined").await;
+    call(&app, &d, Method::DELETE, format!("/{c}/join"), None).await;
+    fill(&app.db, c, 29).await; // 30 live members: full
+    let (s1, v1) = call(&app, &d, post(), format!("/{c}/join"), None).await;
+    let (s2, v2) = call(&app, &e, post(), format!("/{c}/join"), None).await;
+    assert_eq!((s1, code_of(&v1).as_str()), (409, "CLUB_FULL"), "{v1}");
+    assert_eq!((s2, code_of(&v2).as_str()), (409, "CLUB_FULL"));
+    let st: String = sqlx::query_scalar("SELECT status FROM club_members WHERE club_id = $1 AND user_id = $2")
+        .bind(c)
+        .bind(d.id)
+        .fetch_one(&app.db)
+        .await
+        .unwrap();
+    assert_eq!(st, "withdrawn", "a refused re-ask changes nothing");
+    cleanup(&app).await;
+}
+
+#[tokio::test]
+async fn the_public_list_keeps_a_filled_club_where_i_have_a_pending_ask() {
+    let app = TestApp::spawn().await;
+    let o = who(&app).await;
+    let (c, _) = seed_club(&app.db, o.id, "request").await;
+    let (d, e) = (who(&app).await, who(&app).await);
+    call(&app, &d, post(), format!("/{c}/join"), None).await;
+    fill(&app.db, c, 29).await; // the club fills up after the ask
+    let (_, l) = call(&app, &d, Method::GET, "", None).await;
+    assert_eq!(in_public(&l, &c.to_string()).unwrap()["mine"], "Asked", "so it can still be withdrawn");
+    let (_, l) = call(&app, &e, Method::GET, "", None).await;
+    assert!(in_public(&l, &c.to_string()).is_none(), "others do not see a full club");
+    let (s, _) = call(&app, &d, Method::DELETE, format!("/{c}/join"), None).await;
+    assert_eq!(s, 200);
+    let (_, l) = call(&app, &d, Method::GET, "", None).await;
+    assert!(in_public(&l, &c.to_string()).is_none());
+    cleanup(&app).await;
+}

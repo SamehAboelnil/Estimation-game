@@ -288,7 +288,32 @@ pub async fn join_by_room_id(
 ) -> Result<Json<Value>, AppError> {
     let user = seat_user(&state, user_id).await?;
     let handle = handle_of(&state, room_id).await?;
+    // A club table belongs to the club's live members, checked now and again after the seat is taken
+    // (a removal that lands in between must not leave the person sitting there).
+    let club = match handle.summary.borrow().tag {
+        GameTag::Club(c) => Some(c),
+        _ => None,
+    };
+    if let Some(club) = club {
+        let mut conn = state.pool.acquire().await?;
+        if !db::clubs::is_live_member(&mut conn, club, user_id).await? {
+            return Err(AppError::Forbidden("NOT_IN_CLUB"));
+        }
+    }
     let slot = join_room(&handle, user).await.map_err(conflict)?;
+    if let Some(club) = club {
+        let member = match state.pool.acquire().await {
+            Ok(mut conn) => db::clubs::is_live_member(&mut conn, club, user_id).await.unwrap_or(false),
+            Err(_) => false,
+        };
+        if !member {
+            let (reply, rx) = oneshot::channel();
+            if handle.tx.send(RoomCmd::Leave { user_id, reply }).await.is_ok() {
+                let _ = rx.await;
+            }
+            return Err(AppError::Forbidden("NOT_IN_CLUB"));
+        }
+    }
     let summary = handle.summary.borrow().clone();
     Ok(Json(json!({
         "data": {

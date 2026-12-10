@@ -1,0 +1,80 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH cnt AS (SELECT club_id, count(*) AS n FROM live_club_members GROUP BY club_id),\n                own AS (SELECT DISTINCT ON (club_id) club_id, user_id, username FROM live_club_members\n                        ORDER BY club_id, (status = 'owner') DESC, since, user_id)\n           SELECT c.id AS \"id!\", c.name_a AS \"name_a!\", c.name_b AS \"name_b!\", c.number AS \"number!\",\n                  c.emblem AS \"emblem!\", c.join_mode AS \"join_mode!\", cnt.n AS \"members!\",\n                  own.user_id AS \"owner_id!\", own.username AS \"owner_name!\",\n                  CASE WHEN me.status = 'withdrawn' THEN NULL\n                       WHEN me.status IN ('asked', 'declined') AND me.since <= now() - interval '14 days' THEN NULL\n                       ELSE me.status END AS my_status\n           FROM clubs c\n           JOIN cnt ON cnt.club_id = c.id\n           JOIN own ON own.club_id = c.id\n           LEFT JOIN club_members me ON me.club_id = c.id AND me.user_id = $1\n           WHERE ($2::uuid[] IS NULL OR c.id = ANY($2))\n             AND ($3::text IS NULL OR c.code = $3)\n             AND (NOT $4::bool OR me.status IN ('owner', 'member'))\n             AND (NOT $5::bool OR (c.join_mode IN ('public', 'request') AND (cnt.n < 30 OR (me.status IN ('asked', 'declined') AND me.since > now() - interval '14 days'))\n                                   AND (me.status IS NULL OR me.status IN ('asked', 'declined', 'withdrawn'))))\n           ORDER BY (CASE WHEN $5::bool THEN cnt.n ELSE 0 END) DESC,\n                    (CASE WHEN $5::bool THEN 1 ELSE -1 END) * extract(epoch FROM c.created_at) DESC\n           LIMIT (CASE WHEN $5::bool THEN 50 ELSE 1000 END)::bigint",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "name_a!",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 2,
+        "name": "name_b!",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 3,
+        "name": "number!",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 4,
+        "name": "emblem!",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 5,
+        "name": "join_mode!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "members!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 7,
+        "name": "owner_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 8,
+        "name": "owner_name!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "my_status",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Text",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      true,
+      true,
+      null
+    ]
+  },
+  "hash": "8700407de1d00e1448fea239115a84058b43fd1120755c395db4ef43ff4059e5"
+}

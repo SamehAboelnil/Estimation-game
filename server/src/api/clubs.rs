@@ -6,11 +6,13 @@
 //! `FOR NO KEY UPDATE`, and re-checks under the lock. Nothing here returns an email,
 //! avatar URL or provider id.
 use crate::{
+    api::rooms as room_api,
     auth::AuthUser,
     db::{clubs as q, users},
     error::AppError,
     ratelimit,
-    results::{self, BoardRow, CLUB_RULE},
+    results::{self, BoardRow, GameTag, CLUB_RULE},
+    room::{spawn_room, RoomCmd, RoomConfig},
     state::AppState,
     ws::protocol::RoomStatus,
 };
@@ -23,6 +25,7 @@ use rand::{rngs::OsRng, Rng};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sqlx::PgConnection;
+use tokio::sync::oneshot;
 use ts_rs::TS;
 use uuid::Uuid;
 
@@ -296,6 +299,7 @@ pub fn router() -> Router<AppState> {
         .route("/:id", get(page).patch(patch).delete(delete))
         .route("/:id/join", post(join).delete(withdraw))
         .route("/:id/leave", post(leave))
+        .route("/:id/tables", post(create_table))
         .route("/:id/members/:user_id", post(member_action))
 }
 
@@ -506,10 +510,10 @@ async fn join(State(state): State<AppState>, AuthUser(uid): AuthUser, Path(id): 
             JoinStatus::Joined
         }
         JoinMode::Request => {
-            if status.as_deref() == Some("withdrawn") {
-                // Asking again after withdrawing a decline puts the decline back, with the same date.
-                q::restore_declined(&mut tx, club, me).await?;
-            } else if status.is_none() {
+            let withdrawn = status.as_deref() == Some("withdrawn");
+            if withdrawn || status.is_none() {
+                // A fresh ask and a re-ask after withdrawing a decline pass the same checks, so the
+                // two look the same to the asker.
                 if q::live_count(&mut tx, club).await? >= MAX_MEMBERS {
                     return Err(AppError::Conflict("CLUB_FULL".into()));
                 }
@@ -518,7 +522,12 @@ async fn join(State(state): State<AppState>, AuthUser(uid): AuthUser, Path(id): 
                 {
                     return Err(AppError::Conflict("TOO_MANY_REQUESTS".into()));
                 }
-                q::upsert_status(&mut tx, club, me, "asked").await?;
+                if withdrawn {
+                    // The decline comes back with its old date, so withdrawing cannot undo it.
+                    q::restore_declined(&mut tx, club, me).await?;
+                } else {
+                    q::upsert_status(&mut tx, club, me, "asked").await?;
+                }
             }
             // A declined person is told "asked" until it expires: nothing changes.
             JoinStatus::Asked
@@ -542,6 +551,138 @@ async fn withdraw(State(state): State<AppState>, AuthUser(uid): AuthUser, Path(i
         tx.commit().await?;
     }
     Ok(ok(WithdrawReply { withdrawn: true }))
+}
+
+/// Turn lengths a table may use (the same as every room).
+const TURN_SECONDS: [u16; 4] = [5, 10, 15, 30];
+/// Default turn length of a club table.
+const DEFAULT_TURN_SECONDS: u16 = 15;
+/// Club tables a person may start per hour.
+pub const TABLES_PER_HOUR: u32 = 20;
+
+/// Body of `POST /:id/tables`; every field is optional.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, TS)]
+pub struct TableBody {
+    /// Turn length: 5, 10, 15 or 30 (default 15).
+    #[ts(optional)]
+    pub turn_seconds: Option<u16>,
+}
+
+/// Reply of `POST /:id/tables`.
+#[derive(Serialize, Deserialize, Clone, Debug, TS)]
+pub struct TableCreated {
+    /// The table (a room id); the caller already holds a seat.
+    pub room_id: Uuid,
+}
+
+/// Serialises the "already sitting?" check and the spawn, so a double tap makes one table.
+static TABLE_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// `POST /api/clubs/:id/tables`: start a table for the club, or return the one the caller already sits at.
+async fn create_table(
+    State(state): State<AppState>,
+    AuthUser(uid): AuthUser,
+    Path(id): Path<String>,
+    body: axum::body::Bytes,
+) -> Reply {
+    let me = live_user(&state, uid).await?;
+    let club = parse_id(&id).ok_or_else(not_in_club)?;
+    // No body at all means the defaults; a body that is not valid settings is a 400.
+    let settings: TableBody = if body.iter().all(u8::is_ascii_whitespace) {
+        TableBody::default()
+    } else {
+        serde_json::from_slice(&body).map_err(|_| AppError::BadRequest("bad table settings".into()))?
+    };
+    let turn_seconds = settings.turn_seconds.unwrap_or(DEFAULT_TURN_SECONDS);
+    {
+        let mut conn = state.pool.acquire().await?;
+        require_member(&mut conn, club, me).await?;
+    }
+    if !TURN_SECONDS.contains(&turn_seconds) {
+        return Err(AppError::BadRequest("turn_seconds must be 5, 10, 15 or 30".into()));
+    }
+    let _guard = TABLE_LOCK.lock().await;
+    // Membership again under the lock: a removal that landed meanwhile must not start a table.
+    {
+        let mut conn = state.pool.acquire().await?;
+        require_member(&mut conn, club, me).await?;
+    }
+    let sitting = room_api::summaries(&state)
+        .await
+        .into_iter()
+        .find(|(_, s)| s.tag == GameTag::Club(club) && s.status != RoomStatus::Finished && s.members.contains(&me));
+    if let Some((_, s)) = sitting {
+        return Ok(ok(TableCreated { room_id: s.id }));
+    }
+    ratelimit::check(&state.redis, &format!("club:table:{me}"), TABLES_PER_HOUR, 3600).await?;
+    let creator = room_api::seat_user(&state, me).await?;
+    let cfg = RoomConfig {
+        id: Uuid::new_v4(),
+        name: "Club game".into(),
+        private: true,
+        invite_code: None,
+        turn_seconds,
+        creator,
+        tag: GameTag::Club(club),
+    };
+    let room_id = cfg.id;
+    let handle = spawn_room(cfg, room_api::deps(&state)).await;
+    // A removal, leave or delete may have landed since the check above: look again now that the seat is
+    // taken, and give the seat up if the caller is no longer a member (or the check itself failed).
+    let still_member = match state.pool.acquire().await {
+        Ok(mut conn) => q::is_live_member(&mut conn, club, me).await.unwrap_or(false),
+        Err(_) => false,
+    };
+    if !still_member {
+        let (reply, rx) = oneshot::channel();
+        if handle.tx.send(RoomCmd::Leave { user_id: me, reply }).await.is_ok() {
+            let _ = rx.await;
+        }
+        return Err(not_in_club());
+    }
+    Ok(ok(TableCreated { room_id }))
+}
+
+/// Removes people from this club's `Waiting` / `Starting` tables: `Some(user)` for one person, `None`
+/// for everyone (the club is gone). A running game is not touched. Best effort: a table that
+/// ended meanwhile is ignored.
+async fn evict(state: &AppState, club: Uuid, user: Option<Uuid>) {
+    for (handle, s) in room_api::summaries(state).await {
+        if s.tag != GameTag::Club(club) || !matches!(s.status, RoomStatus::Waiting | RoomStatus::Starting) {
+            continue;
+        }
+        for member in s.members.iter().filter(|m| user.is_none_or(|u| u == **m)) {
+            let (reply, rx) = oneshot::channel();
+            if handle.tx.send(RoomCmd::Leave { user_id: *member, reply }).await.is_ok() {
+                let _ = rx.await;
+            }
+        }
+    }
+}
+
+/// Unfinished tables of the club, the caller's own first.
+async fn club_tables(state: &AppState, me: Uuid, club: Uuid) -> Result<Vec<ClubTable>, AppError> {
+    let rooms: Vec<_> = room_api::summaries(state)
+        .await
+        .into_iter()
+        .map(|(_, s)| s)
+        .filter(|s| s.tag == GameTag::Club(club) && s.status != RoomStatus::Finished)
+        .collect();
+    let ids: Vec<Uuid> = rooms.iter().flat_map(|s| s.members.iter().copied()).collect();
+    let names = q::usernames(&mut *state.pool.acquire().await?, &ids).await?;
+    let name_of = |id: &Uuid| names.iter().find(|(u, _)| u == id).map(|(_, n)| n.clone());
+    let mut tables: Vec<ClubTable> = rooms
+        .into_iter()
+        .map(|s| ClubTable {
+            room_id: s.id,
+            status: s.status,
+            players: s.members.iter().filter_map(name_of).collect(),
+            open_seats: u8::try_from(s.open_seats).unwrap_or(0),
+            mine: s.members.contains(&me),
+        })
+        .collect();
+    tables.sort_by_key(|t| (!t.mine, t.room_id));
+    Ok(tables)
 }
 
 /// Builds the whole club page for a member.
@@ -568,7 +709,7 @@ async fn build_page(state: &AppState, me: Uuid, club: Uuid) -> Result<ClubPage, 
         code,
         members,
         requests,
-        tables: Vec::new(),
+        tables: club_tables(state, me, club).await?,
         rank: full_board(results::rank(&rows, &CLUB_RULE), rankable),
         history: history.into_iter().map(|(id, at, seats, scores)| game_of(id, at, &seats, &scores)).collect(),
     })
@@ -673,6 +814,7 @@ async fn delete(State(state): State<AppState>, AuthUser(uid): AuthUser, Path(id)
     require_owner(&mut tx, club, me).await?;
     q::delete_club(&mut tx, club).await?;
     tx.commit().await?;
+    evict(&state, club, None).await;
     Ok(ok(DeletedReply { deleted: true }))
 }
 
@@ -696,6 +838,7 @@ async fn leave(State(state): State<AppState>, AuthUser(uid): AuthUser, Path(id):
         false
     };
     tx.commit().await?;
+    evict(&state, club, Some(me)).await;
     Ok(ok(DeletedReply { deleted }))
 }
 
@@ -754,6 +897,9 @@ async fn member_action(
         }
     }
     tx.commit().await?;
+    if action == MemberAction::Remove {
+        evict(&state, club, Some(target)).await;
+    }
     Ok(ok(build_page(&state, me, club).await?))
 }
 

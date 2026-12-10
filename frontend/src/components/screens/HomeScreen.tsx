@@ -3,6 +3,8 @@ import { useNavigate } from "react-router";
 import { Trophy, Plus, Zap, BookOpen, ShoppingCart, User, Bot } from "lucide-react";
 import { useRoomStore } from "../../store/roomStore";
 import { useAuthStore } from "../../store/authStore";
+import { ClubsTile } from "../clubs/ClubsTile";
+import { WeeklyTile } from "../weekly/WeeklyTile";
 import { joinErrorText, normalizeInviteCode, stashJoinError, peekJoinError, clearJoinError } from "../../lib/joinCode";
 
 const PLAY_BUTTON = "flex-1 rounded-xl py-4 flex items-center justify-center gap-3";
@@ -119,6 +121,12 @@ export function HomeScreen() {
             </div>
             {codeError && <p role="alert" data-testid="join-code-error" style={{ fontSize: 13, color: "#f87171" }}>{codeError}</p>}
           </form>
+
+          {/* Clubs and Weekly: two tiles per row */}
+          <div className="grid grid-cols-2 gap-3">
+            <ClubsTile onOpen={() => navigate("/clubs")} />
+            <WeeklyTile onOpen={() => navigate("/weekly")} />
+          </div>
         </div>
 
         {/* Links: a row of four on phones, a column beside the play area on desktop */}

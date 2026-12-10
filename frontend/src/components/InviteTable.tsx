@@ -7,6 +7,7 @@ import { playersFromRoom } from "../lib/tableHelpers";
 import { useTableStore } from "../store/tableStore";
 import { PlayerAvatar } from "./game/PlayerAvatar";
 import { ChatPanel } from "./ChatPanel";
+import { StartNowButton, WaitingForHost } from "./StartNowButton";
 import { DEFAULT_AVATAR_URL } from "../lib/avatars";
 import { BRAND_NAME } from "../config/brand";
 import { useCopy } from "../lib/clipboard";
@@ -132,6 +133,8 @@ export function InviteTable() {
             <div className="px-3 py-4 sm:px-4 text-center" style={{ color: "#666", fontSize: 13, fontFamily: "'Cinzel', serif" }}>
               Waiting for players to join...
             </div>
+
+            <div className="px-3 sm:px-4 flex flex-col items-center"><StartNowButton /><WaitingForHost /></div>
 
             {/* Send Invite / Copy Link buttons */}
             <div className="px-3 pb-3 sm:px-4 sm:pb-4 pt-2 flex flex-col gap-2">

@@ -1,0 +1,280 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import ClubScreen, { formatWhen } from '../components/clubs/ClubScreen'
+import { ApiError } from '../lib/api'
+import { clubsApi } from '../lib/clubsApi'
+import { page } from './fixtures/clubs'
+
+const mockNavigate = vi.fn()
+vi.mock('react-router-dom', async () => {
+  const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
+  return { ...actual, useNavigate: () => mockNavigate }
+})
+vi.mock('../store/authStore', async () => {
+  const { selectorMock } = await import('./mockStore')
+  return { useAuthStore: (sel?: (s: unknown) => unknown) => selectorMock({ user: { id: 'me', username: 'Ann' } })(sel) }
+})
+const entry = { startTable: vi.fn(), joinTable: vi.fn(), openTable: vi.fn() }
+vi.mock('../components/clubs/roomEntry', () => ({ useClubRoomEntry: () => entry }))
+
+function renderScreen() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/clubs/c1']}><Routes><Route path="/clubs/:id" element={<ClubScreen />} /></Routes></MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+describe('ClubScreen', () => {
+  beforeEach(() => { vi.restoreAllMocks(); mockNavigate.mockReset(); entry.startTable.mockReset(); entry.joinTable.mockReset(); entry.openTable.mockReset() })
+
+  it('loading shows grey rows', () => {
+    vi.spyOn(clubsApi, 'page').mockReturnValue(new Promise(() => undefined))
+    renderScreen()
+    expect(screen.getByTestId('loading-rows')).toBeTruthy()
+  })
+
+  it('error shows a sentence and Retry', async () => {
+    vi.spyOn(clubsApi, 'page').mockRejectedValue(new ApiError('x', 'NETWORK', 0))
+    renderScreen()
+    expect((await screen.findByRole('alert', {}, { timeout: 3000 })).textContent).toContain('Could not load this club.')
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy()
+  })
+
+  it('NOT_IN_CLUB replaces the page', async () => {
+    vi.spyOn(clubsApi, 'page').mockRejectedValue(new ApiError('x', 'NOT_IN_CLUB', 403))
+    renderScreen()
+    expect((await screen.findByTestId('not-in-club')).textContent).toContain('You are not in this club.')
+    fireEvent.click(screen.getByRole('button', { name: 'Back to clubs' }))
+    expect(mockNavigate).toHaveBeenCalledWith('/clubs')
+  })
+
+  it('empty club: main button, empty tables, alone rank line, empty history', async () => {
+    vi.spyOn(clubsApi, 'page').mockResolvedValue(page({}, 'Member'))
+    renderScreen()
+    await screen.findByTestId('start-table')
+    expect(screen.getByTestId('tables-empty').textContent).toMatch(/No tables yet/)
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Rank' }), { button: 0 })
+    fireEvent.click(screen.getByRole('tab', { name: 'Rank' }))
+    expect((await screen.findByTestId('rank-alone')).textContent).toMatch(/Play with a friend/)
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'History' }), { button: 0 })
+    fireEvent.click(screen.getByRole('tab', { name: 'History' }))
+    expect((await screen.findByTestId('history-empty')).textContent).toBe('No games yet.')
+  })
+
+  it('Start a table calls the room entry with the club id', async () => {
+    vi.spyOn(clubsApi, 'page').mockResolvedValue(page())
+    entry.startTable.mockResolvedValue(undefined)
+    renderScreen()
+    fireEvent.click(await screen.findByTestId('start-table'))
+    await waitFor(() => expect(entry.startTable).toHaveBeenCalledWith('c1'))
+  })
+
+  it('tables: Join on waiting, Playing without button, Back to your table when mine', async () => {
+    vi.spyOn(clubsApi, 'page').mockResolvedValue(page({
+      tables: [
+        { room_id: 'r1', status: 'Waiting', players: ['Bo'], open_seats: 3, mine: false },
+        { room_id: 'r2', status: 'InProgress', players: ['Cy', 'Di'], open_seats: 0, mine: false },
+      ],
+    }))
+    entry.joinTable.mockResolvedValue(undefined)
+    renderScreen()
+    const rows = await screen.findAllByTestId('table-row')
+    expect(within(rows[1]).queryByRole('button')).toBeNull()
+    expect(rows[1].textContent).toContain('Playing')
+    fireEvent.click(within(rows[0]).getByRole('button', { name: 'Join' }))
+    await waitFor(() => expect(entry.joinTable).toHaveBeenCalledWith('r1'))
+  })
+
+  it('joining a table that just closed says so and refetches', async () => {
+    const get = vi.spyOn(clubsApi, 'page').mockResolvedValue(page({ tables: [{ room_id: 'r1', status: 'Waiting', players: ['Bo'], open_seats: 3, mine: false }] }))
+    entry.joinTable.mockRejectedValue(new ApiError('not found', 'NOT_FOUND', 404))
+    renderScreen()
+    fireEvent.click(await screen.findByRole('button', { name: 'Join' }))
+    await waitFor(() => expect(document.body.textContent).toContain('That table is gone.'))
+    expect(document.body.textContent).not.toContain('Club not found')
+    await waitFor(() => expect(get.mock.calls.length).toBeGreaterThanOrEqual(2))
+  })
+
+  it('my table turns the main button into Back to your table', async () => {
+    vi.spyOn(clubsApi, 'page').mockResolvedValue(page({ tables: [{ room_id: 'r9', status: 'Waiting', players: ['Ann'], open_seats: 3, mine: true }] }))
+    renderScreen()
+    const btn = await screen.findByTestId('start-table')
+    expect(btn.textContent).toBe('Back to your table')
+    fireEvent.click(btn)
+    expect(entry.openTable).toHaveBeenCalledWith('r9')
+  })
+
+  it('rank highlights my row and history marks vs bots', async () => {
+    vi.spyOn(clubsApi, 'page').mockResolvedValue(page({
+      rank: [
+        { rank: 1, user_id: 'u2', username: 'Bo', games: 2, wins: 2, points: 6, score: 80 },
+        { rank: 2, user_id: 'me', username: 'Ann', games: 2, wins: 0, points: 2, score: 10 },
+      ],
+      history: [{ id: 'g1', finished_at: new Date().toISOString(), ranked: false, seats: [
+        { name: 'Ann', score: 41, place: 1 }, { name: 'Bot 2', score: 3, place: 2 }, { name: 'Bot 3', score: 2, place: 3 }, { name: 'SamehTheBot', score: -8, place: 4 }] }],
+    }))
+    renderScreen()
+    await screen.findByTestId('start-table')
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Rank' }), { button: 0 })
+    fireEvent.click(screen.getByRole('tab', { name: 'Rank' }))
+    const rows = await screen.findAllByTestId('rank-row')
+    expect(rows[1].getAttribute('data-me')).toBe('true')
+    expect(rows[0].getAttribute('data-me')).toBe('false')
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'History' }), { button: 0 })
+    fireEvent.click(screen.getByRole('tab', { name: 'History' }))
+    const h = await screen.findByTestId('history-row')
+    expect(h.textContent).toContain('vs bots')
+    expect(h.textContent).toContain('Ann 41')
+    expect(h.textContent).toContain('SamehTheBot -8')
+    expect(h.textContent).toMatch(/^Today/)
+  })
+
+  it('formatWhen says Today for today', () => {
+    const now = new Date('2026-12-11T20:30:00')
+    expect(formatWhen('2026-12-11T20:14:00', now)).toMatch(/^Today /)
+    expect(formatWhen('2026-12-09T20:14:00', now)).toMatch(/^9 Dec /)
+  })
+
+  it('owner sees requests in the members sheet and can say yes / no', async () => {
+    const p = page({ requests: [{ user_id: 'u9', username: 'Zed', is_owner: false }] })
+    vi.spyOn(clubsApi, 'page').mockResolvedValue(p)
+    const member = vi.spyOn(clubsApi, 'member').mockResolvedValue(page())
+    renderScreen()
+    fireEvent.click(await screen.findByTestId('members-button'))
+    const req = await screen.findByTestId('requests')
+    expect(req.textContent).toContain('Zed')
+    fireEvent.click(within(req).getByRole('button', { name: 'Say yes' }))
+    await waitFor(() => expect(member).toHaveBeenCalledWith('c1', 'u9', 'approve'))
+    expect(screen.getByTestId('invite-code').textContent).toBe('K7X92MQ4')
+  })
+
+  it('a member sees no requests, no per-person menu, and a short club menu', async () => {
+    vi.spyOn(clubsApi, 'page').mockResolvedValue(page({ requests: [{ user_id: 'u9', username: 'Zed', is_owner: false }] }, 'Member'))
+    renderScreen()
+    fireEvent.click(await screen.findByTestId('members-button'))
+    await screen.findByTestId('member-list')
+    expect(screen.queryByTestId('requests')).toBeNull()
+    expect(screen.queryByLabelText(/More for/)).toBeNull()
+  })
+
+  it('owner sees a per-person menu', async () => {
+    vi.spyOn(clubsApi, 'page').mockResolvedValue(page())
+    renderScreen()
+    fireEvent.click(await screen.findByTestId('members-button'))
+    expect(await screen.findByLabelText('More for Bo')).toBeTruthy()
+    expect(screen.queryByLabelText('More for Ann')).toBeNull()
+  })
+
+  it('owner leaving with others shows the hand-over sentence and no dialog', async () => {
+    vi.spyOn(clubsApi, 'page').mockResolvedValue(page())
+    const leave = vi.spyOn(clubsApi, 'leave')
+    renderScreen()
+    const menu = await screen.findByTestId('club-menu')
+    fireEvent.pointerDown(menu, { button: 0, ctrlKey: false })
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Leave club' }))
+    expect((await screen.findByTestId('club-notice')).textContent).toBe('Make someone else owner first.')
+    expect(leave).not.toHaveBeenCalled()
+  })
+
+  it('a member leaving confirms first, then goes back to the list', async () => {
+    vi.spyOn(clubsApi, 'page').mockResolvedValue(page({}, 'Member'))
+    const leave = vi.spyOn(clubsApi, 'leave').mockResolvedValue({ deleted: false })
+    renderScreen()
+    fireEvent.pointerDown(await screen.findByTestId('club-menu'), { button: 0, ctrlKey: false })
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Leave club' }))
+    expect((await screen.findByTestId('confirm-text')).textContent).toBe('Leave Golden Falcons 7? You can come back with the code.')
+    expect(leave).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Leave' }))
+    await waitFor(() => expect(leave).toHaveBeenCalledWith('c1'))
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/clubs'))
+  })
+
+  it('owner menu has settings, new code and delete; a member menu does not', async () => {
+    vi.spyOn(clubsApi, 'page').mockResolvedValue(page())
+    renderScreen()
+    fireEvent.pointerDown(await screen.findByTestId('club-menu'), { button: 0, ctrlKey: false })
+    for (const n of ['Club settings', 'New code', 'Leave club', 'Delete club']) expect(await screen.findByRole('menuitem', { name: n })).toBeTruthy()
+  })
+
+  it('member menu shows only Leave club', async () => {
+    vi.spyOn(clubsApi, 'page').mockResolvedValue(page({}, 'Member'))
+    renderScreen()
+    fireEvent.pointerDown(await screen.findByTestId('club-menu'), { button: 0, ctrlKey: false })
+    await screen.findByRole('menuitem', { name: 'Leave club' })
+    expect(screen.queryByRole('menuitem', { name: 'Delete club' })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: 'Club settings' })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: 'New code' })).toBeNull()
+  })
+
+  it('the selected tab is marked and the others are not', async () => {
+    vi.spyOn(clubsApi, 'page').mockResolvedValue(page())
+    renderScreen()
+    await screen.findByTestId('start-table')
+    expect(screen.getByRole('tab', { name: 'Tables' }).getAttribute('aria-selected')).toBe('true')
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Rank' }), { button: 0 })
+    fireEvent.click(screen.getByRole('tab', { name: 'Rank' }))
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Rank' }).getAttribute('aria-selected')).toBe('true'))
+    expect(screen.getByRole('tab', { name: 'Tables' }).getAttribute('aria-selected')).toBe('false')
+  })
+
+  it('menu rows are 44px, light, and Delete club is red', async () => {
+    vi.spyOn(clubsApi, 'page').mockResolvedValue(page())
+    renderScreen()
+    fireEvent.pointerDown(await screen.findByTestId('club-menu'), { button: 0, ctrlKey: false })
+    const del = await screen.findByRole('menuitem', { name: 'Delete club' })
+    expect(del.style.color).toBe('rgb(248, 113, 113)')
+    expect(del.style.minHeight).toBe('44px')
+    expect(screen.getByRole('menuitem', { name: 'Leave club' }).style.color).toBe('rgb(244, 244, 245)')
+  })
+
+  it('a failed poll keeps the cached page; a removal replaces it', async () => {
+    const get = vi.spyOn(clubsApi, 'page').mockResolvedValueOnce(page()).mockRejectedValue(new ApiError('x', 'NETWORK', 0))
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/clubs/c1']}><Routes><Route path="/clubs/:id" element={<ClubScreen />} /></Routes></MemoryRouter>
+      </QueryClientProvider>,
+    )
+    await screen.findByTestId('start-table')
+    await client.invalidateQueries({ queryKey: ['club', 'me', 'c1'] })
+    await waitFor(() => expect(get.mock.calls.length).toBeGreaterThanOrEqual(3), { timeout: 3000 })
+    expect(screen.getByTestId('start-table')).toBeTruthy()
+    expect(screen.queryByText('Could not load this club.')).toBeNull()
+    get.mockRejectedValue(new ApiError('x', 'NOT_IN_CLUB', 403))
+    await client.invalidateQueries({ queryKey: ['club', 'me', 'c1'] })
+    expect((await screen.findByTestId('not-in-club')).textContent).toContain('You are not in this club.')
+  })
+
+  it('a member action error shows inside the members sheet; 404 refetches with a "no longer there" line', async () => {
+    const get = vi.spyOn(clubsApi, 'page').mockResolvedValue(page({ requests: [{ user_id: 'u9', username: 'Zed', is_owner: false }] }))
+    vi.spyOn(clubsApi, 'member').mockRejectedValueOnce(new ApiError('x', 'TOO_MANY_CLUBS', 409)).mockRejectedValueOnce(new ApiError('not found', 'NOT_FOUND', 404))
+    renderScreen()
+    fireEvent.click(await screen.findByTestId('members-button'))
+    const sheet = await screen.findByTestId('members-sheet')
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Say yes' }))
+    await waitFor(() => expect(within(sheet).getByTestId('members-error').textContent).toBe('That person cannot join more clubs right now.'))
+    const before = get.mock.calls.length
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Say yes' }))
+    await waitFor(() => expect(within(sheet).getByTestId('members-error').textContent).toMatch(/no longer there/))
+    await waitFor(() => expect(get.mock.calls.length).toBeGreaterThan(before))
+  })
+
+  it('without navigator.share the invite link can be copied', async () => {
+    vi.spyOn(clubsApi, 'page').mockResolvedValue(page())
+    renderScreen()
+    fireEvent.click(await screen.findByTestId('members-button'))
+    expect(await screen.findByTestId('copy-link')).toBeTruthy()
+  })
+
+  it('start-table error shows a plain sentence', async () => {
+    vi.spyOn(clubsApi, 'page').mockResolvedValue(page())
+    entry.startTable.mockRejectedValue(new ApiError('x', 'RATE_LIMITED', 429))
+    renderScreen()
+    fireEvent.click(await screen.findByTestId('start-table'))
+    expect((await screen.findByTestId('club-notice')).textContent).toBe('Too many tries. Wait a little.')
+  })
+})

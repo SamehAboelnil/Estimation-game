@@ -5,6 +5,7 @@ import { Mail, Eye, EyeOff, User, Check } from "lucide-react";
 import { useNavigate, useLocation } from "react-router";
 import { useAuthStore } from "../../store/authStore";
 import { buildGoogleAuthUrl, buildAppleAuthUrl } from "../../lib/oauthProviders";
+import { safeReturnPath, stashReturnPath } from "../../lib/returnPath";
 import { BRAND_NAME } from "../../config/brand";
 
 type AuthMode = "login" | "signup";
@@ -27,7 +28,7 @@ const AVATAR_OPTIONS = [
 export function AuthScreen() {
   const navigate = useNavigate();
   const location = useLocation();
-  const returnUrl = (location.state as { returnUrl?: string } | null)?.returnUrl ?? '/';
+  const returnUrl = safeReturnPath((location.state as { returnUrl?: string } | null)?.returnUrl);
 
   const login = useAuthStore((s) => s.login);
   const register = useAuthStore((s) => s.register);
@@ -72,7 +73,9 @@ export function AuthScreen() {
   const handleOAuth = (provider: 'google' | 'apple') => {
     setFormError(null);
     try {
-      window.location.href = provider === 'google' ? buildGoogleAuthUrl() : buildAppleAuthUrl();
+      const url = provider === 'google' ? buildGoogleAuthUrl() : buildAppleAuthUrl();
+      stashReturnPath(returnUrl);
+      window.location.href = url;
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "OAuth failed.");
     }

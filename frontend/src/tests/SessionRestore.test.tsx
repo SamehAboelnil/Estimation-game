@@ -1,6 +1,7 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, act } from '@testing-library/react'
-import { makeRoom } from './fixtures/views'
+import { makeRoom, makeView, tiedFinal } from './fixtures/views'
 import React from 'react'
 
 const transports: { roomId: string; getToken: () => Promise<string | null> }[] = []
@@ -39,8 +40,10 @@ const USER = {
 const jwt = () => `${btoa('{}')}.${btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 }))}.s`
 
 let refreshCalls = 0
+const leaveCalls: string[] = []
 function stubServer(refreshStatus: number | 'network' = 200) {
   refreshCalls = 0
+  leaveCalls.length = 0
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     const path = new URL(url, 'http://x').pathname
     if (path === '/auth/refresh') {
@@ -48,6 +51,7 @@ function stubServer(refreshStatus: number | 'network' = 200) {
       if (refreshStatus === 'network') throw new TypeError('Failed to fetch')
       return { ok: refreshStatus === 200, status: refreshStatus, json: async () => ({ data: { access_token: jwt(), refresh_token: 'rt2' } }) }
     }
+    if (/^\/api\/rooms\/[^/]+\/leave$/.test(path)) { leaveCalls.push(path); return { ok: true, status: 200, json: async () => ({ data: { left: true } }) } }
     if (path === '/auth/me') return { ok: true, status: 200, json: async () => ({ data: USER }) }
     throw new Error(`unexpected ${path}`)
   }))
@@ -55,7 +59,7 @@ function stubServer(refreshStatus: number | 'network' = 200) {
 
 /** Mimics main.tsx: StrictMode, and App's mount effect runs the restore twice. */
 function renderApp() {
-  return render(<React.StrictMode><App /></React.StrictMode>)
+  return render(<QueryClientProvider client={new QueryClient()}><React.StrictMode><App /></React.StrictMode></QueryClientProvider>)
 }
 
 function freshStores(hasToken: boolean) {
@@ -170,6 +174,65 @@ describe('session restore on load (#12)', () => {
     expect(sessionStorage.getItem('active_room_id')).toBeNull()
   })
 
+  describe('Leave on the online table', () => {
+    beforeEach(() => { vi.unstubAllGlobals() })
+  
+    async function openTable(status: 'Waiting' | 'InProgress', weekly = false) {
+      freshStores(true)
+      stubServer()
+      sessionStorage.setItem('active_room_id', 'room-7')
+      if (weekly) sessionStorage.setItem('weekly_room_id', 'room-7')
+      window.history.pushState({}, '', '/game')
+      renderApp()
+      await waitFor(() => expect(transports).toHaveLength(1))
+      act(() => { useTableStore.setState({ room: { ...makeRoom(status), room_id: 'room-7' }, status: 'open' }) })
+      return screen.findByTestId('online-leave')
+    }
+  
+    it('Leave, confirm: Home, REST leave sent, and Home stays Home', async () => {
+      const btn = await openTable('Waiting')
+      act(() => { btn.click() })
+      expect(document.body.textContent).toContain('You will be removed from the waiting room.')
+      await act(async () => { screen.getByText('LEAVE').click() })
+      await waitFor(() => expect(window.location.pathname).toBe('/'))
+      expect(leaveCalls).toEqual([]) // the open socket carried the Leave
+      expect(sessionStorage.getItem('active_room_id')).toBeNull()
+      await new Promise((r) => setTimeout(r, 100))
+      expect(window.location.pathname).toBe('/')
+    })
+  
+    it('Stay closes the dialog and keeps the table', async () => {
+      const btn = await openTable('InProgress')
+      act(() => { btn.click() })
+      expect(document.body.textContent).toContain('A bot will take your place')
+      act(() => { screen.getByText('STAY').click() })
+      expect(screen.queryByText('LEAVE GAME?')).toBeNull()
+      expect(window.location.pathname).toBe('/game')
+    })
+  
+    it('a weekly table shows only the D52(b) text, also after a refresh', async () => {
+      const btn = await openTable('InProgress', true)
+      act(() => { btn.click() })
+      expect(screen.getByTestId('weekly-leave-note').textContent).toContain('Leaving counts this game as 4th place')
+      expect(document.body.textContent).not.toContain('A bot will take your place')
+    })
+  
+    it('a replaced tab has no Leave, and an open dialog closes', async () => {
+    const btn = await openTable('InProgress')
+    act(() => { btn.click() })
+    expect(screen.getByText('LEAVE GAME?')).toBeTruthy()
+    act(() => { useTableStore.setState({ status: 'replaced' }) })
+    expect(screen.queryByTestId('online-leave')).toBeNull()
+    expect(screen.queryByText('LEAVE GAME?')).toBeNull()
+  })
+
+  it('no Leave once the game is over', async () => {
+      await openTable('InProgress')
+      act(() => { useTableStore.setState({ view: makeView({ type: 'GameOver' }, [], { final_result: tiedFinal }) }) })
+      expect(screen.queryByTestId('online-leave')).toBeNull()
+    })
+  })
+
   it('/offline starts at once, without waiting for the session restore', async () => {
     freshStores(true)
     stubServer()
@@ -179,3 +242,4 @@ describe('session restore on load (#12)', () => {
     expect(useTableStore.getState().transport?.kind).toBe('local')
   })
 })
+

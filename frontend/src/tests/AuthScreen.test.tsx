@@ -211,3 +211,22 @@ it('sign up form submits to register() with nickname, email, password', async ()
     );
   });
 });
+
+// ── Return path through OAuth ────────────────────────────────────────────────
+import { safeReturnPath, stashReturnPath, takeReturnPath } from '../lib/returnPath';
+
+it('safeReturnPath accepts same-site paths only', () => {
+  expect(safeReturnPath('/club/join/K7X?x=1#h')).toBe('/club/join/K7X?x=1#h');
+  for (const bad of ['https://evil.com', '//evil.com', '/\\evil.com', 'javascript:alert(1)', 'club', '', null, undefined]) {
+    expect(safeReturnPath(bad)).toBe('/');
+  }
+});
+
+it('the return path is stashed once, read once, and unsafe values fall back to Home', () => {
+  sessionStorage.clear();
+  stashReturnPath('/join/abc');
+  expect(takeReturnPath()).toBe('/join/abc');
+  expect(takeReturnPath()).toBe('/');
+  sessionStorage.setItem('estimation.returnPath', '//evil.com');
+  expect(takeReturnPath()).toBe('/');
+});

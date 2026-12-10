@@ -1,5 +1,6 @@
 import { UserPlus } from "lucide-react";
 import { TableShell } from "./TableShell";
+import { StartNowButton, WaitingForHost } from "./StartNowButton";
 
 interface WaitingTableProps {
   onInvite?: () => void;
@@ -15,6 +16,8 @@ export function WaitingTable({ onInvite }: WaitingTableProps) {
         </div>
         <p className="text-xl sm:text-2xl md:text-3xl lg:text-4xl" style={{ color: "rgba(255,255,255,0.6)", fontFamily: "'Cinzel', serif", letterSpacing: 6 }}>WAITING...</p>
         <p className="text-xs sm:text-sm md:text-base" style={{ color: "rgba(255,255,255,0.3)" }}>For Other Players</p>
+        <StartNowButton />
+        <WaitingForHost />
         {onInvite && (
           <button
             onClick={onInvite}

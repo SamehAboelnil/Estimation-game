@@ -1,14 +1,17 @@
 import { useRoomStore, useRoomPhase } from '../../store/roomStore'
 import { useAuthStore } from '../../store/authStore'
+import { WEEKLY_TEXT } from '../../config/weeklyText'
 
 /** Confirmation overlay shown before leaving a room. */
-export default function ExitConfirmModal() {
+export default function ExitConfirmModal({ onLeft }: { onLeft?: () => void } = {}) {
   const { leaveRoom, setShowExitConfirm } = useRoomStore()
   const phase = useRoomPhase()
+  const weekly = useRoomStore((s) => s.weekly)
   const user = useAuthStore((s) => s.user)
 
   async function handleConfirm() {
     await leaveRoom(user?.username ?? 'Player')
+    onLeft?.()
   }
 
   return (
@@ -29,8 +32,10 @@ export default function ExitConfirmModal() {
         <div style={{ fontSize: 18, fontWeight: 700, color: '#fff', marginBottom: 8, letterSpacing: 1 }}>
           LEAVE GAME?
         </div>
-        <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', marginBottom: 28, lineHeight: 1.6 }}>
-          {phase === 'in_game'
+        <div data-testid={weekly ? 'weekly-leave-note' : undefined} style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', marginBottom: 28, lineHeight: 1.6 }}>
+          {weekly
+            ? WEEKLY_TEXT.leaveNote
+            : phase === 'in_game'
             ? 'A bot will take your place for the rest of the game.'
             : 'You will be removed from the waiting room.'}
         </div>

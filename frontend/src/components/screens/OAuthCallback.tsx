@@ -4,15 +4,18 @@
  * Both providers append the id_token to the URL fragment (#id_token=...&state=google).
  * This component reads the fragment, calls the server, then navigates home.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useAuthStore } from '../../store/authStore';
+import { takeReturnPath } from '../../lib/returnPath';
 
 export function OAuthCallback() {
   const navigate = useNavigate();
   const loginOAuth = useAuthStore((s) => s.loginOAuth);
   const [status, setStatus] = useState<'working' | 'error'>('working');
   const [errorMsg, setErrorMsg] = useState('');
+  // StrictMode runs the effect twice on the same instance: read the stored page once and keep it here.
+  const target = useRef<string | null>(null);
 
   useEffect(() => {
     // Params come back in the URL fragment (#) for implicit flow.
@@ -37,8 +40,10 @@ export function OAuthCallback() {
       return;
     }
 
+    target.current ??= takeReturnPath();
+    const to = target.current;
     loginOAuth(provider, idToken)
-      .then(() => navigate('/', { replace: true }))
+      .then(() => navigate(to, { replace: true }))
       .catch((e: Error) => {
         setStatus('error');
         setErrorMsg(e.message ?? 'Sign-in failed. Please try again.');

@@ -23,6 +23,11 @@ import { RulesScreen } from './components/screens/RulesScreen'
 import { SamehScreen } from './components/screens/SamehScreen'
 import { useTableStore } from './store/tableStore'
 import { startOfflineGame } from './lib/offline'
+import ClubsScreen from './components/clubs/ClubsScreen'
+import ClubScreen from './components/clubs/ClubScreen'
+import JoinClubScreen from './components/clubs/JoinClubScreen'
+import WeeklyScreen from './components/weekly/WeeklyScreen'
+import { OnlineLeave } from './components/OnlineLeave'
 
 // ── Protected route ───────────────────────────────────────────────────────────
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
@@ -62,7 +67,12 @@ function GameRoute() {
     }
   }, [error, navigate])
 
-  return <GameRouter />
+  return (
+    <>
+      <GameRouter />
+      <OnlineLeave />
+    </>
+  )
 }
 
 // ── Offline game: no account, never recorded (D30) ───────────────────────────
@@ -173,6 +183,10 @@ export default function App() {
         <Route path="/setup"   element={<ProtectedRoute><GameSetup /></ProtectedRoute>} />
         <Route path="/join/:roomId" element={<ProtectedRoute><JoinByCodeScreen /></ProtectedRoute>} />
         <Route path="/game"    element={<ProtectedRoute><GameRoute /></ProtectedRoute>} />
+        <Route path="/clubs"   element={<ProtectedRoute><ClubsScreen /></ProtectedRoute>} />
+        <Route path="/clubs/:id" element={<ProtectedRoute><ClubScreen /></ProtectedRoute>} />
+        <Route path="/club/join/:code" element={<ProtectedRoute><JoinClubScreen /></ProtectedRoute>} />
+        <Route path="/weekly" element={<ProtectedRoute><WeeklyScreen /></ProtectedRoute>} />
         <Route path="/offline" element={<OfflineGame />} />
         <Route path="/rules"   element={<RulesScreen />} />
         <Route path="/sameh"   element={<SamehScreen />} />

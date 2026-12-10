@@ -5,5 +5,6 @@ export const TABLE_TEXT = {
   endedTitle: 'This game has ended',
   endedBody: 'If the game was played to the end, your result is saved.',
   home: 'Home',
+  leave: 'Leave',
   useThisTab: 'Use this tab',
 } as const

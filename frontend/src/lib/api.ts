@@ -3,7 +3,19 @@
 
 const BASE = import.meta.env.VITE_SERVER_URL ?? ''
 
-async function request<T>(
+/** A failed REST call: same message as before, plus the server's error `code` and the HTTP `status`. */
+export class ApiError extends Error {
+  readonly code: string
+  readonly status: number
+  constructor(message: string, code: string, status: number) {
+    super(message)
+    this.name = 'ApiError'
+    this.code = code
+    this.status = status
+  }
+}
+
+export async function request<T>(
   path: string,
   init?: RequestInit,
   token?: string,
@@ -18,18 +30,22 @@ async function request<T>(
   })
   const text = await res.text()
   if (!text)
-    throw new Error(
+    throw new ApiError(
       `Server returned an empty response (HTTP ${res.status}) — is the server running?`,
+      res.status === 404 ? 'NOT_FOUND' : 'EMPTY_RESPONSE',
+      res.status,
     )
-  let json: { data: unknown; error: { message: string } | null }
+  let json: { data: unknown; error: { message: string; code?: string } | null }
   try {
     json = JSON.parse(text)
   } catch {
-    throw new Error(
+    throw new ApiError(
       `Unexpected server response (HTTP ${res.status}): ${text.slice(0, 120)}`,
+      `HTTP_${res.status}`,
+      res.status,
     )
   }
-  if (json.error) throw new Error(json.error.message)
+  if (json.error) throw new ApiError(json.error.message, json.error.code ?? `HTTP_${res.status}`, res.status)
   return json.data as T
 }
 
@@ -110,6 +126,9 @@ export const api = {
 
   rooms: {
     list: (token?: string) => request<RoomSummary[]>('/api/rooms', undefined, token),
+    /** Host-only: start the table now, bots fill the empty seats. 403 NOT_HOST, 409 GAME_STARTED. */
+    start: (roomId: string, token?: string) =>
+      request<{ started: boolean }>(`/api/rooms/${roomId}/start`, { method: 'POST' }, token),
     get: (roomId: string, token?: string) => request<RoomSummary>(`/api/rooms/${roomId}`, undefined, token),
     create: (body: { is_private: boolean; turn_seconds: number; username?: string; chat_enabled?: boolean; user_id?: string }, token?: string) =>
       request<CreateRoomResult>('/api/rooms', { method: 'POST', body: JSON.stringify(body) }, token),

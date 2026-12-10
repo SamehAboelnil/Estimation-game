@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { clubsApi } from '../lib/clubsApi'
+import { weeklyApi } from '../lib/weeklyApi'
+import { card } from './fixtures/clubs'
 import { useRoomStore } from '../store/roomStore'
 import { stashJoinError, clearJoinError } from '../lib/joinCode'
 import { HomeScreen } from '../components/screens/HomeScreen'
@@ -19,13 +23,16 @@ vi.mock('../store/authStore', async () => {
 const mockJoin = vi.fn()
 
 function renderHome() {
-  return render(<MemoryRouter><HomeScreen /></MemoryRouter>)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(<QueryClientProvider client={client}><MemoryRouter><HomeScreen /></MemoryRouter></QueryClientProvider>)
 }
 
 describe('HomeScreen', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     useRoomStore.setState({ phase: 'idle', errorMessage: null, joinByInviteCode: mockJoin })
+    vi.spyOn(clubsApi, 'list').mockResolvedValue({ mine: [], public: [] })
+    vi.spyOn(weeklyApi, 'get').mockResolvedValue({ ends_at: new Date(Date.now() + 3 * 86_400_000 + 60_000).toISOString(), top: [], me: null, champions: [], running: false })
   })
 
   it('shows the real coin balance once and no invented data', () => {
@@ -34,6 +41,32 @@ describe('HomeScreen', () => {
     for (const fake of [/670/, /Kamiloz/, /GHORILLA/, /BOOSTED/i, /SUBSCRIBE/, /Booster/, /Championship/]) {
       expect(screen.queryByText(fake)).toBeNull()
     }
+  })
+
+  it('Clubs tile says Create one with no clubs, N clubs otherwise, and opens /clubs', async () => {
+    renderHome()
+    expect((await screen.findByTestId('clubs-tile-line')).textContent).toBe('Create one')
+    fireEvent.click(screen.getByTestId('clubs-tile'))
+    expect(mockNavigate).toHaveBeenCalledWith('/clubs')
+  })
+
+  it('Weekly tile says when it ends and opens /weekly', async () => {
+    renderHome()
+    expect((await screen.findByTestId('weekly-tile-line')).textContent).toBe('Ends in 3 d')
+    fireEvent.click(screen.getByTestId('weekly-tile'))
+    expect(mockNavigate).toHaveBeenCalledWith('/weekly')
+  })
+
+  it('Weekly tile names last week\'s champion when there is one', async () => {
+    vi.spyOn(weeklyApi, 'get').mockResolvedValue({ ends_at: new Date(Date.now() + 86_400_000 * 3 + 60_000).toISOString(), top: [], me: null, champions: ['Noor'], running: false })
+    renderHome()
+    expect((await screen.findByTestId('weekly-tile-champion')).textContent).toBe('Champion: Noor')
+  })
+
+  it('Clubs tile shows the count', async () => {
+    vi.spyOn(clubsApi, 'list').mockResolvedValue({ mine: [card({ id: 'a' }), card({ id: 'b' }), card({ id: 'c' })], public: [] })
+    renderHome()
+    expect((await screen.findByTestId('clubs-tile-line')).textContent).toBe('3 clubs')
   })
 
   it('has labelled links: Ranks, Rules, Shop, Profile', () => {

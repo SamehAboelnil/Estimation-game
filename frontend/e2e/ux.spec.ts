@@ -4,6 +4,8 @@ import { loginViaUi, registerUser } from './helpers'
 /** UX review 1 fixes: Home on a phone, join-by-code, Create wording, friendly sign-in error (needs a server). */
 const SERVER_URL = process.env.E2E_SERVER_URL ?? 'http://localhost:8080'
 
+test.skip(process.env.E2E_TRANSPORT !== 'server', 'needs a real server')
+
 test.use({ viewport: { width: 375, height: 800 } })
 
 test('wrong password shows a friendly message', async ({ page }) => {

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, act } from '@testing-library/react'
 import { InviteTable } from '../components/InviteTable'
 import { BRAND_NAME } from '../config/brand'
+import { DEFAULT_AVATAR_URL } from '../lib/avatars'
 
 // ── Store mock ────────────────────────────────────────────────────────────────
 
@@ -31,14 +32,16 @@ vi.mock('../components/ChatPanel', () => ({
 
 // ── PlayingCard / PlayerAvatar stubs ──────────────────────────────────────────
 
+const mockPlayingCard = vi.fn()
+
 vi.mock('../components/game/PlayingCard', () => ({
-  PlayingCard: () => null,
+  PlayingCard: (props: unknown) => { mockPlayingCard(props); return null },
   createDeck: () => Array.from({ length: 52 }, (_, i) => ({ id: `card-${i}`, suit: 'spades', rank: 'A' })),
   shuffleDeck: (d: unknown[]) => d,
 }))
 
 vi.mock('../components/game/PlayerAvatar', () => ({
-  PlayerAvatar: () => null,
+  PlayerAvatar: ({ avatarUrl }: { avatarUrl?: string }) => <img data-testid="mock-avatar" alt="" src={avatarUrl} />,
 }))
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -50,6 +53,28 @@ function renderInviteTable() {
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
 describe('InviteTable', () => {
+  it('gives every seat the built-in default avatar', () => {
+    renderInviteTable()
+    const imgs = screen.getAllByTestId('mock-avatar')
+    expect(imgs).toHaveLength(4)
+    for (const img of imgs) expect(img.getAttribute('src')).toBe(DEFAULT_AVATAR_URL)
+  })
+
+  it('shows an empty LAST TRICK placeholder, no card backs (#5)', () => {
+    mockPlayingCard.mockClear()
+    renderInviteTable()
+    const box = screen.getByTestId('last-trick-empty')
+    expect(box.children).toHaveLength(4)
+    expect(box.querySelectorAll('img, svg')).toHaveLength(0)
+    expect(mockPlayingCard).not.toHaveBeenCalled()
+  })
+
+  it('has no dead gear or info button (#8)', () => {
+    const { container } = renderInviteTable()
+    expect(container.querySelector('svg.lucide-settings')).toBeNull()
+    expect(container.querySelector('svg.lucide-info')).toBeNull()
+  })
+
   beforeEach(() => {
     mockRoomStore.roomId = 'test-room-id'
     mockRoomStore.inviteCode = null

@@ -60,4 +60,20 @@ describe('BiddingTable', () => {
     expect(within(screen.getByTestId('seat-1')).getByText('PASS')).toBeTruthy()
     expect(within(screen.getByTestId('seat-2')).getByText('5')).toBeTruthy()
   })
+
+  it('an enabled PASS looks different from a disabled PASS and from the disabled CALL (#7)', async () => {
+    await seedTable(makeView(auction, legal), makeRoom('InProgress'))
+    const { unmount } = render(<BiddingTable />)
+    const enabled = btn('bid-pass')
+    const enabledStyle = { color: enabled.style.color, background: enabled.style.background }
+    const disabledCall = { color: btn('bid-call').style.color, background: btn('bid-call').style.background }
+    expect(enabled.disabled).toBe(false)
+    expect(enabledStyle).not.toEqual(disabledCall)
+    unmount()
+    await seedTable(makeView(auction, legal.filter((a) => a.type !== 'Pass')), makeRoom('InProgress'))
+    render(<BiddingTable />)
+    const off = btn('bid-pass')
+    expect(off.disabled).toBe(true)
+    expect({ color: off.style.color, background: off.style.background }).not.toEqual(enabledStyle)
+  })
 })

@@ -14,6 +14,12 @@ const SUITS: { key: Trump; symbol: string; color: string }[] = [
   { key: 'Clubs', symbol: '♣', color: '#fff' },
 ]
 
+/** PASS looks live when legal (secondary button) and like the disabled CALL when not (QA1 #7). */
+export const PASS_STYLE = {
+  enabled: { background: '#52525b', color: '#fff', border: '1px solid #a1a1aa', cursor: 'pointer' },
+  disabled: { background: '#1a1a1a', color: '#444', border: '1px solid #2a2a2a', cursor: 'not-allowed' },
+} as const
+
 /** Auction table: number grid + suit buttons enabled only from `callGrid`; PASS and CALL only (D33). */
 export function BiddingTable({ overlay }: { overlay?: React.ReactNode }) {
   const view = useTableStore((s) => s.view)
@@ -97,7 +103,7 @@ export function BiddingTable({ overlay }: { overlay?: React.ReactNode }) {
             </div>
           )}
           <div className="flex gap-2 sm:gap-3">
-            <button onClick={() => pass && act(pass)} data-testid="bid-pass" disabled={pass === undefined} className="flex-1 py-2 sm:py-2.5 md:py-3 rounded-lg" style={{ background: '#333', color: pass ? '#a1a1aa' : '#555', fontSize: 'clamp(14px, 1.3vw, 20px)', fontFamily: "'Cinzel', serif", border: '1px solid #444', cursor: pass ? 'pointer' : 'not-allowed' }}>PASS</button>
+            <button onClick={() => pass && act(pass)} data-testid="bid-pass" disabled={pass === undefined} className="flex-1 py-2 sm:py-2.5 md:py-3 rounded-lg" style={{ ...(pass ? PASS_STYLE.enabled : PASS_STYLE.disabled), fontSize: 'clamp(14px, 1.3vw, 20px)', fontFamily: "'Cinzel', serif" }}>PASS</button>
             <button onClick={() => callAction && act(callAction)} data-testid="bid-call" disabled={callAction === undefined} className="flex-1 py-2 sm:py-2.5 md:py-3 rounded-lg" style={{ background: callAction ? 'linear-gradient(135deg, #ef4444, #dc2626)' : '#1a1a1a', color: callAction ? '#fff' : '#444', fontSize: 'clamp(14px, 1.3vw, 20px)', fontFamily: "'Cinzel', serif", border: 'none', cursor: callAction ? 'pointer' : 'not-allowed' }}>CALL</button>
           </div>
         </div>

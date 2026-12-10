@@ -71,7 +71,9 @@ export function playersFromView(view: PlayerView, room: RoomStateMsg | null): Se
     if (info === undefined) return base
     const isWinner = view.caller === seat || (view.phase.type === 'Confirm' && view.high_seat === seat)
     const hasBid = info.last_call !== null || info.estimate !== null
-    const bidState: AvatarBidState = info.passed ? 'passed' : isWinner ? 'winner' : hasBid ? 'bid' : 'waiting'
+    // A pass is stale once the auction is over (D40): PASS shows only in Auction and Confirm.
+    const passBadge = info.passed && (view.phase.type === 'Auction' || view.phase.type === 'Confirm')
+    const bidState: AvatarBidState = passBadge ? 'passed' : isWinner ? 'winner' : hasBid ? 'bid' : 'waiting'
     const call = info.last_call
     const suit: Trump | null =
       call !== null ? call.trump : info.super_trump !== null ? info.super_trump : isWinner ? view.trump : null

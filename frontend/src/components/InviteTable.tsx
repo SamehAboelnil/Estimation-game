@@ -1,12 +1,13 @@
 import { useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
-import { Settings, Info, Calendar, MessageCircle, Send, Clock, Copy, Check } from "lucide-react";
+import { Calendar, MessageCircle, Send, Clock, Copy, Check } from "lucide-react";
 import { useRoomStore } from "../store/roomStore";
-import { PlayingCard } from "./game/PlayingCard";
+import { LastTrickEmpty } from "./LastTrickEmpty";
 import { playersFromRoom } from "../lib/tableHelpers";
 import { useTableStore } from "../store/tableStore";
 import { PlayerAvatar } from "./game/PlayerAvatar";
 import { ChatPanel } from "./ChatPanel";
+import { DEFAULT_AVATAR_URL } from "../lib/avatars";
 import { BRAND_NAME } from "../config/brand";
 
 export function InviteTable() {
@@ -98,36 +99,25 @@ export function InviteTable() {
       <div className="absolute top-2 right-2 sm:right-4 z-10">
         <div className="rounded-lg md:rounded-xl p-1.5 sm:p-2 md:p-3" style={{ background: "rgba(26,26,26,0.8)", border: "1px solid #333" }}>
           <p className="text-[8px] sm:text-[10px] md:text-xs" style={{ color: "#22c55e", textAlign: "center", letterSpacing: 2, fontFamily: "'Cinzel', serif" }}>LAST TRICK</p>
-          <div className="flex -space-x-1 sm:-space-x-2 mt-1">
-            {[0, 1, 2, 3].map((i) => (<PlayingCard key={i} card={{ suit: "spades", rank: "A", id: `ph-${i}` }} faceDown small />))}
-          </div>
+          <LastTrickEmpty />
         </div>
       </div>
 
       {/* Game Area */}
       <div className="relative z-10 flex items-center justify-center" style={{ height: "calc(100% - 160px)" }}>
-        {/* Settings */}
-        <button className="absolute left-2 sm:left-3 md:left-4 top-1/2 -translate-y-1/2 w-8 h-8 sm:w-10 sm:h-10 md:w-12 md:h-12 rounded-full flex items-center justify-center" style={{ background: "rgba(26,26,26,0.5)", border: "1px solid #333", color: "#666" }}>
-          <Settings className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6" />
-        </button>
-        {/* Info */}
-        <button className="absolute right-2 sm:right-4 bottom-1 sm:bottom-2 w-6 h-6 sm:w-7 sm:h-7 md:w-8 md:h-8 rounded-full flex items-center justify-center" style={{ background: "rgba(26,26,26,0.3)", border: "1px solid #333", color: "#555" }}>
-          <Info className="w-3 h-3 sm:w-4 sm:h-4 md:w-5 md:h-5" />
-        </button>
-
         {/* Players */}
         {players.length === 4 && <>
           <div className="absolute top-1 sm:top-2 md:top-4 left-1/2 -translate-x-1/2">
-            <PlayerAvatar name={players[1].name} score={players[1].score} bidState="waiting" isWaiting={!players[1].hasJoined} />
+            <PlayerAvatar avatarUrl={DEFAULT_AVATAR_URL} name={players[1].name} score={players[1].score} bidState="waiting" isWaiting={!players[1].hasJoined} />
           </div>
           <div className="absolute left-4 sm:left-8 md:left-16 lg:left-24 xl:left-32 top-[12%] sm:top-[14%] md:top-[16%]">
-            <PlayerAvatar name={players[0].name} score={players[0].score} bidState="waiting" isWaiting={!players[0].hasJoined} />
+            <PlayerAvatar avatarUrl={DEFAULT_AVATAR_URL} name={players[0].name} score={players[0].score} bidState="waiting" isWaiting={!players[0].hasJoined} />
           </div>
           <div className="absolute right-4 sm:right-8 md:right-16 lg:right-24 xl:right-32 top-[30%] sm:top-[32%] md:top-[35%]">
-            <PlayerAvatar name={players[2].name} score={players[2].score} bidState="waiting" isWaiting={!players[2].hasJoined} />
+            <PlayerAvatar avatarUrl={DEFAULT_AVATAR_URL} name={players[2].name} score={players[2].score} bidState="waiting" isWaiting={!players[2].hasJoined} />
           </div>
           <div className="absolute left-6 sm:left-12 md:left-20 lg:left-32 xl:left-40 bottom-[100px] sm:bottom-[120px] md:bottom-[140px] lg:bottom-[160px]">
-            <PlayerAvatar name={players[3].name} score={players[3].score} bidState="waiting" isWaiting={!players[3].hasJoined} />
+            <PlayerAvatar avatarUrl={DEFAULT_AVATAR_URL} name={players[3].name} score={players[3].score} bidState="waiting" isWaiting={!players[3].hasJoined} />
           </div>
         </>}
 

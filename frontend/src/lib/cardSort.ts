@@ -26,9 +26,9 @@ export function serverCardToCardData(card: Card): CardData {
   }
 }
 
-/** Converts a full server hand and returns it sorted. */
+/** Converts a full server hand and returns it sorted (♠ ♥ ♣ ♦, Ace first). */
 export function serverHandToSorted(cards: Card[]): CardData[] {
-  return sortCardData(cards.map(serverCardToCardData))
+  return sortHand(cards).map(serverCardToCardData)
 }
 
 const SUIT_ORDER: Record<Suit, number> = {
@@ -50,25 +50,5 @@ export function sortHand(cards: Card[]): Card[] {
     const suitDiff = SUIT_ORDER[a.suit] - SUIT_ORDER[b.suit]
     if (suitDiff !== 0) return suitDiff
     return RANK_ORDER[b.rank] - RANK_ORDER[a.rank] // descending rank (Ace first)
-  })
-}
-
-// ── CardData sort (PlayingCard.tsx types) ─────────────────────────────────────
-// Suit: ♥ (red) → ♠ (black) → ♦ (red) → ♣ (black)  — alternating red/black
-// Rank: ascending 2 → A
-const CARD_SUIT_ORDER: Record<string, number> = {
-  hearts: 0, spades: 1, diamonds: 2, clubs: 3,
-}
-const CARD_RANK_ORDER: Record<string, number> = {
-  '2': 0, '3': 1, '4': 2, '5': 3, '6': 4, '7': 5,
-  '8': 6, '9': 7, '10': 8, 'J': 9, 'Q': 10, 'K': 11, 'A': 12,
-}
-
-/** Sort a CardData[] hand — ♥→♠→♦→♣, ascending 2→A within each suit. */
-export function sortCardData(cards: CardData[]): CardData[] {
-  return [...cards].sort((a, b) => {
-    const suitDiff = (CARD_SUIT_ORDER[a.suit] ?? 0) - (CARD_SUIT_ORDER[b.suit] ?? 0)
-    if (suitDiff !== 0) return suitDiff
-    return (CARD_RANK_ORDER[a.rank] ?? 0) - (CARD_RANK_ORDER[b.rank] ?? 0)
   })
 }

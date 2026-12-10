@@ -39,9 +39,12 @@ export async function createPublicGame(page: Page): Promise<void> {
   await page.getByRole('button', { name: /START GAME/ }).click()
 }
 
+/** Which playable hand card the loop plays: always the leftmost, or leftmost/rightmost alternately. */
+export type HandPick = 'first' | 'alternate'
+
 /** Picks the first enabled control in priority order; null when none is enabled. */
-async function nextControl(page: Page): Promise<string | null> {
-  return page.evaluate((order: readonly string[]) => {
+async function nextControl(page: Page, handIndex: 'first' | 'last'): Promise<string | null> {
+  return page.evaluate(([order, which]: [readonly string[], 'first' | 'last']) => {
     for (const id of order) {
       const exact = id.endsWith('-') ? null : id
       const nodes = exact
@@ -50,18 +53,69 @@ async function nextControl(page: Page): Promise<string | null> {
       for (const el of nodes) {
         const tid = el.dataset.testid ?? ''
         if (id === 'hand-card-') {
-          if (el.dataset.playable === 'true') return tid
+          continue
         } else if (!(el as HTMLButtonElement).disabled) {
           return tid
         }
       }
+      if (id === 'hand-card-') {
+        const playable = nodes.filter((el) => el.dataset.playable === 'true')
+        const pick = which === 'last' ? playable[playable.length - 1] : playable[0]
+        if (pick) return pick.dataset.testid ?? null
+      }
     }
     return null
-  }, CONTROL_PRIORITY)
+  }, [CONTROL_PRIORITY, handIndex] as [readonly string[], 'first' | 'last'])
+}
+
+/**
+ * Clicks a hand card with a real pointer click at a point where that card is the top element
+ * (cards overlap, so the centre may belong to the next card). Throws when no such point exists.
+ */
+export async function clickHandCard(page: Page, testId: string): Promise<void> {
+  const point = await page.evaluate((id) => {
+    const card = document.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+    if (!card) return null
+    const r = card.getBoundingClientRect()
+    const N = 16
+    for (let i = 0; i < N; i++) {
+      for (let j = 0; j < N; j++) {
+        const x = r.left + ((i + 0.5) / N) * r.width
+        const y = r.top + ((j + 0.5) / N) * r.height
+        const top = document.elementFromPoint(x, y)
+        if (top && top !== card && card.contains(top)) return { x, y }
+      }
+    }
+    return null
+  }, testId)
+  if (point === null) throw new Error(`no clickable point on ${testId}`)
+  await page.mouse.click(point.x, point.y)
+}
+
+/** Asserts the element's centre hit-tests to the element itself or a descendant (nothing covers it). */
+export async function assertHittable(page: Page, testId: string): Promise<void> {
+  const ok = await page.evaluate((id) => {
+    const el = document.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+    if (!el) return false
+    const r = el.getBoundingClientRect()
+    const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+    return top !== null && el.contains(top)
+  }, testId)
+  expect(ok, `${testId} is covered by another element`).toBe(true)
+}
+
+/** Optional knobs of the shared play loop. */
+export interface PlayOptions {
+  budgetMs?: number
+  pick?: HandPick
+  /** Called once per loop iteration before the next action (for layout assertions). */
+  onTick?: (page: Page) => Promise<void>
 }
 
 /** Plays until the round-end scoreboard appears; returns what was observed on the way. */
-export async function playRoundToScoreboard(page: Page, budgetMs = 120_000): Promise<RoundObservations> {
+export async function playRoundToScoreboard(page: Page, opts: PlayOptions = {}): Promise<RoundObservations> {
+  const budgetMs = opts.budgetMs ?? 120_000
+  let handClicks = 0
   const obs: RoundObservations = { trumpSeen: false, handFaceUpAtDeal: null }
   const deadline = Date.now() + budgetMs
   while (Date.now() < deadline) {
@@ -74,7 +128,9 @@ export async function playRoundToScoreboard(page: Page, budgetMs = 120_000): Pro
     }
     if (await page.getByTestId('trump-indicator').isVisible()) obs.trumpSeen = true
 
-    const id = await nextControl(page)
+    if (opts.onTick) await opts.onTick(page)
+
+    const id = await nextControl(page, opts.pick === 'alternate' && handClicks % 2 === 1 ? 'last' : 'first')
     if (id === null) {
       await page.waitForTimeout(50)
       continue
@@ -82,7 +138,7 @@ export async function playRoundToScoreboard(page: Page, budgetMs = 120_000): Pro
     if (id.startsWith('hand-card-')) {
       // Real pointer click (AD42): Playwright's hit-target check proves a human could click this
       // card. A transient miss (the hand re-rendered under the pointer) is retried by the loop.
-      await page.getByTestId(id).click({ timeout: 2_000 }).catch(() => undefined)
+      await clickHandCard(page, id).then(() => { handClicks += 1 }).catch(() => undefined)
     } else if (id.startsWith('est-num-')) {
       await page.getByTestId(id).click({ timeout: 2_000 }).catch(() => undefined)
       await page.getByTestId('est-confirm').click({ timeout: 2_000 }).catch(() => undefined)

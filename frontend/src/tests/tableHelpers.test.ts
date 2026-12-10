@@ -23,4 +23,20 @@ describe('tableHelpers (new protocol)', () => {
     expect(p[2].bidState).toBe('passed')
     expect(p[3]).toMatchObject({ bid: 6, bidSuit: 'hearts', bidState: 'bid', hasDash: false })
   })
+
+  it('PASS shows only in Auction and Confirm; later phases keep bid, tricks and score (D40)', () => {
+    const room = makeRoom('InProgress')
+    const mk = (phase: Parameters<typeof makeView>[0], estimate: number | null) => {
+      const view = makeView(phase)
+      view.seats[2] = { ...view.seats[2], passed: true, tricks: 3, score: 7, estimate }
+      return playersFromView(view, room)[2]
+    }
+    expect(mk({ type: 'Auction', payload: { turn: 0 } }, null).bidState).toBe('passed')
+    expect(mk({ type: 'Confirm', payload: { leader: 0 } }, null).bidState).toBe('passed')
+    expect(mk({ type: 'Estimation', payload: { turn: 2 } }, null).bidState).toBe('waiting')
+    const withEstimate = mk({ type: 'Estimation', payload: { turn: 3 } }, 4)
+    expect(withEstimate).toMatchObject({ bidState: 'bid', bid: 4, tricks: 3, score: 7 })
+    expect(mk({ type: 'Playing', payload: { turn: 2 } }, null).bidState).toBe('waiting')
+    expect(mk({ type: 'Playing', payload: { turn: 2 } }, 4)).toMatchObject({ bidState: 'bid', bid: 4, tricks: 3, score: 7 })
+  })
 })

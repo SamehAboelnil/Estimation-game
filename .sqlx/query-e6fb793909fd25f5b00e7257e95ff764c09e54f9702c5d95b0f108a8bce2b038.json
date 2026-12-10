@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM club_members WHERE user_id = $1 AND status IN ('asked', 'declined')\n           AND since > now() - interval '14 days'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "e6fb793909fd25f5b00e7257e95ff764c09e54f9702c5d95b0f108a8bce2b038"
+}

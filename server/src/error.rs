@@ -11,6 +11,10 @@ pub enum AppError {
     Unauthorized,
     #[error("forbidden: {0}")]
     Forbidden(&'static str),
+    #[error("too many requests")]
+    TooMany,
+    #[error("bad request: {0}")]
+    BadRequestCode(&'static str),
     #[error("bad request: {0}")]
     BadRequest(String),
     #[error("conflict: {0}")]
@@ -27,6 +31,8 @@ impl IntoResponse for AppError {
             AppError::NotFound => (StatusCode::NOT_FOUND, "NOT_FOUND", self.to_string()),
             AppError::Unauthorized => (StatusCode::UNAUTHORIZED, "UNAUTHORIZED", self.to_string()),
             AppError::Forbidden(code) => (StatusCode::FORBIDDEN, *code, self.to_string()),
+            AppError::TooMany => (StatusCode::TOO_MANY_REQUESTS, "RATE_LIMITED", self.to_string()),
+            AppError::BadRequestCode(code) => (StatusCode::BAD_REQUEST, *code, self.to_string()),
             AppError::BadRequest(m) => (StatusCode::BAD_REQUEST, "BAD_REQUEST", m.clone()),
             AppError::Conflict(m) => (StatusCode::CONFLICT, m.as_str(), m.clone()),
             AppError::Internal(_) | AppError::Db(_) => {

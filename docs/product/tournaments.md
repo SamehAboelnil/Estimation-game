@@ -36,9 +36,11 @@ Left", "Weekly RP Leaderboard Winner #1 GHORILLA") - static mock data; remove or
 ## Format: Weekly Open (Phase 1)
 - Window: Monday 00:00 UTC to Sunday 23:59 UTC, shown in local time. Free entry, one tap to take part;
   every signed-in player is in automatically once they finish an event game. No beta gate (D23 spirit).
-- Event game = a normal 18-round game started from the Tournament page ("Play event game"): a private
-  table, 1-4 humans, bots fill (SamehTheBot per D45), normal turn timer (default 15 s). Public Quick Join
-  and club tables never count (nothing to track, no confusion). Same rules and fairness as every game
+- Event game (D51, supersedes the shared table): a normal 18-round game started from the Tournament page
+  ("Play"): you plus the same three bots every time (SamehTheBot + 2 Expert, D45), started at once, turn
+  timer 15 s. No matching, no code, no other humans, so every game is equally hard and cannot be fed by
+  friends. One unfinished weekly game per player (Continue button). Random deals stay (no fixed deals:
+  seeds are revealed after each round and would be shared). Quick Join and club tables never count. Same rules and fairness as every game
   (commit-reveal and Verify deal stay).
 - A game counts if it **starts** before the window ends and **finishes** by Monday 01:00 UTC. Only
   games that reach round 18 count (D24). Leaving early (D27) = place 4 and 0 event points for that game.
@@ -49,8 +51,9 @@ Left", "Weekly RP Leaderboard Winner #1 GHORILLA") - static mock data; remove or
   place; still tied = shared rank. Shown as "T-3".
 - Leaderboard: top 20 plus "You: #7, 2 of 3 games played"; names as usernames; deleted/purged and `sim_*`
   accounts excluded (D29, D44). Provisional until the window closes; results frozen at Monday 01:00 UTC.
-- Reward: bragging rights only (D49): "Weekly Champion" badge text on the Home card for one week and in the
-  profile history list "Won Weekly Open, week 50". No coins, XP bonus or items.
+- Reward: bragging rights only (D49): last week's champion name on the Home card. No profile line in
+  Phase 1 (D51). No coins, XP bonus or items.
+- Early leaver scores 1 point (4th place), never 0 (D51); Away/dropped keep their result (D13).
 - Rating (D14): event games on bot tables do not move rating (R1 not built); event points are separate.
 - Home card: one small card "Weekly Open - ends in 3 d - You: #7" with a Play button; nothing else.
 

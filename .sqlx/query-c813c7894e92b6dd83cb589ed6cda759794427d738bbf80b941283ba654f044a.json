@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE clubs SET name_a = $2, name_b = $3, number = $4, emblem = $5, join_mode = $6 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int2",
+        "Int2",
+        "Int2",
+        "Int2",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c813c7894e92b6dd83cb589ed6cda759794427d738bbf80b941283ba654f044a"
+}

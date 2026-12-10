@@ -31,12 +31,24 @@ A small named group of friends with its own table list, game history and ranking
 - Custom names are Phase 2 and need report + block + profanity filter (store UGC policy; user question U1).
 - Rate limits (server): create 3 clubs per account per day; max 2 owned clubs, max 5 joined clubs.
 
+## Preset name words and emblems (D52; server accepts ids 0-15, 0-15, emblem 0-11, number 0-99)
+Any first word + any second word is safe by construction (no religious, political, gambling or violent
+words; plain English). `config/clubText.ts` must list them in this order; ids are the 0-based index.
+- First word (16): 0 Golden, 1 Silver, 2 Swift, 3 Brave, 4 Calm, 5 Bright, 6 Clever, 7 Happy, 8 Sunny,
+  9 Mighty, 10 Quick, 11 Wise, 12 Bold, 13 Gentle, 14 Cool, 15 Merry.
+- Second word (16): 0 Falcons, 1 Eagles, 2 Lions, 3 Tigers, 4 Foxes, 5 Hawks, 6 Owls, 7 Stars, 8 Palms,
+  9 Dunes, 10 Waves, 11 Comets, 12 Rockets, 13 Horses, 14 Gazelles, 15 Oryx.
+- Emblems (12, simple glyphs; shapes differ at 32 px): 0 spade, 1 heart, 2 diamond, 3 club-suit, 4 star,
+  5 crown, 6 eagle, 7 lion, 8 sun, 9 palm tree, 10 rocket, 11 flame. Use inline SVG/icon names, not
+  platform emoji, so they look the same everywhere.
+- Display: "Golden Falcons 7"; number 0 = no number.
+
 ## Visibility and joining
 | Mode | Phase | Who finds it | How to join |
 |---|---|---|---|
 | Private | 1 | nobody; not listed | invite link `/club/join/<code>` or typing the code |
-| Request to join | 2 | listed (name, emblem, member count) | "Ask to join"; owner/admin approves; request expires after 14 days; max 20 pending |
-| Open (public) | 2 | listed and searchable | "Join" immediately |
+| Request to join | 1 (D51) | listed (name, emblem, member count) | "Ask to join"; owner/admin approves; request expires after 14 days; max 20 pending |
+| Open (public) | 1 (D51) | listed and searchable | "Join" immediately |
 - Invite code: 8 characters, unambiguous alphabet, shown on the club page with Copy and Share (use
   `lib/clipboard.ts`). Owner "Reset code" invalidates the old one at once. Wrong/old code -> generic
   "Club not found" (no hint whether it existed).
@@ -83,13 +95,14 @@ A small named group of friends with its own table list, game history and ranking
   membership and rank rows but not the `games` rows (used for stats).
 
 ## Phase 1 (smallest useful version for real friends)
-1. Create a private club (preset name + emblem); a 1-person club works.
+1. Create a private, public or request-to-join club (D51; preset name + emblem); a 1-person club works.
+   Public and request clubs are listed (name, emblem, member count) and searchable by preset words.
 2. Invite link + code with Copy; join, leave, owner removes+blocks, owner makes another owner, owner deletes.
 3. Start/join club tables; bots fill; history of last 20 games.
 4. All-time rank table with placement points (>= 2 human members counted).
 5. Home gets one "Clubs" entry; empty state "Create a club" - nothing else on the screen.
 
-Phase 2: open and request-to-join with listing; admins; blocked list; seasons; full history paging; custom
+Phase 2: admins (D51: public and request-to-join moved to Phase 1); blocked list; seasons; full history paging; custom
 names with report/block; Club night. Later / not doing: club chat or free text, club vs club, shared coins
 or treasury, club levels/shop, push notifications, cash or coin prizes, voice, cross-club leaderboards.
 

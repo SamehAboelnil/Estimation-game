@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT gp.user_id AS \"user_id!\", u.username AS \"username!\",\n                  gp.place AS \"place!\", gp.tied AS \"tied!\", gp.score AS \"score!\"\n           FROM games g\n           JOIN game_players gp ON gp.game_id = g.id\n           JOIN ranked_users u ON u.id = gp.user_id\n           JOIN club_members cm ON cm.club_id = g.club_id AND cm.user_id = gp.user_id\n                                AND cm.status IN ('owner', 'member')\n           WHERE g.club_id = $1 AND g.void_reason IS NULL\n             AND (SELECT count(*) FROM game_players x WHERE x.game_id = g.id) >= 2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "username!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "place!",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 3,
+        "name": "tied!",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 4,
+        "name": "score!",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "ad7a2e1cb3dc3d5349b08e23fbca7b3be6b384976d5a2b914c2cb25902fd53a4"
+}

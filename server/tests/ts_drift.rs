@@ -35,6 +35,17 @@ fn generated_types_match_checked_in() {
     ClientMsg::export_all_to(&tmp).expect("export ClientMsg");
     ServerMsg::export_all_to(&tmp).expect("export ServerMsg");
     DealAudit::export_all_to(&tmp).expect("export DealAudit");
+    // SAMEH1 G2: SamehTheBot's game record.
+    // CLUBS1 C1: club API types.
+    server::api::clubs::ClubSettings::export_all_to(&tmp).expect("export ClubSettings");
+    server::api::clubs::ClubPatch::export_all_to(&tmp).expect("export ClubPatch");
+    server::api::clubs::ClubList::export_all_to(&tmp).expect("export ClubList");
+    server::api::clubs::ClubPage::export_all_to(&tmp).expect("export ClubPage");
+    server::api::clubs::ClubId::export_all_to(&tmp).expect("export ClubId");
+    server::api::clubs::JoinReply::export_all_to(&tmp).expect("export JoinReply");
+    server::api::clubs::DeletedReply::export_all_to(&tmp).expect("export DeletedReply");
+    server::api::clubs::WithdrawReply::export_all_to(&tmp).expect("export WithdrawReply");
+    server::api::clubs::MemberActionBody::export_all_to(&tmp).expect("export MemberActionBody");
     let fresh = read_dir_map(&tmp);
     let _ = fs::remove_dir_all(&tmp);
     assert!(!fresh.is_empty(), "no TypeScript generated");

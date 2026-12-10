@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO clubs (name_a, name_b, number, emblem, join_mode, code) VALUES ($1, $2, $3, $4, $5, $6)\n         ON CONFLICT (code) DO NOTHING RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int2",
+        "Int2",
+        "Int2",
+        "Int2",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ad11ae0623a8373c5b6eaa441fd505692f730fda2bb2cfd0c6a5fa5c8daaeb88"
+}

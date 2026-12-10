@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, created_at, seats, scores FROM games WHERE club_id = $1 AND void_reason IS NULL\n         ORDER BY created_at DESC, id LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 2,
+        "name": "seats",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 3,
+        "name": "scores",
+        "type_info": "Jsonb"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "de728e87f2df80910c44e69be6862622d43a74d24a18d6f7db17fc737389cdf7"
+}

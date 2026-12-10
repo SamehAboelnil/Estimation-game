@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT cm.user_id, u.username FROM club_members cm\n           JOIN users u ON u.id = cm.user_id AND u.deleted_at IS NULL AND u.purged_at IS NULL\n           WHERE cm.club_id = $1 AND cm.status = 'asked' AND cm.since > now() - interval '14 days'\n           ORDER BY cm.since, cm.user_id LIMIT 20",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "username",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "74d8dfb1b01a370ace6cf8458bce394887f9783627a70b2c832ea7dd768c5d99"
+}

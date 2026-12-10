@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO club_members (club_id, user_id, status) VALUES ($1, $2, $3)\n         ON CONFLICT (club_id, user_id) DO UPDATE SET status = EXCLUDED.status, since = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0b46d3d79b447ead363ac667d24b69734d37686d5278da1d8c52a2fd72f7c357"
+}

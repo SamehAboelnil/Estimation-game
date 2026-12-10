@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT l.user_id AS \"user_id!\", l.username AS \"username!\" FROM live_club_members l\n           JOIN ranked_users r ON r.id = l.user_id WHERE l.club_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "username!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "478847a908a42e6d4c230815d79ea446a4f24055cc0db43be38d94a8b7465fef"
+}

@@ -1,3 +1,4 @@
+pub mod clubs;
 pub mod games;
 pub mod leaderboard;
 pub mod users;

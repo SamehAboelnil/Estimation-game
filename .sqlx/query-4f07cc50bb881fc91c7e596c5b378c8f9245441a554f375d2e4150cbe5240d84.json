@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE club_members SET status = 'withdrawn' WHERE club_id = $1 AND user_id = $2 AND status = 'declined'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4f07cc50bb881fc91c7e596c5b378c8f9245441a554f375d2e4150cbe5240d84"
+}

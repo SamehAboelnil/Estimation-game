@@ -1,7 +1,9 @@
+pub mod clubs;
 pub mod leaderboard;
 pub mod rooms;
 pub mod store;
 pub mod users;
+pub mod weekly;
 
 use axum::{routing::{delete, get, post}, Router};
 use crate::state::AppState;
@@ -20,4 +22,6 @@ pub fn router() -> Router<AppState> {
         .route("/rooms/:id/leave", delete(rooms::leave_room))
         .route("/store/items", get(store::list_items))
         .route("/store/purchase", post(store::purchase))
+        .nest("/clubs", clubs::router())
+        .nest("/weekly", weekly::router())
 }

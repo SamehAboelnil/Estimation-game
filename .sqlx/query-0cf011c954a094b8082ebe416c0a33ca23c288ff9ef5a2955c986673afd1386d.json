@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT name_a, name_b, number, emblem, join_mode, code FROM clubs WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name_a",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 1,
+        "name": "name_b",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 2,
+        "name": "number",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 3,
+        "name": "emblem",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 4,
+        "name": "join_mode",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "code",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "0cf011c954a094b8082ebe416c0a33ca23c288ff9ef5a2955c986673afd1386d"
+}

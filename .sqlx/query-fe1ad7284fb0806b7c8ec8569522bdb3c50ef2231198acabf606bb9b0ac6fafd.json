@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO game_players (game_id, user_id, place, tied, score, left_early)\n               VALUES ($1, $2, $3, $4, $5, $6)\n               ON CONFLICT (game_id, user_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int2",
+        "Int2",
+        "Int4",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fe1ad7284fb0806b7c8ec8569522bdb3c50ef2231198acabf606bb9b0ac6fafd"
+}

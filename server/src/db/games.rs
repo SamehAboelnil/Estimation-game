@@ -1,4 +1,5 @@
 //! Finished-game persistence (AD23).
+use crate::results::{self, GameTag};
 use crate::room::FinishedGame;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -18,6 +19,15 @@ pub fn xp_for_seat(score: i32, left_early: bool) -> i32 {
     } else {
         xp_for(score)
     }
+}
+
+/// `games.void_reason` of a weekly game the Expert took over (D53).
+pub const TAKEOVER_VOID: &str = "taken over";
+
+/// D53: a weekly game in which a human who did not leave explicitly was taken over by the Expert
+/// (away over 60 s) never counts, even if they came back. Shorter drops count normally.
+fn is_taken_over_weekly(game: &FinishedGame) -> bool {
+    game.tag == GameTag::Weekly && game.seats.iter().any(|s| s.user_id.is_some() && s.taken_over && !s.left_early)
 }
 
 /// Saves a finished game and awards XP to its humans, in one transaction.
@@ -41,7 +51,7 @@ pub async fn record_finished_game(pool: &PgPool, game: &FinishedGame) -> sqlx::R
     let duration = i32::try_from((game.finished_at - game.started_at).num_seconds()).ok();
 
     let mut tx = pool.begin().await?;
-    let inserted = sqlx::query_scalar!(
+    let game_id = sqlx::query_scalar!(
         r#"INSERT INTO games (players, scores, winner_id, duration_seconds, room_id, seats)
            VALUES ($1, $2, $3, $4, $5, $6)
            ON CONFLICT (room_id) DO NOTHING
@@ -54,9 +64,17 @@ pub async fn record_finished_game(pool: &PgPool, game: &FinishedGame) -> sqlx::R
         seats,
     )
     .fetch_optional(&mut *tx)
-    .await?
-    .is_some();
-    if inserted {
+    .await?;
+    let inserted = game_id.is_some();
+    if let Some(game_id) = game_id {
+        let placings = results::placings(&game.result.scores, &humans);
+        results::record(&mut tx, game_id, game.tag, game.started_at, &placings).await?;
+        if is_taken_over_weekly(game) {
+            // D53: the Expert took over a weekly player's seat; the game is kept but never ranked.
+            sqlx::query!("UPDATE games SET void_reason = $2 WHERE id = $1", game_id, TAKEOVER_VOID)
+                .execute(&mut *tx)
+                .await?;
+        }
         for (user_id, idx, left_early) in humans {
             let xp = xp_for_seat(score_of(idx), left_early);
             let won = game.result.winners.iter().any(|w| w.index() == idx);

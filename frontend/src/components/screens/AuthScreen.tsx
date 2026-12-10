@@ -1,3 +1,4 @@
+import { SAMEH_TEXT } from '../../config/samehText'
 import { useEffect, useState } from "react";
 import { ImageWithFallback } from "../game/figma/ImageWithFallback";
 import { Mail, Eye, EyeOff, User, Check } from "lucide-react";
@@ -256,6 +257,13 @@ export function AuthScreen() {
             style={{ color: "#a1a1aa", fontSize: 13, background: "none", border: "none", cursor: "pointer", textDecoration: "underline" }}
           >
             Play offline
+          </button>
+          <button
+            data-testid="sameh-link"
+            onClick={() => navigate('/sameh')}
+            style={{ color: "#a1a1aa", fontSize: 13, background: "none", border: "none", cursor: "pointer", textDecoration: "underline", marginLeft: 16 }}
+          >
+            {SAMEH_TEXT.link}
           </button>
         </div>
 

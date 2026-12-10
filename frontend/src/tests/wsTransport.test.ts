@@ -21,6 +21,10 @@ class FakeSocket implements SocketLike {
     this.readyState = 3
     this.onclose?.(new CloseEvent('close'))
   }
+  closeWith(code: number): void {
+    this.readyState = 3
+    this.onclose?.(new CloseEvent('close', { code }))
+  }
   open(): void {
     this.readyState = 1
     this.onopen?.(new Event('open'))
@@ -168,6 +172,22 @@ describe('WsTransport', () => {
     expect(st[st.length - 1]).toBe('closed')
     await tick(60_000)
     expect(FakeSocket.all).toHaveLength(1)
+  })
+
+  it('close code 4001 (replaced by another tab) is terminal until open() is called again', async () => {
+    const t = make()
+    const st: TransportStatus[] = []
+    t.onStatus((x) => st.push(x))
+    t.open()
+    await tick(0)
+    FakeSocket.all[0]?.open()
+    FakeSocket.all[0]?.closeWith(4001)
+    expect(st[st.length - 1]).toBe('replaced')
+    await tick(60_000)
+    expect(FakeSocket.all).toHaveLength(1)
+    t.open()
+    await tick(0)
+    expect(FakeSocket.all).toHaveLength(2)
   })
 
   it('close() stops retries', async () => {

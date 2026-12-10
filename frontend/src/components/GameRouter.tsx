@@ -1,3 +1,4 @@
+import { SAMEH_TEXT } from '../config/samehText'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useRoomStore, useRoomPhase } from '../store/roomStore'
 import { useTableStore } from '../store/tableStore'
@@ -21,6 +22,8 @@ import { RoundEndScoreboard } from './game/RoundEndScoreboard'
 import { GameEndScoreboard } from './game/GameEndScoreboard'
 import { VerifyDealDialog } from './game/VerifyDealDialog'
 import { auditDealBrowser } from '../wasm/engine'
+
+import { TABLE_TEXT } from '../config/tableText'
 
 const ERROR_TOAST_MS = 4000
 
@@ -62,6 +65,7 @@ function GameEndView({ onVerify }: { onVerify: (round: number) => void }) {
   if (view === null || view.final_result === null) return null
   const me = seatNames(room)[view.seat] ?? ''
   return (
+    <>
     <GameEndScoreboard
       result={view.final_result}
       names={seatNames(room)}
@@ -71,6 +75,13 @@ function GameEndView({ onVerify }: { onVerify: (round: number) => void }) {
       verifiable={offline ? undefined : history.filter((r) => r.seed !== null).map((r) => ({ round: r.round, void: r.void }))}
       onVerify={offline ? undefined : onVerify}
     />
+      {offline && (
+        <button data-testid="sameh-link" onClick={() => navigate('/sameh')}
+          style={{ position: 'fixed', top: 8, right: 8, zIndex: 5, background: 'none', border: 'none', color: '#a1a1aa', fontSize: 12, textDecoration: 'underline', cursor: 'pointer' }}>
+          {SAMEH_TEXT.link}
+        </button>
+      )}
+    </>
   )
 }
 
@@ -83,6 +94,21 @@ function ConnectingScreen() {
       <button data-testid="connecting-home" onClick={() => { useRoomStore.getState().reset(); navigate('/') }}
         className="mt-6 px-6 py-2 rounded-lg text-sm" style={{ background: '#333', border: '1px solid #555', color: '#e4e4e7', cursor: 'pointer' }}>
         Home
+      </button>
+    </div>
+  )
+}
+
+/** D50: the room is gone (the game ended and its room closed), so there is nothing to reconnect to. */
+function EndedNotice() {
+  const navigate = useNavigate()
+  return (
+    <div data-testid="game-ended" className="w-full h-full flex flex-col items-center justify-center gap-3 text-center px-6" style={{ background: '#0f1f0d', color: '#e4e4e7', fontFamily: "'Cinzel', serif" }}>
+      <p className="text-lg font-bold">{TABLE_TEXT.endedTitle}</p>
+      <p className="text-sm" style={{ color: '#a1a1aa' }}>{TABLE_TEXT.endedBody}</p>
+      <button data-testid="ended-home" onClick={() => { useRoomStore.getState().reset(); navigate('/') }}
+        className="mt-3 px-6 py-2 rounded-lg" style={{ background: '#16a34a', color: '#fff', cursor: 'pointer' }}>
+        {TABLE_TEXT.home}
       </button>
     </div>
   )
@@ -114,7 +140,7 @@ export function GameRouter() {
 
   const [toast, setToast] = useState<string | null>(null)
   useEffect(() => {
-    if (error === null) return
+    if (error === null || error.code === 'NOT_IN_ROOM') return
     setToast(`${error.code}: ${error.message}`)
     const t = setTimeout(() => setToast(null), ERROR_TOAST_MS)
     return () => clearTimeout(t)
@@ -135,6 +161,16 @@ export function GameRouter() {
           ⚠️ {toast}
         </div>
       )}
+      {status === 'replaced' && (
+        <div data-testid="replaced" className="absolute inset-0 z-[60] flex flex-col items-center justify-center gap-4 text-center px-6" style={{ background: 'rgba(0,0,0,0.88)', color: '#e4e4e7' }}>
+          <p className="text-lg font-bold">{TABLE_TEXT.replacedTitle}</p>
+          <p className="text-sm" style={{ color: '#a1a1aa' }}>{TABLE_TEXT.replacedBody}</p>
+          <button data-testid="use-this-tab" onClick={() => useTableStore.getState().transport?.open()}
+            className="px-6 py-2 rounded-lg" style={{ background: '#16a34a', color: '#fff', cursor: 'pointer' }}>
+            {TABLE_TEXT.useThisTab}
+          </button>
+        </div>
+      )}
       {status === 'reconnecting' && (
         <div data-testid="reconnecting" className="absolute bottom-2 left-1/2 -translate-x-1/2 z-50 px-3 py-1 rounded-lg text-xs"
           style={{ background: 'rgba(0,0,0,0.7)', color: '#eab308' }}>
@@ -143,6 +179,11 @@ export function GameRouter() {
       )}
     </div>
   )
+
+  // The room is gone. Keep the final scores on screen; a started game without them, or no snapshot, gets the notice.
+  const roomGone = error?.code === 'NOT_IN_ROOM'
+  const started = room !== null && (room.status === 'InProgress' || room.status === 'Finished')
+  if (roomGone && (room === null || (started && view?.final_result == null))) return withChrome(<EndedNotice />)
 
   switch (phase) {
     case 'connecting':

@@ -1,6 +1,6 @@
 import type { ClientMsg } from '../types/generated/ClientMsg'
 import type { ServerMsg } from '../types/generated/ServerMsg'
-export type TransportStatus = 'connecting' | 'open' | 'reconnecting' | 'closed'
+export type TransportStatus = 'connecting' | 'open' | 'reconnecting' | 'closed' | 'replaced'
 export interface GameTransport {
   readonly kind: 'ws' | 'local'
   open(): void

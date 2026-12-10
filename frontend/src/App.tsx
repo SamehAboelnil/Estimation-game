@@ -20,6 +20,7 @@ import { useRoomStore, useRoomPhase } from './store/roomStore'
 import { useAuthStore } from './store/authStore'
 import { AvatarShowcase } from './components/AvatarShowcase'
 import { RulesScreen } from './components/screens/RulesScreen'
+import { SamehScreen } from './components/screens/SamehScreen'
 import { useTableStore } from './store/tableStore'
 import { startOfflineGame } from './lib/offline'
 
@@ -46,15 +47,16 @@ function RequireUser({ children }: { children: React.ReactNode }) {
 function GameRoute() {
   const navigate = useNavigate()
   const error = useTableStore((s) => s.error)
-
   useEffect(() => {
     if (useTableStore.getState().transport !== null) return
     if (!useRoomStore.getState().resumeRoom()) navigate('/', { replace: true })
   }, [navigate])
 
-  // Only the server saying the room is gone or not ours forgets it (AD48); a socket failure never does.
+  // Only the server saying the room is not ours forgets it (AD48); a socket failure never does. A lobby that
+  // is gone goes Home; a started or finished game (or no snapshot) gets GameRouter's "This game has ended" (D50).
   useEffect(() => {
-    if (error?.code === 'NOT_IN_ROOM') {
+    const status = useTableStore.getState().room?.status
+    if (error?.code === 'NOT_IN_ROOM' && (status === 'Waiting' || status === 'Starting')) {
       useRoomStore.getState().reset()
       navigate('/', { replace: true })
     }
@@ -173,6 +175,7 @@ export default function App() {
         <Route path="/game"    element={<ProtectedRoute><GameRoute /></ProtectedRoute>} />
         <Route path="/offline" element={<OfflineGame />} />
         <Route path="/rules"   element={<RulesScreen />} />
+        <Route path="/sameh"   element={<SamehScreen />} />
         <Route path="/leaderboard" element={<Leaderboard />} />
         <Route path="/store"   element={<Store />} />
         {import.meta.env.DEV && (

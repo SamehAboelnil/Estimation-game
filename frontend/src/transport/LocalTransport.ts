@@ -1,4 +1,5 @@
 import type { ClientMsg } from '../types/generated/ClientMsg'
+import type { GameRecord } from '../types/generated/GameRecord'
 import type { ServerMsg } from '../types/generated/ServerMsg'
 import type { GameTransport, TransportStatus } from './GameTransport'
 import { DEFAULT_PACING, FAST_PACING, type LocalPacing } from './localHost'
@@ -15,6 +16,8 @@ export interface WorkerLike {
 export interface LocalTransportOptions {
   username: string
   pacing?: LocalPacing
+  /** Receives SamehTheBot's record after every round (D46). */
+  onRecord?: (r: GameRecord) => void
   workerFactory?: () => WorkerLike
 }
 
@@ -42,6 +45,7 @@ export class LocalTransport implements GameTransport {
     w.onmessage = (ev) => {
       const d = ev.data
       if (d.kind === 'server') this.msgHandlers.forEach((h) => h(d.msg))
+      else if (d.kind === 'record') this.o.onRecord?.(d.record)
       else this.close()
     }
     const pacing =

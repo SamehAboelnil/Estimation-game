@@ -30,3 +30,5 @@ frontend/playwright-report/
 
 # Online test stack state (ONLINE1)
 .online/
+
+scripts/sameh-the-bot/history/app-games.jsonl

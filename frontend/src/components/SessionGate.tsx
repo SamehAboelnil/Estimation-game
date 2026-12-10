@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../store/authStore'
 import { SESSION_TEXT } from '../config/sessionText'
+import { SAMEH_TEXT } from '../config/samehText'
 
 /**
  * Holds its children back until the stored session has been resolved, so a signed-in player never
@@ -32,6 +33,9 @@ export function SessionGate({ children }: { children: ReactNode }) {
         </button>
         <button data-testid="play-offline" onClick={() => navigate('/offline')} className="bg-gray-700 hover:bg-gray-600 text-white px-8 py-3 rounded-xl text-lg">
           {SESSION_TEXT.playOffline}
+        </button>
+        <button data-testid="sameh-link" onClick={() => navigate('/sameh')} className="text-gray-400 underline text-sm">
+          {SAMEH_TEXT.link}
         </button>
       </div>
     )

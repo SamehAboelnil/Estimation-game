@@ -5,6 +5,8 @@ import type { GameTransport, TransportStatus } from './GameTransport'
 const BASE_RETRY_MS = 1000
 /** Reconnect delay ceiling: 1, 2, 4, 8, then every 10 s (AD48). Reconnect never gives up. */
 export const MAX_RETRY_MS = 10_000
+/** Close code the server sends to a connection replaced by the same user's newer one (another tab). */
+export const CLOSE_REPLACED = 4001
 const SERVER_TYPES = ['RoomState', 'View', 'Error', 'Phrase']
 
 /** Narrowing guard for frames from the server. */
@@ -58,6 +60,9 @@ export class WsTransport implements GameTransport {
   open(): void {
     if (this.socket !== null || this.pending) return
     this.closedByUser = false
+    this.retries = 0
+    if (this.retryTimer !== null) clearTimeout(this.retryTimer)
+    this.retryTimer = null
     this.setStatus('connecting')
     void this.attempt()
   }
@@ -158,9 +163,14 @@ export class WsTransport implements GameTransport {
       }
     }
     ws.onerror = () => ws.close()
-    ws.onclose = () => {
+    ws.onclose = (ev) => {
       this.socket = null
       if (this.closedByUser) return
+      // Another tab took the seat: stay down until the user chooses this tab again (open()).
+      if (ev.code === CLOSE_REPLACED) {
+        this.setStatus('replaced')
+        return
+      }
       this.scheduleRetry()
     }
   }

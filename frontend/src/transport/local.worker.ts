@@ -1,7 +1,9 @@
 import { initWasmBrowser, WasmEngine } from '../wasm/engine'
 import { LocalHost, type Engine, type LocalPacing } from './localHost'
+import { newRecordId } from '../lib/recordId'
 import type { ClientMsg } from '../types/generated/ClientMsg'
 import type { ServerMsg } from '../types/generated/ServerMsg'
+import type { GameRecord } from '../types/generated/GameRecord'
 
 /** Main to worker. */
 export type ToWorker =
@@ -9,7 +11,10 @@ export type ToWorker =
   | { kind: 'client'; msg: ClientMsg }
   | { kind: 'stop' }
 /** Worker to main. */
-export type FromWorker = { kind: 'server'; msg: ServerMsg } | { kind: 'fatal'; message: string }
+export type FromWorker =
+  | { kind: 'server'; msg: ServerMsg }
+  | { kind: 'record'; record: GameRecord }
+  | { kind: 'fatal'; message: string }
 
 const seedHex = (): string =>
   Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, '0')).join('')
@@ -23,7 +28,17 @@ async function handle(m: ToWorker): Promise<void> {
     await (ready ??= initWasmBrowser())
     const engine: Engine = new WasmEngine(seedHex(), seedHex())
     const emit = (msg: ServerMsg): void => post({ kind: 'server', msg })
-    host = new LocalHost({ engine, username: m.username, clock: self, pacing: m.pacing, newSeedHex: seedHex, emit })
+    host = new LocalHost({
+      engine,
+      username: m.username,
+      clock: self,
+      pacing: m.pacing,
+      newSeedHex: seedHex,
+      emit,
+      onRecord: (record) => post({ kind: 'record', record }),
+      recordId: newRecordId(seedHex),
+      recordDate: new Date().toISOString(),
+    })
     host.start()
   } else if (m.kind === 'client') host?.receive(m.msg)
   else host?.stop()

@@ -14,6 +14,7 @@ use crate::{
     auth::AuthUser,
     db,
     error::AppError,
+    results::GameTag,
     room::{spawn_room, JoinError, RoomCmd, RoomConfig, RoomDeps, RoomHandle, RoomSummary, SeatUser, SeedSource},
     state::AppState,
     ws::protocol::RoomStatus,
@@ -57,7 +58,7 @@ fn generate_invite_code() -> String {
 }
 
 /// Snapshot of every live room's summary.
-async fn summaries(state: &AppState) -> Vec<(RoomHandle, RoomSummary)> {
+pub(crate) async fn summaries(state: &AppState) -> Vec<(RoomHandle, RoomSummary)> {
     let rooms = state.rooms.read().await;
     rooms.values().map(|h| (h.clone(), h.summary.borrow().clone())).collect()
 }
@@ -72,7 +73,7 @@ async fn generate_unique_invite_code(state: &AppState) -> String {
 }
 
 /// Loads the caller as a seatable user; a token for a deleted account is a 401.
-async fn seat_user(state: &AppState, user_id: Uuid) -> Result<SeatUser, AppError> {
+pub(crate) async fn seat_user(state: &AppState, user_id: Uuid) -> Result<SeatUser, AppError> {
     let row = db::users::get_by_id(&state.pool, user_id).await?.ok_or(AppError::Unauthorized)?;
     let beta = db::users::has_beta_access(&state.pool, user_id).await?;
     Ok(SeatUser { user_id, username: row.username, beta })
@@ -112,7 +113,7 @@ fn status_str(s: RoomStatus) -> &'static str {
     }
 }
 
-fn deps(state: &AppState) -> RoomDeps {
+pub(crate) fn deps(state: &AppState) -> RoomDeps {
     RoomDeps {
         registry: state.rooms.clone(),
         timings: state.timings,
@@ -168,6 +169,7 @@ pub async fn create_room(
         invite_code: invite_code.clone(),
         turn_seconds: body.turn_seconds,
         creator,
+        tag: GameTag::None,
     };
     let room_id = cfg.id;
     spawn_room(cfg, deps(&state)).await;
@@ -222,6 +224,7 @@ pub async fn quick_join(
         invite_code: None,
         turn_seconds: default_turn_seconds(),
         creator: user,
+        tag: GameTag::None,
     };
     let room_id = cfg.id;
     spawn_room(cfg, deps(&state)).await;
@@ -296,6 +299,27 @@ pub async fn join_by_room_id(
         },
         "error": null
     })))
+}
+
+/// `POST /rooms/:id/start` — the creator starts the game now, bots filling the empty seats.
+/// 403 `NOT_HOST` unless the caller created the room and still sits in it; 409 `GAME_STARTED`
+/// once it is no longer waiting; 404 for an unknown room.
+pub async fn start_now(
+    State(state): State<AppState>,
+    AuthUser(user_id): AuthUser,
+    Path(room_id): Path<Uuid>,
+) -> Result<Json<Value>, AppError> {
+    seat_user(&state, user_id).await?;
+    let handle = handle_of(&state, room_id).await?;
+    let (reply, rx) = oneshot::channel();
+    handle.tx.send(RoomCmd::StartNow { user_id, reply }).await.map_err(|_| AppError::NotFound)?;
+    match rx.await.map_err(|_| AppError::NotFound)? {
+        Ok(()) => Ok(Json(json!({ "data": { "started": true }, "error": null }))),
+        Err(JoinError::NotInRoom) => Err(AppError::Forbidden("NOT_HOST")),
+        Err(JoinError::Started) => Err(AppError::Conflict("GAME_STARTED".into())),
+        Err(JoinError::Full) => Err(AppError::Conflict("ROOM_FULL".into())),
+        Err(JoinError::Closed) => Err(AppError::NotFound),
+    }
 }
 
 /// `DELETE /rooms/:id/leave` — gives up the caller's seat (the actor decides what that means

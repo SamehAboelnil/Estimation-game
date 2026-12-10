@@ -90,6 +90,8 @@ pub(super) struct Actor {
     started_at: Option<DateTime<Utc>>,
     last_phrase: [Option<Instant>; 4],
     left_early: [bool; 4],
+    /// Seats the Expert took over after 60 s away; never cleared (D53).
+    taken_over: [bool; 4],
     /// Seats whose human explicitly left mid-game; they cannot return (D27, AD32).
     left: [bool; 4],
     /// Autopilot seats already added to `game_autopilot_seats` by this actor.
@@ -133,7 +135,7 @@ impl Actor {
         ];
         let seeds = Seeds::new(deps.seeds);
         let timer = Some((Instant::now() + deps.timings.bot_fill, Wake::BotFill));
-        let initial = summarize(&cfg, &seats, RoomStatus::Waiting);
+        let initial = summarize(&cfg, &seats, RoomStatus::Waiting, &[false; 4]);
         let (summary_tx, summary_rx) = watch::channel(initial);
         let actor = Actor {
             cfg,
@@ -152,6 +154,7 @@ impl Actor {
             started_at: None,
             last_phrase: [None; 4],
             left_early: [false; 4],
+            taken_over: [false; 4],
             left: [false; 4],
             autopilot_reported: 0,
             counted: false,
@@ -252,6 +255,9 @@ impl Actor {
             RoomCmd::Leave { user_id, reply } => {
                 let _ = reply.send(self.leave(user_id));
             }
+            RoomCmd::StartNow { user_id, reply } => {
+                let _ = reply.send(self.start_now(user_id));
+            }
             RoomCmd::Connect { user_id, conn, reply } => {
                 let _ = reply.send(self.connect(user_id, conn));
             }
@@ -270,6 +276,30 @@ impl Actor {
                 });
             }
         }
+    }
+
+    /// Fills every empty seat with a bot, the first of them SamehTheBot unless he already sits (D45).
+    fn fill_with_bots(&mut self) {
+        let mut has_sameh = self.seats.iter().any(|o| matches!(o, Occupant::Sameh));
+        for s in self.seats.iter_mut() {
+            if matches!(s, Occupant::Empty) {
+                *s = if has_sameh { Occupant::Bot } else { Occupant::Sameh };
+                has_sameh = true;
+            }
+        }
+        self.lobby_changed();
+    }
+
+    /// "Start now": only the creator, still seated, while the room is `Waiting`; the same as the bot-fill timer.
+    fn start_now(&mut self, user_id: Uuid) -> Result<(), JoinError> {
+        if user_id != self.cfg.creator.user_id || self.seat_of(user_id).is_none() {
+            return Err(JoinError::NotInRoom);
+        }
+        if self.status != RoomStatus::Waiting {
+            return Err(JoinError::Started);
+        }
+        self.fill_with_bots();
+        Ok(())
     }
 
     fn join(&mut self, user: SeatUser) -> Result<Seat, JoinError> {
@@ -341,7 +371,9 @@ impl Actor {
             return Err(JoinError::NotInRoom);
         }
         // Replaces (and thereby closes) any earlier connection of this user.
-        self.conns.insert(user_id, conn);
+        if let Some(old) = self.conns.insert(user_id, conn) {
+            old.replaced.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
         if self.status == RoomStatus::InProgress {
             self.controllers[i] = Controller::Human;
         }
@@ -611,6 +643,7 @@ impl Actor {
                             user_id: Some(u.user_id),
                             username: u.username.clone(),
                             left_early: self.left_early[i],
+                            taken_over: self.taken_over[i],
                         }
                     }
                     Occupant::Sameh => SeatRecord {
@@ -618,8 +651,15 @@ impl Actor {
                         user_id: None,
                         username: game_core::ai::sameh::NAME.to_string(),
                         left_early: false,
+                        taken_over: false,
                     },
-                    _ => SeatRecord { seat, user_id: None, username: "Bot".to_string(), left_early: false },
+                    _ => SeatRecord {
+                        seat,
+                        user_id: None,
+                        username: "Bot".to_string(),
+                        left_early: false,
+                        taken_over: false,
+                    },
                 })
             })
             .collect();
@@ -630,6 +670,7 @@ impl Actor {
             result,
             started_at: self.started_at.unwrap_or(now),
             finished_at: now,
+            tag: self.cfg.tag,
         });
         self.announce();
     }
@@ -640,14 +681,7 @@ impl Actor {
                 if self.status != RoomStatus::Waiting {
                     return;
                 }
-                let mut has_sameh = self.seats.iter().any(|o| matches!(o, Occupant::Sameh));
-                for s in self.seats.iter_mut() {
-                    if matches!(s, Occupant::Empty) {
-                        *s = if has_sameh { Occupant::Bot } else { Occupant::Sameh };
-                        has_sameh = true;
-                    }
-                }
-                self.lobby_changed();
+                self.fill_with_bots();
             }
             Wake::Start => {
                 if self.status == RoomStatus::Starting {
@@ -658,6 +692,7 @@ impl Actor {
             Wake::Takeover(i) => {
                 if matches!(self.controllers.get(i), Some(Controller::Away { .. })) {
                     self.controllers[i] = Controller::Bot;
+                    self.taken_over[i] = true;
                 }
             }
             Wake::NextRound => self.next_round(),
@@ -716,7 +751,7 @@ impl Actor {
         for c in self.conns.values() {
             let _ = c.tx.send(msg.clone());
         }
-        self.summary_tx.send_replace(summarize(&self.cfg, &self.seats, self.status));
+        self.summary_tx.send_replace(summarize(&self.cfg, &self.seats, self.status, &self.left));
     }
 
     fn send_views(&self, events: &[Event]) {
@@ -782,11 +817,13 @@ async fn wait_timer(timer: Option<(Instant, Wake)>) -> Wake {
     }
 }
 
-fn summarize(cfg: &RoomConfig, seats: &[Occupant; 4], status: RoomStatus) -> RoomSummary {
+/// Lobby summary; seats whose human explicitly left a running game (`left`) are not members.
+fn summarize(cfg: &RoomConfig, seats: &[Occupant; 4], status: RoomStatus, left: &[bool; 4]) -> RoomSummary {
     let humans: Vec<&SeatUser> = seats
         .iter()
-        .filter_map(|o| match o {
-            Occupant::Human(u) => Some(u),
+        .enumerate()
+        .filter_map(|(i, o)| match o {
+            Occupant::Human(u) if !left[i] => Some(u),
             _ => None,
         })
         .collect();
@@ -801,6 +838,8 @@ fn summarize(cfg: &RoomConfig, seats: &[Occupant; 4], status: RoomStatus) -> Roo
         open_seats: seats.iter().filter(|o| matches!(o, Occupant::Empty)).count(),
         all_beta: humans.iter().all(|u| u.beta),
         members: humans.iter().map(|u| u.user_id).collect(),
+        tag: cfg.tag,
+        creator: cfg.creator.user_id,
     }
 }
 
@@ -874,6 +913,7 @@ mod tests {
             invite_code: None,
             turn_seconds: 10,
             creator: creator.clone(),
+            tag: crate::results::GameTag::None,
         };
         let deps = RoomDeps {
             registry: registry.clone(),
@@ -906,7 +946,7 @@ mod tests {
     ) -> (Result<Seat, JoinError>, UnboundedReceiver<ServerMsg>) {
         let (ctx, crx) = mpsc::unbounded_channel();
         let (tx, rx) = oneshot::channel();
-        let conn = Conn { id, tx: ctx };
+        let conn = Conn { id, tx: ctx, replaced: Default::default() };
         f.handle
             .tx
             .send(RoomCmd::Connect { user_id: u.user_id, conn, reply: tx })
@@ -2164,5 +2204,137 @@ mod tests {
         for s in [5u16, 10, 15, 30] {
             assert_eq!(turn_duration(s), Duration::from_secs(u64::from(s)));
         }
+    }
+
+    // ---- F2: start now, summary, D53 takeover flag ----
+
+    async fn start_now(f: &Fixture, u: &SeatUser) -> Result<(), JoinError> {
+        let (tx, rx) = oneshot::channel();
+        f.handle.tx.send(RoomCmd::StartNow { user_id: u.user_id, reply: tx }).await.expect("send");
+        rx.await.expect("reply")
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn start_now_seats_exactly_one_sameh_and_starts() {
+        let a = user("a");
+        let f = room(&a, timings()).await;
+        let (_, mut rx) = connect(&f, &a, 1).await;
+        // Well before the 60 s bot-fill timer.
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        start_now(&f, &a).await.expect("start");
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        let msgs = drain(&mut rx);
+        let rs = last_room_state(&msgs).expect("rs");
+        assert_eq!(rs.status, RoomStatus::InProgress);
+        assert_eq!(sameh_count(rs), 1);
+        assert_eq!(rs.seats[1..], [SeatOccupant::SamehTheBot, SeatOccupant::Bot, SeatOccupant::Bot]);
+        // A second call finds the game started.
+        assert_eq!(start_now(&f, &a).await, Err(JoinError::Started));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn start_now_keeps_an_existing_sameh_unique() {
+        let (a, b, c) = (user("a"), user("b"), user("c"));
+        let f = room(&a, timings()).await;
+        let (_, mut rx) = connect(&f, &a, 1).await;
+        join(&f, &b).await.expect("join");
+        join(&f, &c).await.expect("join");
+        start_now(&f, &a).await.expect("start");
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        let msgs = drain(&mut rx);
+        let rs = last_room_state(&msgs).expect("rs");
+        assert_eq!(sameh_count(rs), 1);
+        assert_eq!(rs.seats[3], SeatOccupant::SamehTheBot);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn only_the_seated_creator_may_start_now() {
+        let (a, b) = (user("a"), user("b"));
+        let f = room(&a, timings()).await;
+        join(&f, &b).await.expect("join");
+        assert_eq!(start_now(&f, &b).await, Err(JoinError::NotInRoom));
+        assert_eq!(start_now(&f, &user("stranger")).await, Err(JoinError::NotInRoom));
+        // The creator gave up the seat: nobody may start any more.
+        leave(&f, &a).await.expect("leave");
+        assert_eq!(start_now(&f, &a).await, Err(JoinError::NotInRoom));
+        assert_eq!(start_now(&f, &b).await, Err(JoinError::NotInRoom));
+        assert_eq!(f.handle.summary.borrow().status, RoomStatus::Waiting);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn join_racing_start_now_gets_a_seat_or_room_full_never_a_fifth() {
+        for i in 0..10 {
+            let (a, b) = (user("a"), user("b"));
+            let f = room(&a, timings()).await;
+            let (started, joined) = if i % 2 == 0 {
+                tokio::join!(start_now(&f, &a), join(&f, &b))
+            } else {
+                let (j, s) = tokio::join!(join(&f, &b), start_now(&f, &a));
+                (s, j)
+            };
+            started.expect("start");
+            let s = f.handle.summary.borrow().clone();
+            match joined {
+                Ok(_) => assert_eq!(s.members.len(), 2),
+                Err(e) => {
+                    assert_eq!(e, JoinError::Full);
+                    assert_eq!(s.members.len(), 1);
+                }
+            }
+            assert_eq!(s.open_seats, 0);
+            assert_ne!(s.status, RoomStatus::Waiting);
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn summary_carries_tag_and_creator_and_drops_leavers() {
+        let a = user("a");
+        let t = RoomTimings { bot_fill: Duration::from_secs(1), ..RoomTimings::instant() };
+        let (f, _rec) = room_rec(&a, t).await;
+        let (_, _rx) = connect(&f, &a, 1).await;
+        {
+            let s = f.handle.summary.borrow();
+            assert_eq!((s.tag, s.creator), (crate::results::GameTag::None, a.user_id));
+            assert_eq!(s.members, vec![a.user_id]);
+        }
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        assert_eq!(f.handle.summary.borrow().members, vec![a.user_id]);
+        leave(&f, &a).await.expect("leave");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        // A player who gave up a running game is no longer a member of it.
+        assert!(f.handle.summary.borrow().members.is_empty());
+    }
+
+    /// Plays a whole game for a lone human who drops for `away`, then returns and sits silent.
+    async fn game_after_drop(away: Duration) -> FinishedGame {
+        let a = user("a");
+        let t = RoomTimings { bot_fill: Duration::from_secs(1), bot_move: Duration::from_millis(500), ..RoomTimings::instant() };
+        let (f, mut rec) = room_rec(&a, t).await;
+        let (_, _rx) = connect(&f, &a, 1).await;
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        assert_eq!(f.handle.summary.borrow().status, RoomStatus::InProgress);
+        f.handle.tx.send(RoomCmd::Disconnect { user_id: a.user_id, conn_id: 1 }).await.expect("send");
+        tokio::time::sleep(away).await;
+        let (_, _rx2) = connect(&f, &a, 2).await;
+        for _ in 0..1000 {
+            tokio::time::sleep(Duration::from_secs(100)).await;
+            if let Ok(g) = rec.try_recv() {
+                return g;
+            }
+        }
+        panic!("game never finished");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn away_over_sixty_seconds_marks_the_seat_taken_over_for_good_d53() {
+        let g = game_after_drop(Duration::from_secs(70)).await;
+        assert!(g.seats[0].taken_over, "the Expert took over, and returning does not undo it");
+        assert!(g.seats[1..].iter().all(|s| !s.taken_over));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn away_for_thirty_seconds_is_not_a_takeover_d53() {
+        let g = game_after_drop(Duration::from_secs(30)).await;
+        assert!(g.seats.iter().all(|s| !s.taken_over));
     }
 }

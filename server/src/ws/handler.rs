@@ -2,7 +2,7 @@
 //! reserved over REST, and relays `ClientMsg`/`ServerMsg` to and from the room actor.
 use axum::{
     extract::{
-        ws::{Message, WebSocket, WebSocketUpgrade},
+        ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade},
         Extension, Query, State,
     },
     response::IntoResponse,
@@ -24,6 +24,11 @@ use crate::{
 };
 
 static NEXT_CONN_ID: AtomicU64 = AtomicU64::new(1);
+
+/// Close code sent to a connection replaced by a newer one of the same user (e.g. a second tab).
+/// The client treats it as terminal and does not reconnect, so two tabs never ping-pong.
+pub const CLOSE_REPLACED: u16 = 4001;
+
 
 /// Query string of `GET /ws`.
 #[derive(Deserialize)]
@@ -105,7 +110,8 @@ async fn handle_socket(
     let (tx, mut rx) = mpsc::unbounded_channel::<ServerMsg>();
     let conn_id = NEXT_CONN_ID.fetch_add(1, Ordering::Relaxed);
     let (reply, reply_rx) = oneshot::channel();
-    let cmd = RoomCmd::Connect { user_id, conn: Conn { id: conn_id, tx: tx.clone() }, reply };
+    let replaced = Arc::new(AtomicBool::new(false));
+    let cmd = RoomCmd::Connect { user_id, conn: Conn { id: conn_id, tx: tx.clone(), replaced: replaced.clone() }, reply };
     let seated = handle.tx.send(cmd).await.is_ok() && matches!(reply_rx.await, Ok(Ok(_)));
     if !seated {
         return reject(socket, "NOT_IN_ROOM", "you do not hold a seat in this room").await;
@@ -155,6 +161,10 @@ async fn handle_socket(
                     }
                 }
             }
+        }
+        if room_ended && replaced.load(Ordering::SeqCst) {
+            let frame = CloseFrame { code: CLOSE_REPLACED, reason: "replaced by a newer connection".into() };
+            let _ = ws_tx.send(Message::Close(Some(frame))).await;
         }
         let _ = ws_tx.close().await;
         room_ended

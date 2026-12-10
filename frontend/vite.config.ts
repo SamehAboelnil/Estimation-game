@@ -1,13 +1,97 @@
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
-import path from 'path'
+import path, { dirname } from 'path'
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'fs'
 
 /** Server the dev proxy forwards to (AD46); default is the usual local server. */
 const API = process.env.VITE_PROXY_TARGET ?? 'http://localhost:8080'
 const WS_API = API.replace(/^http/, 'ws')
 
+/** Fixed history file of SamehTheBot's offline games (dev server only; the path never comes from a request). */
+const SAMEH_FILE = path.resolve(__dirname, '../scripts/sameh-the-bot/history/app-games.jsonl')
+const SAMEH_MAX_BODY = 64 * 1024
+const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
+
+/** Host name of a `Host` header value, without the port (IPv6 literals keep their brackets). */
+function hostnameOf(host: string): string {
+  const m = /^(\[[^\]]*\]|[^:]*)(?::\d+)?$/.exec(host.trim().toLowerCase())
+  return m?.[1] ?? ''
+}
+
+/**
+ * `/__sameh-history` (serve only): GET lists the saved games, POST appends one finished game.
+ * Loopback clients only, same-origin or no Origin, body at most 64 KB, must be an object with a string `id`.
+ */
+function samehHistory(): Plugin {
+  return {
+    name: 'sameh-history',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use('/__sameh-history', (req, res) => {
+        const deny = (code: number): void => {
+          res.statusCode = code
+          res.end()
+        }
+        const origin = req.headers.origin
+        if (!LOOPBACK.has(req.socket.remoteAddress ?? '')) return deny(403)
+        // DNS rebinding: only the loopback host names are accepted, whatever address the client has.
+        if (!LOOPBACK_HOSTS.has(hostnameOf(req.headers.host ?? ''))) return deny(403)
+        if (origin !== undefined) {
+          let host = ''
+          try {
+            host = new URL(origin).host
+          } catch {
+            return deny(403) // e.g. Origin: null
+          }
+          if (host !== req.headers.host) return deny(403)
+        }
+        if (req.method === 'GET') {
+          const lines = existsSync(SAMEH_FILE) ? readFileSync(SAMEH_FILE, 'utf8').split('\n') : []
+          const games: unknown[] = []
+          for (const l of lines) {
+            try {
+              if (l.trim() !== '') games.push(JSON.parse(l))
+            } catch {
+              // skip a damaged line
+            }
+          }
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify(games))
+          return
+        }
+        if (req.method !== 'POST') return deny(405)
+        let size = 0
+        const chunks: Buffer[] = []
+        req.on('data', (c: Buffer) => {
+          size += c.length
+          if (size > SAMEH_MAX_BODY) {
+            deny(413)
+            req.destroy()
+            return
+          }
+          chunks.push(c)
+        })
+        req.on('end', () => {
+          if (size > SAMEH_MAX_BODY) return
+          try {
+            const body: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+            if (typeof body !== 'object' || body === null || typeof (body as { id?: unknown }).id !== 'string') return deny(400)
+            mkdirSync(dirname(SAMEH_FILE), { recursive: true })
+            appendFileSync(SAMEH_FILE, JSON.stringify(body) + '\n')
+            res.statusCode = 204
+            res.end()
+          } catch {
+            deny(400)
+          }
+        })
+      })
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), ...(process.env.VITEST || process.env.VITE_LOCAL_PACE === 'fast' ? [] : [samehHistory()])],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
@@ -24,7 +108,7 @@ export default defineConfig({
 
   server: {
     port: 5173,
-    fs: { allow: ['..'] },
+    fs: { allow: ['..'], deny: ['.env', '.env.*', '*.crt', '*.pem', '**/.git/**', '**/.online/**'] },
     proxy: {
       '/auth': {
         target: API,

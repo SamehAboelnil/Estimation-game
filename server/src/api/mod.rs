@@ -20,6 +20,7 @@ pub fn router() -> Router<AppState> {
         .route("/rooms/:id/join", post(rooms::join_by_room_id))
         .route("/rooms/:id/join-by-code", post(rooms::join_by_code))
         .route("/rooms/:id/leave", delete(rooms::leave_room))
+        .route("/rooms/:id/start", post(rooms::start_now))
         .route("/store/items", get(store::list_items))
         .route("/store/purchase", post(store::purchase))
         .nest("/clubs", clubs::router())

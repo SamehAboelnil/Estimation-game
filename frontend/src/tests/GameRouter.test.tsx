@@ -22,6 +22,63 @@ beforeEach(() => {
   useTableStore.getState().disconnect()
 })
 
+describe('GameRouter ended game (D50)', () => {
+  it('NOT_IN_ROOM before any snapshot shows the ended notice; Home forgets the room', async () => {
+    await seedTable(null, null)
+    useTableStore.setState({ error: { code: 'NOT_IN_ROOM', message: 'no such room' } })
+    useRoomStore.setState({ roomId: 'r9' })
+    render(<MemoryRouter><GameRouter /></MemoryRouter>)
+    expect(screen.getByTestId('game-ended').textContent).toContain('This game has ended')
+    expect(screen.queryByTestId('connecting')).toBeNull()
+    fireEvent.click(screen.getByTestId('ended-home'))
+    expect(useRoomStore.getState().roomId).toBeNull()
+  })
+
+  const gone = { code: 'NOT_IN_ROOM', message: 'no such room' }
+
+  it('NOT_IN_ROOM in a started game without final scores shows the ended notice', async () => {
+    await seedTable(makeView({ type: 'Playing', payload: { turn: 0 } }), makeRoom('InProgress'))
+    useTableStore.setState({ error: gone })
+    render(<MemoryRouter><GameRouter /></MemoryRouter>)
+    expect(screen.getByTestId('game-ended')).toBeTruthy()
+  })
+
+  it('NOT_IN_ROOM after Finished without a final result shows the ended notice', async () => {
+    await seedTable(makeView({ type: 'GameOver' }), makeRoom('Finished'))
+    useTableStore.setState({ error: gone })
+    render(<MemoryRouter><GameRouter /></MemoryRouter>)
+    expect(screen.getByTestId('game-ended')).toBeTruthy()
+  })
+
+  it('NOT_IN_ROOM with final scores keeps the scoreboard, no notice and no error toast', async () => {
+    await seedTable(makeView({ type: 'GameOver' }, [], { final_result: { scores: [1, 9, 2, 3], winners: [1] } }), makeRoom('Finished'))
+    useTableStore.setState({ error: gone })
+    render(<MemoryRouter><GameRouter /></MemoryRouter>)
+    expect(screen.getByTestId('game-end-scoreboard')).toBeTruthy()
+    expect(screen.queryByTestId('game-ended')).toBeNull()
+    expect(screen.queryByTestId('server-error')).toBeNull()
+  })
+
+  it('NOT_IN_ROOM in a lobby is left to App (reset and Home), not shown as ended', async () => {
+    await seedTable(null, makeRoom('Waiting'))
+    useTableStore.setState({ error: gone })
+    render(<MemoryRouter><GameRouter /></MemoryRouter>)
+    expect(screen.queryByTestId('game-ended')).toBeNull()
+  })
+})
+
+describe('GameRouter replaced socket (another tab)', () => {
+  it('shows the notice and Use this tab reopens the transport', async () => {
+    await seedTable(makeView({ type: 'Playing', payload: { turn: 0 } }), run())
+    const open = vi.fn()
+    useTableStore.setState({ status: 'replaced', transport: { kind: 'ws', open, send: vi.fn(), onMessage: () => () => {}, onStatus: () => () => {}, close: vi.fn() } })
+    render(<MemoryRouter><GameRouter /></MemoryRouter>)
+    expect(screen.getByTestId('replaced').textContent).toContain('open in another tab')
+    fireEvent.click(screen.getByTestId('use-this-tab'))
+    expect(open).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('GameRouter (switch on uiPhaseOf)', () => {
   it('connecting before any RoomState', async () => {
     await seedTable(null, null)

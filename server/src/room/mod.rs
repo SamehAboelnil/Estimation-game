@@ -5,6 +5,7 @@ pub mod log;
 pub mod recorder;
 pub mod sameh_history;
 
+use crate::results::GameTag;
 use crate::ws::protocol::{ClientMsg, RoomStatus, ServerMsg};
 use chrono::{DateTime, Utc};
 use game_core::{FinalResult, Seat};
@@ -47,6 +48,8 @@ pub struct Conn {
     pub id: u64,
     /// Outgoing message channel.
     pub tx: mpsc::UnboundedSender<ServerMsg>,
+    /// Set by the actor when a newer connection of the same user replaced this one.
+    pub replaced: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// Commands accepted by the actor.
@@ -61,6 +64,13 @@ pub enum RoomCmd {
     /// Give up the seat (REST or `ClientMsg::Leave`).
     Leave {
         /// The leaving user.
+        user_id: Uuid,
+        /// Reply.
+        reply: oneshot::Sender<Result<(), JoinError>>,
+    },
+    /// The creator starts the game now; empty seats are filled with bots (SamehTheBot included).
+    StartNow {
+        /// The caller; must be the creator and still seated.
         user_id: Uuid,
         /// Reply.
         reply: oneshot::Sender<Result<(), JoinError>>,
@@ -137,6 +147,8 @@ pub struct RoomConfig {
     pub turn_seconds: u16,
     /// The creator; takes seat 0.
     pub creator: SeatUser,
+    /// What this room's games count toward (clubs, weekly).
+    pub tag: GameTag,
 }
 
 /// Everything the actor needs from the outside.
@@ -313,6 +325,12 @@ pub struct RoomSummary {
     /// Seated human user ids.
     #[serde(skip)]
     pub members: Vec<Uuid>,
+    /// What this room's games count toward.
+    #[serde(skip)]
+    pub tag: GameTag,
+    /// The creator (may start the game with bots).
+    #[serde(skip)]
+    pub creator: Uuid,
 }
 
 /// A completed game, handed to the recorder.
@@ -328,6 +346,8 @@ pub struct FinishedGame {
     pub started_at: DateTime<Utc>,
     /// End time.
     pub finished_at: DateTime<Utc>,
+    /// What this game counts toward.
+    pub tag: GameTag,
 }
 
 /// Who sat where in a finished game.
@@ -341,6 +361,8 @@ pub struct SeatRecord {
     pub username: String,
     /// The human explicitly left before round 18 (D27): XP floor only.
     pub left_early: bool,
+    /// The Expert took over this human's seat (away over 60 s, D13); permanent for the game (D53).
+    pub taken_over: bool,
 }
 
 /// Spawns the actor task, inserts the handle into the registry, returns it.

@@ -287,3 +287,29 @@ async fn new_user_starts_with_default_xp_and_coins() {
         "new user coins should be 500"
     );
 }
+
+// ── D44: sim_* test accounts never appear on the leaderboard ──────────────────
+
+#[tokio::test]
+async fn leaderboard_excludes_sim_accounts() {
+    let app = TestApp::spawn().await;
+    let (sim_id, _) = register_user(&app, "sim_zed").await;
+    let (real_id, _) = register_user(&app, "simple").await;
+    for id in [&sim_id, &real_id] {
+        sqlx::query("UPDATE users SET xp = 2000000000 WHERE id = $1::uuid")
+            .bind(id)
+            .execute(&app.db)
+            .await
+            .expect("xp");
+    }
+    let body: Value = app.http.get(format!("{}/api/leaderboard?limit=200", app.address)).send().await.unwrap().json().await.unwrap();
+    let ids: Vec<&str> = body["data"].as_array().expect("array").iter().filter_map(|e| e["id"].as_str()).collect();
+    let sim_listed = ids.contains(&sim_id.as_str());
+    let real_listed = ids.contains(&real_id.as_str());
+    // Remove this run's 2,000,000,000 XP users before asserting, so a failure leaves nothing behind.
+    for id in [&sim_id, &real_id] {
+        sqlx::query("DELETE FROM users WHERE id = $1::uuid").bind(id).execute(&app.db).await.expect("cleanup");
+    }
+    assert!(!sim_listed, "sim_ account on the leaderboard");
+    assert!(real_listed, "ordinary account missing (the filter is too wide)");
+}

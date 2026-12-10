@@ -1,6 +1,7 @@
 //! Fails when the checked-in generated TypeScript differs from what the Rust wire types
 //! produce. Run with `UPDATE_TS=1` to regenerate `frontend/src/types/generated/`.
 use game_core::fairness::DealAudit;
+use game_core::ai::sameh_record::GameRecord;
 use server::ws::protocol::{ClientMsg, ServerMsg};
 use std::collections::BTreeMap;
 use std::fs;
@@ -36,6 +37,7 @@ fn generated_types_match_checked_in() {
     ServerMsg::export_all_to(&tmp).expect("export ServerMsg");
     DealAudit::export_all_to(&tmp).expect("export DealAudit");
     // SAMEH1 G2: SamehTheBot's game record.
+    GameRecord::export_all_to(&tmp).expect("export GameRecord");
     // CLUBS1 C1: club API types.
     server::api::clubs::ClubSettings::export_all_to(&tmp).expect("export ClubSettings");
     server::api::clubs::ClubPatch::export_all_to(&tmp).expect("export ClubPatch");

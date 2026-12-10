@@ -5,6 +5,7 @@ import type { Card } from '../types/generated/Card'
 import type { CompletedTrick } from '../types/generated/CompletedTrick'
 import type { DealAudit } from '../types/generated/DealAudit'
 import type { Event } from '../types/generated/Event'
+import type { GameRecord } from '../types/generated/GameRecord'
 import type { PlayerView } from '../types/generated/PlayerView'
 
 /** Error thrown by the engine: the wire `ErrorMsg` shape. */
@@ -100,6 +101,11 @@ export class WasmEngine {
   /** The seat played by SamehTheBot (D45). */
   samehSeat(): number {
     return this.game.sameh_seat()
+  }
+
+  /** SamehTheBot's record so far as a typed object, stamped with the host's id and date (D46). */
+  samehRecord(id: string, date: string): GameRecord {
+    return guard(() => parseJson<GameRecord>(this.game.sameh_record(id, date)))
   }
 
   /** The bot's action for `seat` (SamehTheBot's policy for his seat, Expert for the others), or null. */

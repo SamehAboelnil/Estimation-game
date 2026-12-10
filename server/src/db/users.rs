@@ -88,12 +88,13 @@ pub async fn award_xp(pool: &PgPool, id: Uuid, xp_delta: i32) -> sqlx::Result<Op
 
 /// Fetch top `limit` users ordered by XP descending for the leaderboard.
 pub async fn get_leaderboard(pool: &PgPool, limit: i64) -> sqlx::Result<Vec<LeaderboardRow>> {
+    // sim_* accounts are test bots and never appear on a board (D44).
     sqlx::query_as!(
         LeaderboardRow,
         r#"SELECT id, username, xp, level, coins,
                   avatar_config as "avatar_config: serde_json::Value"
            FROM users
-           WHERE deleted_at IS NULL AND purged_at IS NULL
+           WHERE deleted_at IS NULL AND purged_at IS NULL AND username NOT ILIKE 'sim\_%'
            ORDER BY xp DESC
            LIMIT $1"#,
         limit,

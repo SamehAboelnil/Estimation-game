@@ -1,6 +1,7 @@
 import type { Action } from '../types/generated/Action'
 import type { ClientMsg } from '../types/generated/ClientMsg'
 import type { Event } from '../types/generated/Event'
+import type { GameRecord } from '../types/generated/GameRecord'
 import type { PlayerView } from '../types/generated/PlayerView'
 import type { SeatOccupant } from '../types/generated/SeatOccupant'
 import type { RoomStatus } from '../types/generated/RoomStatus'
@@ -16,6 +17,8 @@ export interface Engine {
   botAction(seat: number): Action | null
   /** The seat played by SamehTheBot (D45). */
   samehSeat(): number
+  /** SamehTheBot's record of the game so far, stamped with the host's id and date (D46). */
+  samehRecord(id: string, date: string): GameRecord
 }
 
 /** Injectable timer source (a fake queue in tests). */
@@ -56,6 +59,11 @@ export interface LocalHostOptions {
   pacing: LocalPacing
   newSeedHex: () => string
   emit: (m: ServerMsg) => void
+  /** Called with SamehTheBot's record after every scored or void round (D46). */
+  onRecord?: (r: GameRecord) => void
+  /** Id and ISO date stamped on the record; only used with `onRecord`. */
+  recordId?: string
+  recordDate?: string
 }
 
 function errorShape(e: unknown): { code: string; message: string } {
@@ -164,6 +172,7 @@ export class LocalHost {
 
   /** Emits the new view and arms the next timer (schedule first, like the actor). */
   private changed(events: Event[]): void {
+    this.emitRecord(events)
     const phase = this.o.engine.view(HUMAN_SEAT).phase.type
     this.sendView(events)
     if (phase === 'GameOver') {
@@ -175,6 +184,18 @@ export class LocalHost {
       events.some((e) => e.type === 'RoundStarted'),
       events.some((e) => e.type === 'TrickWon'),
     )
+  }
+
+  /** Hands the record to the host after a round-ending batch; a failure never interrupts the game. */
+  private emitRecord(events: Event[]): void {
+    const { onRecord } = this.o
+    if (onRecord === undefined) return
+    if (!events.some((e) => e.type === 'RoundScored' || e.type === 'RoundVoid')) return
+    try {
+      onRecord(this.o.engine.samehRecord(this.o.recordId ?? '', this.o.recordDate ?? ''))
+    } catch {
+      // history must never interrupt a game
+    }
   }
 
   private schedule(first: boolean, afterTrick: boolean): void {

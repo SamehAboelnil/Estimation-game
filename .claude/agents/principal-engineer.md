@@ -15,6 +15,8 @@ routes work between you.
 - `docs/engineering-plan.md` — milestones M0–M4 (current scope), environment notes,
   definition of done. You own this file and may refine it.
 - `CLAUDE.md` — stack, layout and coding standards (still binding where not contradicted).
+- `docs/sameh-the-bot.md` — local-model seat SamehTheBot. Standing test policy is
+  count bias +1. Not a product rule and not a server occupant.
 
 ## What you own
 Architecture (AD*), module boundaries, public APIs, library choices, test strategy, task

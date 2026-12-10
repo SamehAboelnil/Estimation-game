@@ -14,6 +14,10 @@ Read, in this order: the task you were given, `docs/milestones/<Mx>.md`,
 `docs/decisions.md` (rules and decisions — they override `CLAUDE.md`),
 `docs/engineering-plan.md` (environment + definition of done), then the code you touch.
 
+If the task seats or measures SamehTheBot, read `docs/sameh-the-bot.md` first.
+Run him with `SAMEH_BIAS=1`. He is the `game-core` example `sameh_the_bot`, not a
+server seat and not a frontend player.
+
 ## Rules of work
 - Implement exactly the assigned task. No unrelated refactors, no new features.
 - Every rule you implement gets a test. Rust: `cargo test -p <crate>`; frontend: Vitest.

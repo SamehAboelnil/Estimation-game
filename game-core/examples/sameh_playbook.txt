@@ -1,0 +1,27 @@
+Play smart — SamehTheBot
+
+Standing orders for a future bot. Goal: the promised trick count equals the tricks won.
+Source of the measurements and how to run the seat: docs/sameh-the-bot.md.
+
+Dash only with no ace, no king, and no suit of 5 or more cards. Otherwise continue.
+
+Count with the engine evaluator: one for each ace, one for a king that is supported
+by its ace or by a suit of 3 or more, trump length (n − 4 when n ≥ 5 and the suit
+holds an ace or a king), and one ruff per void side suit capped by trump length.
+Do not count queens, jacks, or a long suit with no ace and no king.
+Then ADD 1. Stored rounds take about one trick more than the raw count.
+Bid that total with the best trump when it is 4 or more. If that exact call is
+illegal, bid the nearest legal number of that trump that is still at least 4.
+Pass when the count is 3 or less.
+Raise by 1 only when the count is already higher than the bid. Never climb to 13.
+On round 18, if behind, add 1 more.
+While tricks are still short: lead a master trump, else a side master, else low;
+follow with the cheapest winner, or the lowest card if none win.
+Once the promise is met: on lead, a card that is not the highest left in its suit;
+on follow, a card that loses; if every card wins, the lowest.
+
+Do not use count bias +2. On seeds 0–9, bias +1 won 5 of 10 (mean +164, exact 43%).
+Bias 0 won 1 of 10 (exact 30%). Bias +2 won 3 of 10 (exact 35%).
+
+The example overwrites this file when it finishes. If the replacement says
+count_bias=2, put this text back and run with SAMEH_BIAS=1.

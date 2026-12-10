@@ -1,0 +1,32 @@
+SamehTheBot (Qwen 2.5 3B) vs 3 Expert bots
+games 5  wins 0 (0.0%)  sole 0  ties 0
+mean score 98.4   mean opponent score 106.9
+rounds 90  voids 20 (22.2%)
+estimates 70  exact 28 (40.0%)  mean |tricks-bid| 1.00  misses of 4+ 3
+as caller 29  made 34.5%
+dash turns 65  followed the dash rule 65 (100.0%)  declared 1  scored 0  made 0 (n/a)
+decisions 1111  copied the instructed line 1088 (97.9%)  corrections 23  fallbacks 0 (0.0%)  mean reply 94 ms  first legal 34.5%
+auction turns 66  passed while a 4+ call was legal 51
+confirms 13  raises 0  super calls 0
+dashed a hand the rule rejects 0  continued a dash-shaped hand 0
+
+Games
+game 10: SamehTheBot 60  opponents 171 128 51  loss
+game 11: SamehTheBot 177  opponents -80 199 233  loss
+game 12: SamehTheBot 32  opponents 226 -11 222  loss
+game 13: SamehTheBot 88  opponents 29 165 59  loss
+game 14: SamehTheBot 135  opponents 40 -40 212  loss
+
+Samples
+r1 dash -> CONTINUE | CONTINUE
+r1 estimate -> ESTIMATE 1 | ESTIMATE 1
+r2 dash -> CONTINUE | CONTINUE
+r2 estimate -> ESTIMATE 3 | ESTIMATE 3
+r3 dash -> CONTINUE | CONTINUE
+r3 estimate -> ESTIMATE 2 | ESTIMATE 2
+r4 dash -> CONTINUE | CONTINUE
+r5 dash -> CONTINUE | CONTINUE
+r5 estimate -> ESTIMATE 1 | ESTIMATE 1
+r6 dash -> CONTINUE | CONTINUE
+r6 estimate -> ESTIMATE 3 | ESTIMATE 3
+r7 dash -> CONTINUE | CONTINUE

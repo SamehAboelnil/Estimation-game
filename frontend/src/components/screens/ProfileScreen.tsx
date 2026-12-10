@@ -4,6 +4,19 @@ import { ImageWithFallback } from "../game/figma/ImageWithFallback";
 import { Settings, Trophy, Crown, RefreshCw, MoreHorizontal, X, Edit, LogOut, Trash2, Lock, Zap, Check, Link as LinkIcon } from "lucide-react";
 import { useAuthStore } from "../../store/authStore";
 
+/** The same avatar as Home: the photo if there is one, else the first letter in a gold ring. */
+function ProfileAvatar({ src, name }: { src: string | null; name: string }) {
+  return (
+    <div data-testid="profile-avatar" className="w-28 h-28 rounded-xl overflow-hidden flex items-center justify-center" style={{ border: "4px solid #333", background: src ? undefined : "#333" }}>
+      {src ? (
+        <ImageWithFallback src={src} alt={name} className="w-full h-full object-cover" />
+      ) : (
+        <span style={{ color: "#eab308", fontSize: 44, fontFamily: "'Cinzel', serif" }}>{(name.trim().charAt(0) || "?").toUpperCase()}</span>
+      )}
+    </div>
+  );
+}
+
 export function ProfileScreen() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
@@ -11,7 +24,7 @@ export function ProfileScreen() {
   const unlinkProvider = useAuthStore((s) => s.unlinkProvider);
 
   const username = user?.username ?? 'Player';
-  const userAvatar = user?.avatar_url ?? "https://images.unsplash.com/photo-1643732994192-03856731da2d?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&w=400";
+  const userAvatar = user?.avatar_url ?? null;
 
   const [showManageAccount, setShowManageAccount] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
@@ -45,16 +58,16 @@ export function ProfileScreen() {
       <div className="flex items-center justify-between px-4 py-3" style={{ background: "rgba(26,26,26,0.9)", borderBottom: "1px solid #2a2a2a" }}>
         <button onClick={() => navigate(-1)} className="p-2 rounded-lg" style={{ color: "#a1a1aa" }}><X className="w-5 h-5" /></button>
         <h1 style={{ fontFamily: "'Cinzel', serif", fontSize: 20, color: "#eab308", letterSpacing: 1 }}>Profile</h1>
-        <div className="w-9" />
+        <button data-testid="profile-signout" onClick={() => void handleLogout()} className="px-2 min-h-[44px] rounded-lg flex items-center gap-1" style={{ color: "#a1a1aa", fontSize: 13 }}>
+          <LogOut className="w-4 h-4" /> Sign out
+        </button>
       </div>
 
       <div className="max-w-2xl mx-auto p-4">
         <div className="rounded-2xl p-5" style={{ background: "#1a1a1a", border: "1px solid #2a2a2a" }}>
           {/* Avatar + Info */}
           <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 mb-5">
-            <div className="w-28 h-28 rounded-xl overflow-hidden" style={{ border: "4px solid #333" }}>
-              <ImageWithFallback src={userAvatar} alt={username} className="w-full h-full object-cover" />
-            </div>
+            <ProfileAvatar src={userAvatar} name={username} />
             <div className="flex-1 text-center sm:text-left space-y-2">
               <h2 style={{ fontSize: 26, fontFamily: "'Cinzel', serif" }}>{username}</h2>
               {!stats.isSubscribed && (
@@ -132,9 +145,7 @@ export function ProfileScreen() {
             </div>
             <div className="p-6">
               <div className="flex flex-col sm:flex-row gap-6 mb-6">
-                <div className="flex justify-center"><div className="w-28 h-28 rounded-xl overflow-hidden" style={{ border: "4px solid #333" }}>
-                  <ImageWithFallback src={userAvatar} alt={username} className="w-full h-full object-cover" />
-                </div></div>
+                <div className="flex justify-center"><ProfileAvatar src={userAvatar} name={username} /></div>
                 <div className="flex-1 space-y-2">
                   {(["apple", "google"] as const).map((p) => {
                     const isLinked = linkedProviders.includes(p);

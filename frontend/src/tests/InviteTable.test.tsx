@@ -60,13 +60,22 @@ describe('InviteTable', () => {
     for (const img of imgs) expect(img.getAttribute('src')).toBe(DEFAULT_AVATAR_URL)
   })
 
-  it('shows an empty LAST TRICK placeholder, no card backs (#5)', () => {
-    mockPlayingCard.mockClear()
+  it('has no LAST TRICK box before the first trick, and no phrase button', () => {
     renderInviteTable()
-    const box = screen.getByTestId('last-trick-empty')
-    expect(box.children).toHaveLength(4)
-    expect(box.querySelectorAll('img, svg')).toHaveLength(0)
-    expect(mockPlayingCard).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('last-trick-box')).toBeNull()
+    expect(screen.queryByTestId('last-trick-empty')).toBeNull()
+  })
+
+  it('a public room (no code) shows no code row, only the link; a private one shows its code', () => {
+    mockRoomStore.inviteCode = null
+    const { unmount } = renderInviteTable()
+    expect(screen.queryByTestId('invite-code-row')).toBeNull()
+    expect(screen.queryByText('---')).toBeNull()
+    expect(screen.getByText('Copy link')).toBeTruthy()
+    unmount()
+    mockRoomStore.inviteCode = 'K7X-92M'
+    renderInviteTable()
+    expect(screen.getByTestId('invite-code').textContent).toBe('K7X-92M')
   })
 
   it('has no dead gear or info button (#8)', () => {
@@ -141,16 +150,16 @@ describe('InviteTable', () => {
   })
 
   it('invite_button_only_rendered_when_navigator_share_available', () => {
-    // Without share: no "Invite via apps" button
+    // Without share: no "Share" button
     Object.defineProperty(navigator, 'share', { value: undefined, configurable: true })
     const { unmount } = renderInviteTable()
-    expect(screen.queryByText('Invite via apps')).toBeNull()
+    expect(screen.queryByText('Share')).toBeNull()
     unmount()
 
-    // With share: "Invite via apps" button present
+    // With share: "Share" button present
     Object.defineProperty(navigator, 'share', { value: vi.fn(), configurable: true })
     renderInviteTable()
-    expect(screen.getByText('Invite via apps')).toBeTruthy()
+    expect(screen.getByText('Share')).toBeTruthy()
   })
 
   it('invite_calls_navigator_share_with_correct_data', async () => {
@@ -161,7 +170,7 @@ describe('InviteTable', () => {
     renderInviteTable()
 
     await act(async () => {
-      fireEvent.click(screen.getByText('Invite via apps'))
+      fireEvent.click(screen.getByText('Share'))
     })
 
     expect(mockShare).toHaveBeenCalledWith({
@@ -181,7 +190,7 @@ describe('InviteTable', () => {
     renderInviteTable()
 
     await act(async () => {
-      fireEvent.click(screen.getByText('Invite via apps'))
+      fireEvent.click(screen.getByText('Share'))
     })
 
     expect(mockToastError).not.toHaveBeenCalled()
@@ -196,7 +205,7 @@ describe('InviteTable', () => {
     renderInviteTable()
 
     await act(async () => {
-      fireEvent.click(screen.getByText('Invite via apps'))
+      fireEvent.click(screen.getByText('Share'))
     })
 
     expect(mockToastError).toHaveBeenCalledWith('Could not open share menu')

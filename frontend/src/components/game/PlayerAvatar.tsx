@@ -265,7 +265,7 @@ export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, av
 
       {/* Name */}
       <span
-        className="max-w-[70px] sm:max-w-[90px] md:max-w-[110px] lg:max-w-[130px] truncate text-[11px] sm:text-xs md:text-sm lg:text-base"
+        className="max-w-[104px] sm:max-w-[104px] md:max-w-[110px] lg:max-w-[130px] truncate text-xs md:text-sm lg:text-base"
         style={{
           color: "#e4e4e7",
           textShadow: "0 2px 4px rgba(0,0,0,0.9)",
@@ -287,7 +287,7 @@ function DeadlineRing({ deadlineAt, totalMs, seconds }: { deadlineAt: number; to
         <circle cx="18" cy="18" r="16" fill="none" stroke={urgent ? "#ef4444" : "#eab308"} strokeWidth="2" strokeDasharray={`${fraction * 100.5} 100.5`} />
       </svg>
       {seconds !== null && (
-        <span data-testid="deadline-seconds" className="absolute left-1/2 -translate-x-1/2 -bottom-5 text-xs" style={{ color: urgent ? "#ef4444" : "#e4e4e7", fontFamily: "'Cinzel', serif" }}>{seconds}s</span>
+        <span data-testid="deadline-seconds" className="absolute right-full mr-1.5 top-1/2 -translate-y-1/2 text-xs sm:text-sm" style={{ color: urgent ? "#ef4444" : "#e4e4e7", fontFamily: "'Cinzel', serif" }}>{seconds}s</span>
       )}
     </div>
   );

@@ -75,6 +75,13 @@ it('displays username from store user', () => {
   expect(screen.getByText('TestPlayer')).toBeDefined();
 });
 
+it('shows the same letter avatar as Home, not a stock photo, when there is no picture', () => {
+  renderProfile();
+  const av = screen.getByTestId('profile-avatar');
+  expect(av.textContent).toBe('T');
+  expect(av.querySelector('img')).toBeNull();
+});
+
 // ── 2. Displays stats from store ─────────────────────────────────────────────
 
 it('displays games played and best streak from store', () => {
@@ -87,8 +94,8 @@ it('displays games played and best streak from store', () => {
 
 it('Sign Out button calls logout() then navigates to /auth', async () => {
   renderProfile();
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: /manage account/i })); });
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: /sign out/i })); });
+  // Sign out is on the page itself, near the top, not hidden in Manage Account.
+  await act(async () => { fireEvent.click(screen.getByTestId('profile-signout')); });
   await waitFor(() => {
     expect(mockStore.logout).toHaveBeenCalled();
     expect(mockNavigate).toHaveBeenCalledWith('/auth');

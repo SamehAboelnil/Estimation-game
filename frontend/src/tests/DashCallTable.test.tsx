@@ -24,6 +24,12 @@ describe('DashCallTable', () => {
     ])
   })
 
+  it('says in one line what a Dash is', async () => {
+    await seedTable(makeView(phase, [yes, no]), makeRoom('InProgress'))
+    render(<DashCallTable />)
+    expect(screen.getByTestId('dash-explain').textContent).toBe('Win no tricks this round.')
+  })
+
   it('Yes is disabled when only continue is legal', async () => {
     await seedTable(makeView(phase, [no]), makeRoom('InProgress'))
     render(<DashCallTable />)

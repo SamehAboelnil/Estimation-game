@@ -4,7 +4,7 @@ import { WEEKLY_TEXT, endsInAmount, formatPoints } from '../../config/weeklyText
 import { ApiError } from '../../lib/api'
 import { weeklyApi } from '../../lib/weeklyApi'
 import { useAuthStore } from '../../store/authStore'
-import { useRoomStore } from '../../store/roomStore'
+import { useRoomStore, waitForPendingLeave } from '../../store/roomStore'
 import type { BoardRow } from '../../types/generated/BoardRow'
 import { ClubHeader, ClubPageShell, ErrorBlock, GreyRows, PrimaryButton } from '../clubs/clubUi'
 
@@ -42,7 +42,8 @@ export default function WeeklyScreen() {
   })
 
   const play = useMutation({
-    mutationFn: weeklyApi.play,
+    // A game just left must be left on the server before Play can return it again.
+    mutationFn: async () => { await waitForPendingLeave(); return weeklyApi.play() },
     onSuccess: ({ room_id }) => {
       void qc.invalidateQueries({ queryKey: key })
       useRoomStore.getState().enterRoom(room_id, { canStart: false, weekly: true })

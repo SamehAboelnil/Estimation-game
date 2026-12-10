@@ -7,7 +7,7 @@ import { makeRoom, makeView, seedTable } from './fixtures/views'
 import type { Card } from '../types/generated/Card'
 import type { CompletedTrick } from '../types/generated/CompletedTrick'
 
-vi.mock('../components/ChatPanel', () => ({ ChatPanel: () => null }))
+vi.mock('../components/ChatPanel', () => ({ ChatPanel: () => <i data-testid="chat" /> }))
 
 const unsorted: Card[] = [
   { suit: 'Diamonds', rank: 'Two' }, { suit: 'Hearts', rank: 'Three' }, { suit: 'Spades', rank: 'Two' },
@@ -41,18 +41,35 @@ describe('TableShell hand', () => {
 })
 
 describe('TableShell chrome', () => {
-  it('shows an empty LAST TRICK placeholder (no card backs) before any trick', async () => {
+  it('chat={false} hides the phrase button', async () => {
+    await seedTable(makeView(playing), makeRoom('InProgress'))
+    const { unmount } = render(<TableShell testId="t" />)
+    expect(screen.queryByTestId('chat')).not.toBeNull()
+    unmount()
+    render(<TableShell testId="t" chat={false} />)
+    expect(screen.queryByTestId('chat')).toBeNull()
+  })
+
+  it('illegal cards are dark and opaque (no see-through art), legal ones sit 8px higher', async () => {
+    await seedTable(makeView(playing), makeRoom('InProgress'))
+    render(<TableShell testId="t" playable={new Set(['Spades:Ace'])} />)
+    const dim = screen.getByTestId('hand-card-Hearts-Two')
+    expect(dim.style.opacity).toBe('')
+    expect(dim.style.filter).toContain('brightness')
+    const ty = (id: string) => Number(/translateY\((-?\d+)px\)/.exec(screen.getByTestId(id).style.transform)?.[1])
+    // Same distance from the middle of a 2-card hand, so the lift is exactly 8px.
+    expect(ty('hand-card-Hearts-Two') - ty('hand-card-Spades-Ace')).toBe(8)
+  })
+
+  it('has no LAST TRICK box before the first trick (it would cover a seat)', async () => {
     await seedTable(makeView(playing), makeRoom('InProgress'))
     render(<TableShell testId="t" lastTrick={null} />)
-    const box = screen.getByTestId('last-trick-empty')
-    expect(box.children).toHaveLength(4)
-    expect(box.querySelectorAll('img, svg')).toHaveLength(0)
-    expect(screen.queryAllByTestId('last-trick-card')).toHaveLength(0)
+    expect(screen.queryByTestId('last-trick-box')).toBeNull()
   })
 
   it('scales the LAST TRICK box down below sm so it clears the round pill and across seat (R7)', async () => {
     await seedTable(makeView(playing), makeRoom('InProgress'))
-    render(<TableShell testId="t" lastTrick={null} />)
+    render(<TableShell testId="t" lastTrick={trick} />)
     const cls = screen.getByTestId('last-trick-box').className
     expect(cls).toContain('origin-top-right')
     expect(cls).toContain('scale-50')

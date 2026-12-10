@@ -18,7 +18,7 @@ const est = (num: number, super_trump: 'Hearts' | null = null): Action => ({ typ
 const btn = (id: string) => screen.getByTestId(id) as HTMLButtonElement
 
 beforeEach(() => {
-  useRoomStore.setState({ phase: 'joined', isHost: false })
+  useRoomStore.setState({ phase: 'joined', isHost: false, canStart: false, inviteCode: null })
   useTableStore.getState().disconnect()
 })
 
@@ -97,6 +97,23 @@ describe('GameRouter (switch on uiPhaseOf)', () => {
     useRoomStore.setState({ isHost: true })
     render(<GameRouter />)
     expect(screen.queryByTestId('waiting-table')).toBeNull()
+  })
+
+  it('after a refresh (isHost lost, canStart kept) the starter still gets the invite table', async () => {
+    useRoomStore.setState({ isHost: false, canStart: true })
+    await seedTable(null, { ...makeRoom('Waiting'), private: true, invite_code: 'K7X-92M' })
+    const first = render(<GameRouter />)
+    expect(screen.getByTestId('invite-table')).toBeTruthy()
+    expect(screen.getByTestId('invite-code').textContent).toBe('K7X-92M')
+    first.unmount()
+    await seedTable(null, { ...makeRoom('Waiting'), private: false, invite_code: null })
+    const second = render(<GameRouter />)
+    expect(screen.getByTestId('invite-table')).toBeTruthy()
+    expect(screen.queryByTestId('invite-code-row')).toBeNull()
+    second.unmount()
+    await seedTable(null, { ...makeRoom('Waiting'), private: true, invite_code: null })
+    render(<GameRouter />)
+    expect(screen.getByTestId('waiting-table')).toBeTruthy()
   })
 
   it('Starting -> WaitingTable with the countdown overlay', async () => {

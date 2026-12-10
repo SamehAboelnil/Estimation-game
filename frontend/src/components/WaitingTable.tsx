@@ -9,7 +9,7 @@ interface WaitingTableProps {
 /** Lobby table: avatars come from the server's RoomState (via TableShell). */
 export function WaitingTable({ onInvite }: WaitingTableProps) {
   return (
-    <TableShell testId="waiting-table" showHand={false} roundLabel="Round 1">
+    <TableShell testId="waiting-table" showHand={false} roundLabel="Round 1" chat={false}>
       <div className="flex flex-col items-center gap-2">
         <div className="flex items-center gap-0 opacity-20 text-5xl sm:text-6xl md:text-7xl lg:text-8xl">
           <span>♠</span><span style={{ color: "#ef4444" }}>♥</span>

@@ -28,3 +28,12 @@ html, body, #root {
 .rules-content table { width: 100%; border-collapse: collapse; margin: 0.75rem 0; font-size: 0.9rem; }
 .rules-content th, .rules-content td { border: 1px solid #333; padding: 0.4rem 0.6rem; text-align: left; }
 .rules-content th { background: #222; }
+
+@keyframes card-shake {
+  0%, 100% { translate: 0 0; }
+  20% { translate: -5px 0; }
+  40% { translate: 5px 0; }
+  60% { translate: -4px 0; }
+  80% { translate: 3px 0; }
+}
+.card-shake { animation: card-shake 0.35s ease-in-out; }

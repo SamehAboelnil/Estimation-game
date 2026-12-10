@@ -24,6 +24,17 @@ describe('BiddingTable', () => {
     expect(btn('bid-suit-NoTrump').disabled).toBe(true)
   })
 
+  it('the panel says what it is: heading, trump help, Pass and Bid buttons', async () => {
+    await seedTable(makeView(auction, legal), makeRoom('InProgress'))
+    render(<BiddingTable />)
+    expect(screen.getByTestId('bid-heading').textContent).toBe('How many tricks will you win?')
+    expect(screen.getByTestId('bid-suit-help').textContent).toBe('Pick trump, or the sun for none')
+    expect(btn('bid-pass').textContent).toBe('Pass')
+    expect(btn('bid-call').textContent).toBe('Bid')
+    // The seat shows the seconds; the panel does not repeat them.
+    expect(screen.queryByTestId('bid-timer')).toBeNull()
+  })
+
   it('CALL sends exactly the Call action from legal_actions; disabled until a legal pair is chosen', async () => {
     const t = await seedTable(makeView(auction, legal), makeRoom('InProgress'))
     render(<BiddingTable />)

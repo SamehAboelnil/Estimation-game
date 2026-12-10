@@ -14,6 +14,11 @@ vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
   return { ...actual, useNavigate: () => mockNavigate }
 })
+const pending = vi.hoisted(() => ({ wait: vi.fn().mockResolvedValue(undefined) }))
+vi.mock('../store/roomStore', async () => {
+  const actual = await vi.importActual<typeof import('../store/roomStore')>('../store/roomStore')
+  return { ...actual, waitForPendingLeave: () => pending.wait() }
+})
 vi.mock('../store/authStore', async () => {
   const { selectorMock } = await import('./mockStore')
   return { useAuthStore: (sel?: (s: unknown) => unknown) => selectorMock({ user: { id: 'me', username: 'Ann' } })(sel) }
@@ -118,6 +123,19 @@ describe('WeeklyScreen', () => {
     fireEvent.click(await screen.findByTestId('weekly-play'))
     await waitFor(() => expect(enter).toHaveBeenCalledWith('w1', { canStart: false, weekly: true }))
     expect(mockNavigate).toHaveBeenCalledWith('/game')
+  })
+
+  it('Play waits for a pending Leave before asking the server', async () => {
+    vi.spyOn(weeklyApi, 'get').mockResolvedValue(page({ running: true }))
+    const play = vi.spyOn(weeklyApi, 'play').mockResolvedValue({ room_id: 'w2' })
+    let release: () => void = () => undefined
+    pending.wait.mockReturnValueOnce(new Promise<void>((r) => { release = r }))
+    renderScreen()
+    fireEvent.click(await screen.findByTestId('weekly-play'))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(play).not.toHaveBeenCalled()
+    release()
+    await waitFor(() => expect(play).toHaveBeenCalledTimes(1))
   })
 
   it('a 429 on Play reads as a plain sentence', async () => {

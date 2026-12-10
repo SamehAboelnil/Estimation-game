@@ -123,7 +123,8 @@ export function GameRouter() {
   const error = useTableStore((s) => s.error)
   const status = useTableStore((s) => s.status)
   const act = useTableStore((s) => s.act)
-  const isHost = useRoomStore((s) => s.isHost)
+  const isCreator = useRoomStore((s) => s.isHost)
+  const canStart = useRoomStore((s) => s.canStart)
   const roomPhase = useRoomPhase()
   const voided = useTableStore((s) => s.voided)
   const history = useTableStore((s) => s.history)
@@ -133,6 +134,9 @@ export function GameRouter() {
   const now = useNow(previewUntil)
   const phase = uiPhaseOf(room, view, previewUntil, now)
 
+  // The creator, or (after a refresh, which forgets isHost) someone who may start a table that can be shared:
+  // public, or private with a code. A club table (private, no code) keeps the plain waiting table.
+  const isHost = isCreator || (canStart && room !== null && (!room.private || room.invite_code !== null))
   const [showInvite, setShowInvite] = useState(() => isHost)
   useEffect(() => {
     if (isHost) setShowInvite(true)

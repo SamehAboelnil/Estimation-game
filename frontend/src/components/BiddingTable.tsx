@@ -4,6 +4,7 @@ import { useTableStore } from '../store/tableStore'
 import { callGrid, passAction } from '../lib/legal'
 import { useDeadlineSeconds } from '../hooks/useDeadline'
 import { seatNames, turnSeat } from '../lib/viewSelectors'
+import { BID_TEXT } from '../config/bidText'
 import type { Trump } from '../types/generated/Trump'
 
 const SUITS: { key: Trump; symbol: string; color: string }[] = [
@@ -49,7 +50,7 @@ export function BiddingTable({ overlay }: { overlay?: React.ReactNode }) {
   const urgent = seconds !== null && seconds <= 3
 
   return (
-    <TableShell testId="bidding-table" overlay={overlay}>
+    <TableShell testId="bidding-table" overlay={overlay} popup>
       {isAuction && !mine && (
         <div className="text-center" style={{ color: 'rgba(255,255,255,0.5)', fontFamily: "'Cinzel', serif", letterSpacing: 2 }}>
           <p className="text-sm sm:text-base md:text-lg">WAITING...</p>
@@ -60,8 +61,9 @@ export function BiddingTable({ overlay }: { overlay?: React.ReactNode }) {
         </div>
       )}
       {mine && (
-        <div className="rounded-xl p-4 sm:p-5 md:p-6" style={{ background: 'rgba(26,26,26,0.95)', border: '1px solid #333', minWidth: 'min(90vw, 360px)', boxShadow: '0 20px 60px rgba(0,0,0,0.7)' }}>
-          <div className="grid grid-cols-7 gap-1 sm:gap-1.5 md:gap-2 mb-3">
+        <div className="rounded-xl p-2 sm:p-5 md:p-6 max-sm:w-[calc(100%-168px)] sm:min-w-[360px]" style={{ background: 'rgba(26,26,26,0.95)', border: '1px solid #333', boxShadow: '0 20px 60px rgba(0,0,0,0.7)' }}>
+          <p data-testid="bid-heading" className="text-xs sm:text-sm text-center mb-2" style={{ color: '#e4e4e7' }}>{BID_TEXT.heading}</p>
+          <div className="grid grid-cols-5 sm:grid-cols-7 gap-1 sm:gap-1.5 md:gap-2 mb-2 justify-items-center">
             {Array.from({ length: 14 }, (_, n) => {
               const enabled = SUITS.some((s) => grid.has(`${n}:${s.key}`))
               return (
@@ -80,7 +82,7 @@ export function BiddingTable({ overlay }: { overlay?: React.ReactNode }) {
               )
             })}
           </div>
-          <div className="flex justify-center gap-2 sm:gap-3 md:gap-4 mb-4">
+          <div className="flex justify-center gap-1 sm:gap-3 md:gap-4 mb-1">
             {SUITS.map((s) => {
               const enabled = num === null
                 ? Array.from(grid.keys()).some((k) => k.endsWith(`:${s.key}`))
@@ -97,14 +99,10 @@ export function BiddingTable({ overlay }: { overlay?: React.ReactNode }) {
               )
             })}
           </div>
-          {seconds !== null && (
-            <div className="flex items-center justify-center mb-2">
-              <span data-testid="bid-timer" className="text-xs" style={{ color: urgent ? '#ef4444' : '#6b7280', fontFamily: "'Cinzel', serif" }}>{seconds}s</span>
-            </div>
-          )}
+          <p data-testid="bid-suit-help" className="text-[11px] sm:text-xs text-center mb-1" style={{ color: '#a1a1aa' }}>{BID_TEXT.suitHelp}</p>
           <div className="flex gap-2 sm:gap-3">
-            <button onClick={() => pass && act(pass)} data-testid="bid-pass" disabled={pass === undefined} className="flex-1 py-2 sm:py-2.5 md:py-3 rounded-lg" style={{ ...(pass ? PASS_STYLE.enabled : PASS_STYLE.disabled), fontSize: 'clamp(14px, 1.3vw, 20px)', fontFamily: "'Cinzel', serif" }}>PASS</button>
-            <button onClick={() => callAction && act(callAction)} data-testid="bid-call" disabled={callAction === undefined} className="flex-1 py-2 sm:py-2.5 md:py-3 rounded-lg" style={{ background: callAction ? 'linear-gradient(135deg, #ef4444, #dc2626)' : '#1a1a1a', color: callAction ? '#fff' : '#444', fontSize: 'clamp(14px, 1.3vw, 20px)', fontFamily: "'Cinzel', serif", border: 'none', cursor: callAction ? 'pointer' : 'not-allowed' }}>CALL</button>
+            <button onClick={() => pass && act(pass)} data-testid="bid-pass" disabled={pass === undefined} className="flex-1 py-2 sm:py-2.5 md:py-3 rounded-lg min-h-[44px]" style={{ ...(pass ? PASS_STYLE.enabled : PASS_STYLE.disabled), fontSize: 'clamp(14px, 1.3vw, 20px)', fontFamily: "'Cinzel', serif" }}>{BID_TEXT.pass}</button>
+            <button onClick={() => callAction && act(callAction)} data-testid="bid-call" disabled={callAction === undefined} className="flex-1 py-2 sm:py-2.5 md:py-3 rounded-lg min-h-[44px]" style={{ background: callAction ? 'linear-gradient(135deg, #ef4444, #dc2626)' : '#1a1a1a', color: callAction ? '#fff' : '#444', fontSize: 'clamp(14px, 1.3vw, 20px)', fontFamily: "'Cinzel', serif", border: 'none', cursor: callAction ? 'pointer' : 'not-allowed' }}>{BID_TEXT.bid}</button>
           </div>
         </div>
       )}

@@ -4,7 +4,6 @@ import { PlayingCard } from './game/PlayingCard'
 import { PlayerAvatar } from './game/PlayerAvatar'
 import { ChatPanel } from './ChatPanel'
 import { PhraseBubble } from './PhraseBubble'
-import { LastTrickEmpty } from './LastTrickEmpty'
 import { serverCardToCardData, serverHandToSorted } from '../lib/cardSort'
 import { cardKey } from '../lib/legal'
 import { HAND_CARD_PX, handAvailablePx, handStepPx } from '../lib/handLayout'
@@ -55,6 +54,12 @@ interface TableShellProps {
   localAvoid?: boolean
   /** Extra absolutely-positioned widgets (trump indicator, score widget). */
   extras?: ReactNode
+  /** Phrase button; false in the waiting room, where nobody has anything to say yet. */
+  chat?: boolean
+  /** On phones the centre panel is a pop-up: it sits right under the seat across the table ('low': under the side seats instead, for a short panel). */
+  popup?: boolean | 'low'
+  /** `cardKey` of a card that was just tapped while illegal: it shakes. */
+  shakeCard?: string | null
 }
 
 /**
@@ -62,7 +67,7 @@ interface TableShellProps {
  * (rotated so the viewer is at the bottom), the viewer's hand, chat. Reads tableStore;
  * decides nothing about the game.
  */
-export function TableShell({ testId, children, overlay, showHand = true, roundLabel, playable, onCardClick, lastTrick, localAvoid, extras }: TableShellProps) {
+export function TableShell({ testId, children, overlay, showHand = true, roundLabel, playable, onCardClick, lastTrick, localAvoid, extras, chat = true, popup = false, shakeCard = null }: TableShellProps) {
   const view = useTableStore((s) => s.view)
   const room = useTableStore((s) => s.room)
   const deadlineAt = useTableStore((s) => s.deadlineAt)
@@ -126,10 +131,11 @@ export function TableShell({ testId, children, overlay, showHand = true, roundLa
         </div>
       </div>
 
+      {lastTrick && (
       <div data-testid="last-trick-box" className="absolute top-2 right-2 sm:right-4 z-10 origin-top-right scale-50 sm:scale-100">
         <div className="rounded-lg md:rounded-xl p-1.5 sm:p-2 md:p-3" style={{ background: 'rgba(26,26,26,0.8)', border: '1px solid #333' }}>
           <p className="text-[8px] sm:text-[10px] md:text-xs" style={{ color: '#22c55e', textAlign: 'center', letterSpacing: 2, fontFamily: "'Cinzel', serif" }}>LAST TRICK</p>
-          {lastTrick ? (
+          {(
             <div className="flex -space-x-1 sm:-space-x-2 mt-1">
               {lastTrick.cards.map((pc, i) => (
                 <div key={cardKey(pc.card)} data-testid="last-trick-card" style={{ zIndex: i }} className="relative">
@@ -137,24 +143,23 @@ export function TableShell({ testId, children, overlay, showHand = true, roundLa
                 </div>
               ))}
             </div>
-          ) : (
-            <LastTrickEmpty />
           )}
         </div>
       </div>
+      )}
 
       <div data-testid="table-middle" className="relative z-10 flex flex-1 min-h-0 items-center justify-center">
 
         {players.filter((p) => p.seat !== mySeat).map((p) => renderSeat(p, SLOT_CLASS[((p.seat - mySeat + 4) % 4) - 1]))}
 
-        <div data-testid="table-center" className={`absolute inset-0 ${TABLE_LAYER.center} flex items-center justify-center pointer-events-none [&>*]:pointer-events-auto`}>
+        <div data-testid="table-center" className={`absolute inset-0 ${TABLE_LAYER.center} flex items-center justify-center ${popup === 'low' ? 'max-sm:items-start max-sm:pt-[calc((100vh-160px)*0.45)] sm:pt-14' : popup ? 'max-sm:items-start max-sm:pt-[92px] sm:pt-14' : ''} pointer-events-none [&>*]:pointer-events-auto`}>
           {children}
         </div>
       </div>
 
       <div ref={bandRef} data-testid="table-band" className={`relative z-10 shrink-0 flex justify-center px-1 sm:px-2 md:px-4 -mt-4 sm:-mt-6 ${hasHand ? 'items-end gap-2 pb-6 sm:pb-6' : 'flex-col-reverse items-center gap-3 pb-2 sm:pb-3'}`}>
         {/* With a hand the seat sits beside it (sm+, above everything in the band so no card can cover the name) or just above it (below sm); without one it stacks under the placeholder. */}
-        {me && renderSeat(me, hasHand ? 'absolute left-1/2 -translate-x-1/2 bottom-[calc(100%+4px)] sm:relative sm:left-auto sm:translate-x-0 sm:bottom-auto sm:z-30 shrink-0' : 'shrink-0')}
+        {me && renderSeat(me, hasHand ? 'absolute left-1/2 -translate-x-1/2 bottom-[calc(100%+12px)] sm:relative sm:left-auto sm:translate-x-0 sm:bottom-auto sm:z-30 shrink-0' : 'shrink-0')}
         {hasHand && view ? (
           <div className="flex items-end sm:ml-3" data-testid="my-hand">
             {hand.map((card, i) => {
@@ -163,8 +168,8 @@ export function TableShell({ testId, children, overlay, showHand = true, roundLa
               const dim = playable !== undefined && server !== undefined && !playable.has(cardKey(server))
               return (
                 <div key={card.id} data-testid={`hand-card-${card.id}`} data-playable={playable === undefined ? undefined : String(!dim)}
-                  style={{ transform: `rotate(${(i - mid) * 2}deg) translateY(${Math.abs(i - mid) * 2}px)`, zIndex: i, marginLeft: i === 0 ? 0 : -(HAND_CARD_PX - step), opacity: dim ? 0.45 : 1, cursor: dim ? 'not-allowed' : undefined }}
-                  className="relative transition-transform duration-150">
+                  style={{ transform: `rotate(${(i - mid) * 2}deg) translateY(${Math.abs(i - mid) * 2 - (playable !== undefined && !dim ? 8 : 0)}px)`, zIndex: i, marginLeft: i === 0 ? 0 : -(HAND_CARD_PX - step), filter: dim ? 'brightness(0.4) saturate(0.4)' : undefined, cursor: dim ? 'not-allowed' : undefined }}
+                  className={`relative transition-transform duration-150${server !== undefined && shakeCard === cardKey(server) ? ' card-shake' : ''}`}>
                   <PlayingCard card={card} onClick={onCardClick && server ? () => onCardClick(server) : undefined} />
                 </div>
               )
@@ -181,7 +186,7 @@ export function TableShell({ testId, children, overlay, showHand = true, roundLa
       <div data-testid="table-overlay" className={`absolute inset-0 ${TABLE_LAYER.overlay} pointer-events-none [&>*]:pointer-events-auto`}>
         {overlay}
       </div>
-      <ChatPanel playerCount={4} viewerCount={0} elapsedTime={formatTime(gameTime)} />
+      {chat && <ChatPanel playerCount={4} viewerCount={0} elapsedTime={formatTime(gameTime)} />}
     </div>
   )
 }

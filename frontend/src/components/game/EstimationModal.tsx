@@ -34,11 +34,11 @@ export function EstimationModal({ trump, callerNum, options, superCalls, deadlin
   return (
     <div
       data-testid="estimation-modal"
-      className="absolute top-0 left-0 w-full flex items-center justify-center"
+      className="absolute top-0 left-0 w-full flex items-center justify-center max-sm:items-start max-sm:pt-[92px]"
       style={{ height: "65%", background: "rgba(0,0,0,0.65)", backdropFilter: "blur(2px)", zIndex: 50 }}
     >
-      <div className="rounded-2xl flex flex-col overflow-hidden" style={{ background: "#1a1a1a", maxWidth: 380, width: "92%", boxShadow: "0 20px 60px rgba(0,0,0,0.7)" }}>
-        <div className="pt-5 pb-1 px-5 text-center">
+      <div className="rounded-2xl flex flex-col overflow-hidden max-sm:!w-[calc(100%-168px)]" style={{ background: "#1a1a1a", maxWidth: 380, width: "92%", boxShadow: "0 20px 60px rgba(0,0,0,0.7)" }}>
+        <div className="pt-3 sm:pt-5 pb-1 px-3 sm:px-5 text-center">
           <h2 style={{ fontFamily: "'Cinzel', serif", color: "#fff", fontSize: 21, letterSpacing: 1 }}>Your Estimation</h2>
         </div>
         {trump !== null && (
@@ -49,8 +49,8 @@ export function EstimationModal({ trump, callerNum, options, superCalls, deadlin
           </div>
         )}
 
-        <div className="px-4 pb-4">
-          <div className="grid grid-cols-7 gap-[6px]">
+        <div className="px-3 sm:px-4 pb-3 sm:pb-4">
+          <div className="grid grid-cols-5 sm:grid-cols-7 gap-[6px]">
             {Array.from({ length: maxNum + 1 }, (_, i) => {
               const action = byNum.get(i);
               const isSel = selected !== null && selected === action;

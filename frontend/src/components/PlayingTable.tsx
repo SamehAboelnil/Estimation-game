@@ -9,6 +9,7 @@ import { serverCardToCardData } from '../lib/cardSort'
 import { balance, isMyTurn, seatNames, turnSeat } from '../lib/viewSelectors'
 import { playSound } from '../lib/sounds'
 import type { Card } from '../types/generated/Card'
+import { PLAY_TEXT, SUIT_COLOR, SUIT_GLYPH, SUIT_WORD } from '../config/playText'
 import type { PlayedCard } from '../types/generated/PlayedCard'
 
 // Grid cell per position relative to the viewer: 0 bottom (me), 1 right, 2 top, 3 left.
@@ -41,10 +42,17 @@ export function PlayingTable() {
   const act = useTableStore((s) => s.act)
   const sweeping = useSweepActive(sweep?.until ?? null)
   const [localAvoid, setLocalAvoid] = useState(false)
+  const [shake, setShake] = useState<string | null>(null)
+  const [hint, setHint] = useState(false)
+  useEffect(() => {
+    if (!hint) return
+    const t = setTimeout(() => { setHint(false); setShake(null) }, 2000)
+    return () => clearTimeout(t)
+  }, [hint])
 
   const playable = useMemo(() => (view ? playableKeys(view) : new Set<string>()), [view])
   // A new decision or trick clears the hint.
-  useEffect(() => { setLocalAvoid(false) }, [view])
+  useEffect(() => { setLocalAvoid(false); setHint(false); setShake(null) }, [view])
 
   if (view === null) return null
   const mySeat = view.seat
@@ -54,6 +62,10 @@ export function PlayingTable() {
   const potCards: PlayedCard[] = sweeping && sweep !== null ? sweep.trick.cards : view.current_trick
   const bal = balance(view)
   const trump = view.trump ?? view.preset_trump
+  // Display only: the server's legal plays decide. If they all share the led suit, I must follow it.
+  const ledSuit = view.current_trick[0]?.card.suit ?? null
+  const plays = view.legal_actions.filter((a) => a.type === 'Play')
+  const following = ledSuit !== null && plays.length > 0 && plays.every((a) => a.type === 'Play' && a.payload.card.suit === ledSuit)
 
   function onCardClick(card: Card): void {
     if (view === null || !mine) return
@@ -62,6 +74,8 @@ export function PlayingTable() {
       act(legal)
     } else {
       setLocalAvoid(true)
+      setShake(cardKey(card))
+      setHint(true)
       playSound('avoid')
     }
   }
@@ -92,8 +106,8 @@ export function PlayingTable() {
   )
 
   return (
-    <TableShell testId="playing-table" playable={playable} onCardClick={onCardClick} lastTrick={view.last_trick} localAvoid={localAvoid} extras={extras}>
-      <div className="absolute" style={{ left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }}>
+    <TableShell testId="playing-table" playable={playable} onCardClick={onCardClick} lastTrick={view.last_trick} localAvoid={localAvoid} extras={extras} shakeCard={shake}>
+      <div className="absolute max-sm:flex max-sm:flex-col" style={{ left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }}>
         <div data-testid="pot" className="grid grid-cols-3 grid-rows-3 gap-1 place-items-center">
           {[0, 1, 2, 3].map((rel) => {
             const seat = (mySeat + rel) % 4
@@ -106,9 +120,19 @@ export function PlayingTable() {
             )
           })}
         </div>
+        <div className="max-sm:order-first max-sm:mb-1">
         {mine && (
-          <p data-testid="your-turn" className="text-center mt-2 text-xs" style={{ color: '#22c55e', fontFamily: "'Cinzel', serif", letterSpacing: 2 }}>YOUR TURN</p>
+          <p data-testid="your-turn" className="text-center mt-2 text-xs whitespace-nowrap" style={{ color: '#22c55e', fontFamily: "'Cinzel', serif", letterSpacing: 2 }}>
+            {PLAY_TEXT.yourTurn}
+            {following && ledSuit !== null
+              ? <> - {PLAY_TEXT.play(SUIT_WORD[ledSuit])}<span data-testid="led-suit" style={{ color: SUIT_COLOR[ledSuit] }}> {SUIT_GLYPH[ledSuit]}</span></>
+              : <> - {PLAY_TEXT.anyCard}</>}
+          </p>
         )}
+        {hint && following && ledSuit !== null && (
+          <p data-testid="follow-hint" role="status" className="text-center mt-1 text-xs" style={{ color: '#fca5a5' }}>{PLAY_TEXT.mustFollow(SUIT_WORD[ledSuit])}</p>
+        )}
+        </div>
       </div>
     </TableShell>
   )

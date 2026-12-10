@@ -1,30 +1,27 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect } from "react";
 import { toast } from "sonner";
-import { Calendar, MessageCircle, Send, Clock, Copy, Check } from "lucide-react";
+import { Clock, Copy, Check, Share2 } from "lucide-react";
 import { useRoomStore } from "../store/roomStore";
-import { LastTrickEmpty } from "./LastTrickEmpty";
-import { playersFromRoom } from "../lib/tableHelpers";
 import { useTableStore } from "../store/tableStore";
-import { PlayerAvatar } from "./game/PlayerAvatar";
-import { ChatPanel } from "./ChatPanel";
+import { TableShell } from "./TableShell";
 import { StartNowButton, WaitingForHost } from "./StartNowButton";
-import { DEFAULT_AVATAR_URL } from "../lib/avatars";
 import { BRAND_NAME } from "../config/brand";
+import { INVITE_TEXT } from "../config/inviteText";
 import { useCopy } from "../lib/clipboard";
 
+/**
+ * Host's waiting room: the common table frame (seats, round pill) with one invite card under the seats.
+ * One main button (Start now with bots), one secondary (Copy link, or Share where the device has it).
+ * A public room has no code (the server only makes one for private rooms), so the code row only exists with a code.
+ */
 export function InviteTable() {
-  const room = useTableStore((s) => s.room);
-  const players = useMemo(() => playersFromRoom(room), [room]);
-
-  const [gameTime, setGameTime] = useState(0);
   const { status: codeStatus, copy: copyCode } = useCopy();
   const { status: linkStatus, copy: copyLink } = useCopy();
-  const codeCopied = codeStatus === "copied";
-  const copied = linkStatus === "copied";
   const [countdown, setCountdown] = useState(60);
 
   const storeInviteCode = useRoomStore((s) => s.inviteCode);
-  const gameCode = storeInviteCode ?? "---";
+  const roomCode = useTableStore((s) => s.room?.invite_code ?? null);
+  const code = roomCode ?? storeInviteCode;
   const roomId = useRoomStore((s) => s.roomId);
 
   const canShare = typeof navigator.share === "function";
@@ -32,25 +29,9 @@ export function InviteTable() {
   const shareText = `Join my ${BRAND_NAME} game: ${joinUrl}`;
 
   useEffect(() => {
-    const t = setInterval(() => setGameTime((p) => p + 1), 1000);
-    return () => clearInterval(t);
-  }, []);
-
-  useEffect(() => {
     const t = setInterval(() => setCountdown((p) => Math.max(0, p - 1)), 1000);
     return () => clearInterval(t);
   }, []);
-
-  const formatTime = (s: number) =>
-    `${Math.floor(s / 60).toString().padStart(2, "0")}:${(s % 60).toString().padStart(2, "0")}`;
-
-  const handleCopyCode = () => {
-    void copyCode(gameCode);
-  };
-
-  async function handleCopyLink() {
-    await copyLink(joinUrl);
-  }
 
   async function handleInvite() {
     try {
@@ -62,114 +43,42 @@ export function InviteTable() {
     }
   }
 
-  return (
-    <div className="w-full h-full relative overflow-hidden select-none" style={{ background: "radial-gradient(ellipse at center, #2d5a27 0%, #1a3a15 50%, #0f1f0d 100%)" }}>
-      <div className="absolute inset-0 opacity-15" style={{ backgroundImage: "repeating-conic-gradient(#1a3a15 0% 25%, transparent 0% 50%)", backgroundSize: "4px 4px" }} />
+  const urgent = countdown <= 10;
+  const secondary = { background: "rgba(255,255,255,0.08)", border: "1px solid #555", color: "#e4e4e7", fontFamily: "'Cinzel', serif", fontWeight: 600 } as const;
 
-      {/* Top Bar */}
-      <div className="relative z-10 flex items-center justify-center gap-4 pt-2 md:pt-3">
-        <div className="px-3 py-1 md:px-4 md:py-1.5 rounded-lg flex items-center gap-2" style={{ background: "rgba(26,26,26,0.7)", border: "1px solid #333" }}>
-          <Calendar className="w-4 h-4 md:w-5 md:h-5" style={{ color: "#22c55e" }} />
-          <span className="text-xs sm:text-sm md:text-base" style={{ color: "#e4e4e7", fontFamily: "'Cinzel', serif" }}>Round 1</span>
-        </div>
-
-        {/* Bots join countdown */}
-        <div className="px-3 py-1 md:px-4 md:py-1.5 rounded-lg flex items-center gap-2" style={{ background: countdown <= 10 ? "rgba(239,68,68,0.2)" : "rgba(26,26,26,0.7)", border: `1px solid ${countdown <= 10 ? "#ef4444" : "#333"}` }}>
-          <Clock className="w-4 h-4 md:w-5 md:h-5" style={{ color: countdown <= 10 ? "#ef4444" : "#eab308" }} />
-          <span className="text-xs sm:text-sm md:text-base" style={{ color: countdown <= 10 ? "#ef4444" : "#e4e4e7", fontFamily: "'Cinzel', serif", fontWeight: countdown <= 10 ? 700 : 400 }}>
-            {countdown}s
-          </span>
-        </div>
-      </div>
-
-      {/* Last Trick */}
-      <div className="absolute top-2 right-2 sm:right-4 z-10">
-        <div className="rounded-lg md:rounded-xl p-1.5 sm:p-2 md:p-3" style={{ background: "rgba(26,26,26,0.8)", border: "1px solid #333" }}>
-          <p className="text-[8px] sm:text-[10px] md:text-xs" style={{ color: "#22c55e", textAlign: "center", letterSpacing: 2, fontFamily: "'Cinzel', serif" }}>LAST TRICK</p>
-          <LastTrickEmpty />
-        </div>
-      </div>
-
-      {/* Game Area */}
-      <div className="relative z-10 flex items-center justify-center" style={{ height: "calc(100% - 160px)" }}>
-        {/* Players */}
-        {players.length === 4 && <>
-          <div className="absolute top-1 sm:top-2 md:top-4 left-1/2 -translate-x-1/2">
-            <PlayerAvatar avatarUrl={DEFAULT_AVATAR_URL} name={players[1].name} score={players[1].score} bidState="waiting" isWaiting={!players[1].hasJoined} />
-          </div>
-          <div className="absolute left-4 sm:left-8 md:left-16 lg:left-24 xl:left-32 top-[12%] sm:top-[14%] md:top-[16%]">
-            <PlayerAvatar avatarUrl={DEFAULT_AVATAR_URL} name={players[0].name} score={players[0].score} bidState="waiting" isWaiting={!players[0].hasJoined} />
-          </div>
-          <div className="absolute right-4 sm:right-8 md:right-16 lg:right-24 xl:right-32 top-[30%] sm:top-[32%] md:top-[35%]">
-            <PlayerAvatar avatarUrl={DEFAULT_AVATAR_URL} name={players[2].name} score={players[2].score} bidState="waiting" isWaiting={!players[2].hasJoined} />
-          </div>
-          <div className="absolute left-6 sm:left-12 md:left-20 lg:left-32 xl:left-40 bottom-[100px] sm:bottom-[120px] md:bottom-[140px] lg:bottom-[160px]">
-            <PlayerAvatar avatarUrl={DEFAULT_AVATAR_URL} name={players[3].name} score={players[3].score} bidState="waiting" isWaiting={!players[3].hasJoined} />
-          </div>
-        </>}
-
-        {/* Center - Invite State */}
-        <div className="relative" style={{ width: "min(90vw, 380px)" }}>
-          {/* Score Display */}
-          <div className="text-center mb-3" style={{ color: "#e4e4e7", fontSize: "clamp(16px, 1.5vw, 22px)" }}>
-            - (0)
-          </div>
-
-          {/* Main Modal */}
-          <div className="rounded-xl overflow-hidden" style={{ background: "rgba(26,26,26,0.98)", border: "2px solid #333", boxShadow: "0 20px 60px rgba(0,0,0,0.7)" }}>
-            {/* Title + invite code */}
-            <div className="px-4 py-3 sm:px-5 sm:py-4" style={{ borderBottom: "1px solid #333" }}>
-              <h2 className="text-base sm:text-lg md:text-xl" style={{ color: "#fff", fontFamily: "'Cinzel', serif", fontWeight: 600 }}>Invite Friends</h2>
-              <div className="flex items-center gap-2 mt-2">
-                <span style={{ fontFamily: "monospace", fontSize: 16, fontWeight: 700, color: "#eab308", letterSpacing: 3, background: "rgba(0,0,0,0.4)", padding: "4px 10px", borderRadius: 6, border: "1px solid #444" }}>{gameCode}</span>
-                <button onClick={handleCopyCode} className="flex items-center gap-1 px-2 py-1 rounded" style={{ background: codeCopied ? "rgba(34,197,94,0.2)" : "rgba(234,179,8,0.15)", border: `1px solid ${codeCopied ? "#22c55e" : "#eab308"}`, color: codeCopied ? "#22c55e" : "#eab308", fontSize: 11 }}>
-                  {codeCopied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                  {codeCopied ? "Copied!" : codeStatus === "manual" ? "Select the code" : "Copy"}
-                </button>
-              </div>
-            </div>
-
-            {/* Waiting for players */}
-            <div className="px-3 py-4 sm:px-4 text-center" style={{ color: "#666", fontSize: 13, fontFamily: "'Cinzel', serif" }}>
-              Waiting for players to join...
-            </div>
-
-            <div className="px-3 sm:px-4 flex flex-col items-center"><StartNowButton /><WaitingForHost /></div>
-
-            {/* Send Invite / Copy Link buttons */}
-            <div className="px-3 pb-3 sm:px-4 sm:pb-4 pt-2 flex flex-col gap-2">
-              {canShare && (
-                <button onClick={handleInvite} className="w-full py-3 sm:py-3.5 md:py-4 rounded-lg flex items-center justify-center gap-3 transition-all" style={{ background: "linear-gradient(135deg, #22c55e, #16a34a)", border: "none" }}>
-                  <span className="text-sm sm:text-base md:text-lg" style={{ color: "#fff", fontFamily: "'Cinzel', serif", fontWeight: 600 }}>Invite via apps</span>
-                  <div className="flex gap-2">
-                    <div className="w-6 h-6 sm:w-7 sm:h-7 md:w-8 md:h-8 rounded-full flex items-center justify-center" style={{ background: "#25D366" }}>
-                      <MessageCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4" style={{ color: "#fff", fill: "#fff" }} />
-                    </div>
-                    <div className="w-6 h-6 sm:w-7 sm:h-7 md:w-8 md:h-8 rounded-full flex items-center justify-center" style={{ background: "#0088cc" }}>
-                      <Send className="w-3.5 h-3.5 sm:w-4 sm:h-4" style={{ color: "#fff", fill: "#fff" }} />
-                    </div>
-                    <div className="w-6 h-6 sm:w-7 sm:h-7 md:w-8 md:h-8 rounded-full flex items-center justify-center" style={{ background: "linear-gradient(135deg, #00B2FF, #006AFF)" }}>
-                      <MessageCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4" style={{ color: "#fff", fill: "#fff" }} />
-                    </div>
-                  </div>
-                </button>
-              )}
-              <button onClick={handleCopyLink} className="w-full py-3 sm:py-3.5 md:py-4 rounded-lg flex items-center justify-center gap-3 transition-all" style={{ background: "linear-gradient(135deg, #22c55e, #16a34a)", border: "none" }}>
-                <span className="text-sm sm:text-base md:text-lg" style={{ color: "#fff", fontFamily: "'Cinzel', serif", fontWeight: 600 }}>{copied ? "Copied!" : linkStatus === "manual" ? "Select the link" : "Copy link"}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* No hand during lobby — cards are dealt when game starts */}
-      <div className="relative z-10 flex items-end justify-center pb-4">
-        <p style={{ color: "rgba(255,255,255,0.2)", fontSize: 12, fontFamily: "'Cinzel', serif", letterSpacing: 2 }}>
-          CARDS DEALT WHEN GAME STARTS
-        </p>
-      </div>
-
-      <ChatPanel playerCount={4} viewerCount={0} elapsedTime={formatTime(gameTime)} />
+  const countdownPill = (
+    <div className="absolute top-2 md:top-3 left-[calc(50%+56px)] md:left-[calc(50%+72px)] z-10 px-3 py-1 md:px-4 md:py-1.5 rounded-lg flex items-center gap-2" style={{ background: urgent ? "rgba(239,68,68,0.2)" : "rgba(26,26,26,0.7)", border: `1px solid ${urgent ? "#ef4444" : "#333"}` }}>
+      <Clock className="w-4 h-4 md:w-5 md:h-5" style={{ color: urgent ? "#ef4444" : "#eab308" }} />
+      <span className="text-xs sm:text-sm md:text-base" style={{ color: urgent ? "#ef4444" : "#e4e4e7", fontFamily: "'Cinzel', serif", fontWeight: urgent ? 700 : 400 }}>{countdown}s</span>
     </div>
+  );
+
+  return (
+    <TableShell testId="invite-table" showHand={false} roundLabel="Round 1" chat={false} popup={false} extras={countdownPill}>
+      <div className="max-sm:self-end max-sm:mb-10 w-[min(92vw,340px)] rounded-xl p-3 sm:p-4 flex flex-col gap-2" style={{ background: "rgba(26,26,26,0.97)", border: "2px solid #333", boxShadow: "0 20px 60px rgba(0,0,0,0.7)" }}>
+        <h2 className="text-base sm:text-lg" style={{ color: "#fff", fontFamily: "'Cinzel', serif", fontWeight: 600 }}>{INVITE_TEXT.title}</h2>
+        {code !== null && (
+          <div data-testid="invite-code-row" className="flex items-center gap-2">
+            <span data-testid="invite-code" style={{ fontFamily: "monospace", fontSize: 16, fontWeight: 700, color: "#eab308", letterSpacing: 3, background: "rgba(0,0,0,0.4)", padding: "4px 10px", borderRadius: 6, border: "1px solid #444" }}>{code}</span>
+            <button onClick={() => void copyCode(code)} className="flex items-center gap-1 px-2 rounded min-h-[32px]" style={{ background: codeStatus === "copied" ? "rgba(34,197,94,0.2)" : "rgba(234,179,8,0.15)", border: `1px solid ${codeStatus === "copied" ? "#22c55e" : "#eab308"}`, color: codeStatus === "copied" ? "#22c55e" : "#eab308", fontSize: 12 }}>
+              {codeStatus === "copied" ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+              {codeStatus === "copied" ? "Copied!" : codeStatus === "manual" ? "Select the code" : "Copy"}
+            </button>
+          </div>
+        )}
+        <p className="text-center" style={{ color: "#888", fontSize: 13, fontFamily: "'Cinzel', serif" }}>Waiting for players to join...</p>
+        <div className="flex flex-col items-center"><StartNowButton /><WaitingForHost /></div>
+        <div className="flex gap-2">
+          <button onClick={() => void copyLink(joinUrl)} className="flex-1 min-h-[44px] rounded-lg text-sm" style={secondary}>
+            {linkStatus === "copied" ? "Copied!" : linkStatus === "manual" ? "Select the link" : "Copy link"}
+          </button>
+          {canShare && (
+            <button onClick={() => void handleInvite()} className="flex-1 min-h-[44px] rounded-lg text-sm flex items-center justify-center gap-2" style={secondary}>
+              <Share2 className="w-4 h-4" /> Share
+            </button>
+          )}
+        </div>
+      </div>
+    </TableShell>
   );
 }

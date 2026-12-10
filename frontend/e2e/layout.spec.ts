@@ -76,6 +76,8 @@ async function checkPicker(page: Page): Promise<void> {
 
 /** The LAST TRICK box stays clear of the across seat and the round pill (R7). */
 async function checkLastTrickBox(page: Page): Promise<void> {
+  // The box only exists once a trick has been won; before that nothing sits over the seats.
+  if ((await page.getByTestId('last-trick-box').count()) === 0) return
   const lt = await box(page, 'last-trick-box')
   expect(intersects(lt, await box(page, 'seat-2')), 'last trick overlaps seat-2').toBe(false)
   expect(intersects(lt, await box(page, 'round-pill')), 'last trick overlaps the round pill').toBe(false)
@@ -185,8 +187,8 @@ for (const vp of [{ width: 375, height: 667 }, { width: 768, height: 800 }, { wi
         await assertHittable(p, 'bid-pass')
       }
       const four = await p.getByTestId('last-trick-card').count()
-      if (await p.getByTestId('last-trick-empty').isVisible()) {
-        expect(four, 'no face-up cards while the placeholder shows').toBe(0)
+      if ((await p.getByTestId('last-trick-box').count()) === 0) {
+        expect(four, 'no face-up cards without the box').toBe(0)
         done.sawEmpty = true
       } else if (four > 0) {
         expect(four).toBe(4)
@@ -217,7 +219,7 @@ for (const vp of [{ width: 375, height: 667 }, { width: 768, height: 800 }, { wi
     }
 
     expect(done.dealt).toBe(true)
-    expect(done.sawEmpty, 'placeholder seen before the first trick').toBe(true)
+    expect(done.sawEmpty, 'no LAST TRICK box before the first trick').toBe(true)
     expect(done.playing, `a played round within ${MAX_ROUNDS} rounds`).toBe(true)
     expect(done.sawFour, 'a won trick shows four face-up cards').toBe(true)
   })

@@ -30,6 +30,22 @@ describe('PlayingTable', () => {
     expect(t.sent).toEqual([{ type: 'Act', payload: { action: play(spadeAce) } }])
   })
 
+  it('must follow: the label names the led suit and a tap on an illegal card shakes it and says why', async () => {
+    const led = makeView(playing(0), [play(heartTwo)], { trump: 'Spades', current_trick: [{ seat: 3, card: { suit: 'Hearts', rank: 'Nine' } }] })
+    await seedTable(led, makeRoom('InProgress'))
+    render(<PlayingTable />)
+    expect(screen.getByTestId('your-turn').textContent).toContain('play a heart')
+    fireEvent.click(screen.getByTestId('hand-card-Spades-Ace').firstElementChild as HTMLElement)
+    expect(screen.getByTestId('follow-hint').textContent).toBe('You must follow hearts.')
+    expect(screen.getByTestId('hand-card-Spades-Ace').className).toContain('card-shake')
+  })
+
+  it('cannot follow: the label says play any card', async () => {
+    await seedTable(makeView(playing(0), [play(spadeAce), play(heartTwo)], { trump: 'Spades', current_trick: [{ seat: 3, card: { suit: 'Clubs', rank: 'Nine' } }] }), makeRoom('InProgress'))
+    render(<PlayingTable />)
+    expect(screen.getByTestId('your-turn').textContent).toContain('play any card')
+  })
+
   it('an illegal card shows only the Avoid hint and sends nothing', async () => {
     const t = await seedTable(makeView(playing(0), [play(spadeAce)], { trump: 'Hearts' }), makeRoom('InProgress'))
     render(<PlayingTable />)
@@ -84,5 +100,17 @@ describe('PlayingTable', () => {
     render(<PlayingTable />)
     expect(screen.getByTestId('trump-symbol').textContent).toBe('☀')
     expect(screen.getByTestId('trump-balance').textContent).toBe('−3')
+  })
+})
+
+describe('SamehTheBot is named in full', () => {
+  it('seat label and score widget do not truncate his name at phone width', async () => {
+    const room = { ...makeRoom('InProgress'), seats: [{ Human: { user_id: 'u0', username: 'Ann', connected: true } }, 'SamehTheBot', 'Bot', 'Bot'] as never }
+    await seedTable(makeView(playing(0), [play(spadeAce)], { trump: 'Hearts' }), room)
+    render(<PlayingTable />)
+    const seat = within(screen.getByTestId('seat-1')).getByText('SamehTheBot')
+    expect(seat.className).toContain('max-w-[104px]')
+    const cell = within(screen.getByTestId('score-widget-row-1')).getByText('SamehTheBot')
+    expect(cell.style.maxWidth).toBe('92px')
   })
 })

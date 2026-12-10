@@ -31,7 +31,7 @@ export function makeView(phase: Phase, legal: Action[] = [], over: Partial<Playe
 export function makeRoom(status: RoomStateMsg['status']): RoomStateMsg {
   return {
     room_id: 'r1', status, private: false, invite_code: null, turn_seconds: 10, starts_in_ms: null,
-    seats: [{ Human: { user_id: 'u0', username: 'Ann', connected: true } }, 'Bot', 'Bot', 'Bot'],
+    seats: [{ Human: { user_id: 'u0', username: 'Ann', connected: true } }, 'SamehTheBot', 'Bot', 'Bot'],
   }
 }
 

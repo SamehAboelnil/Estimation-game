@@ -2,6 +2,7 @@ import type { Action } from '../types/generated/Action'
 import type { ClientMsg } from '../types/generated/ClientMsg'
 import type { Event } from '../types/generated/Event'
 import type { PlayerView } from '../types/generated/PlayerView'
+import type { SeatOccupant } from '../types/generated/SeatOccupant'
 import type { RoomStatus } from '../types/generated/RoomStatus'
 import type { ServerMsg } from '../types/generated/ServerMsg'
 
@@ -13,6 +14,8 @@ export interface Engine {
   toAct(): number | null
   safeAction(seat: number): Action | null
   botAction(seat: number): Action | null
+  /** The seat played by SamehTheBot (D45). */
+  samehSeat(): number
 }
 
 /** Injectable timer source (a fake queue in tests). */
@@ -131,9 +134,7 @@ export class LocalHost {
         status,
         seats: [
           { Human: { user_id: LOCAL_ID, username: this.o.username, connected: true } },
-          'Bot',
-          'Bot',
-          'Bot',
+          ...[1, 2, 3].map((s): SeatOccupant => (s === this.o.engine.samehSeat() ? 'SamehTheBot' : 'Bot')),
         ],
         private: true,
         invite_code: null,

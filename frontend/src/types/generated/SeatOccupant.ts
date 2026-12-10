@@ -15,4 +15,4 @@ username: string,
 /**
  * Whether a connection is attached.
  */
-connected: boolean, } } | "Bot";
+connected: boolean, } } | "Bot" | "SamehTheBot";

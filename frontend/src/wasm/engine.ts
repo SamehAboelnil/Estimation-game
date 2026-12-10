@@ -97,7 +97,12 @@ export class WasmEngine {
     return s === undefined ? null : parseJson<Action>(s)
   }
 
-  /** The Expert bot's action for `seat`, or null. */
+  /** The seat played by SamehTheBot (D45). */
+  samehSeat(): number {
+    return this.game.sameh_seat()
+  }
+
+  /** The bot's action for `seat` (SamehTheBot's policy for his seat, Expert for the others), or null. */
   botAction(seat: number): Action | null {
     const s = this.game.bot_action(seat)
     return s === undefined ? null : parseJson<Action>(s)

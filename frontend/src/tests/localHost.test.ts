@@ -143,6 +143,21 @@ describe('LocalHost', () => {
     expect(count()).toBe(2)
   })
 
+  it('seats exactly one SamehTheBot, at samehSeat(), in every new game', () => {
+    for (let i = 0; i < 2; i++) {
+      const { host, out, engine } = make()
+      host.start()
+      const first = out[0]
+      expect(first?.type).toBe('RoomState')
+      if (first?.type !== 'RoomState') return
+      const seats = first.payload.seats
+      expect(seats.filter((s) => s === 'SamehTheBot')).toHaveLength(1)
+      expect(seats[engine.samehSeat()]).toBe('SamehTheBot')
+      expect(seats[0]).toMatchObject({ Human: { username: 'Me' } })
+      expect(seats.filter((s) => s === 'Bot')).toHaveLength(2)
+    }
+  })
+
   it('stops on Leave', () => {
     const { host, clock, out } = make()
     host.start()

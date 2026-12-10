@@ -13,3 +13,7 @@ thiserror = "1"
 [profile.wasm-release]
 inherits = "release"
 opt-level = "s"
+
+# Debug builds run SamehTheBot's search; unoptimized it is far slower than measured (D2).
+[profile.dev.package.game-core]
+opt-level = 2

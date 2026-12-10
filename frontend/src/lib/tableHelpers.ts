@@ -1,8 +1,7 @@
 import type { PlayerView } from '../types/generated/PlayerView'
 import type { RoomStateMsg } from '../types/generated/RoomStateMsg'
-import type { SeatOccupant } from '../types/generated/SeatOccupant'
 import type { Trump } from '../types/generated/Trump'
-import { botName } from './seatLabels'
+import { occupantName } from './seatLabels'
 
 export interface TablePlayer {
   name: string
@@ -35,12 +34,6 @@ const TRUMP_TO_SUIT: Record<Trump, AvatarSuit> = {
 /** Maps a server trump to the avatar suit name. */
 export function trumpToSuit(t: Trump): AvatarSuit {
   return TRUMP_TO_SUIT[t]
-}
-
-function occupantName(o: SeatOccupant | undefined, seat: number): string {
-  if (o === undefined || o === 'Empty') return ''
-  if (o === 'Bot') return botName(seat)
-  return o.Human.username || `Player ${seat + 1}`
 }
 
 /** Lobby players from the room snapshot (pre-game). Always 4 entries. */

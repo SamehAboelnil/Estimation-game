@@ -1,5 +1,5 @@
 //! The room actor task (AD3, AD21): lobby lifecycle and the game loop.
-use super::bot::bot_action;
+use super::bot::{bot_action, sameh_action};
 use super::log::{ActBy, LogEntry, LogRecord, LOG_VERSION};
 use super::{
     turn_duration, Conn, FinishedGame, JoinError, RoomCmd, RoomConfig, RoomDeps, RoomSummary,
@@ -67,6 +67,8 @@ enum Occupant {
     Empty,
     Human(SeatUser),
     Bot,
+    /// SamehTheBot (D45): at most one per room.
+    Sameh,
 }
 
 pub(super) struct Actor {
@@ -509,6 +511,7 @@ impl Actor {
         let by = if kind == TurnKind::Bot { ActBy::Bot } else { ActBy::Safe };
         let chosen = match kind {
             TurnKind::Deadline | TurnKind::Safe => game.safe_action(seat),
+            TurnKind::Bot if matches!(self.seats[i], Occupant::Sameh) => sameh_action(game, seat),
             TurnKind::Bot => match self.bot_rngs.get_mut(i) {
                 Some(rng) => bot_action(game, seat, rng),
                 None => None,
@@ -575,6 +578,12 @@ impl Actor {
                             left_early: self.left_early[i],
                         }
                     }
+                    Occupant::Sameh => SeatRecord {
+                        seat,
+                        user_id: None,
+                        username: game_core::ai::sameh::NAME.to_string(),
+                        left_early: false,
+                    },
                     _ => SeatRecord { seat, user_id: None, username: "Bot".to_string(), left_early: false },
                 })
             })
@@ -596,9 +605,11 @@ impl Actor {
                 if self.status != RoomStatus::Waiting {
                     return;
                 }
+                let mut has_sameh = self.seats.iter().any(|o| matches!(o, Occupant::Sameh));
                 for s in self.seats.iter_mut() {
                     if matches!(s, Occupant::Empty) {
-                        *s = Occupant::Bot;
+                        *s = if has_sameh { Occupant::Bot } else { Occupant::Sameh };
+                        has_sameh = true;
                     }
                 }
                 self.lobby_changed();
@@ -699,6 +710,7 @@ impl Actor {
                 .map(|o| match o {
                     Occupant::Empty => SeatOccupant::Empty,
                     Occupant::Bot => SeatOccupant::Bot,
+                    Occupant::Sameh => SeatOccupant::SamehTheBot,
                     Occupant::Human(u) => SeatOccupant::Human {
                         user_id: u.user_id,
                         username: u.username.clone(),
@@ -1007,7 +1019,7 @@ mod tests {
         let rs = last_room_state(&msgs).expect("rs");
         assert_eq!(rs.status, RoomStatus::Starting);
         assert!(matches!(rs.seats[0], SeatOccupant::Human { .. }));
-        assert!(rs.seats[1..].iter().all(|s| *s == SeatOccupant::Bot));
+        assert_eq!(rs.seats[1..], [SeatOccupant::SamehTheBot, SeatOccupant::Bot, SeatOccupant::Bot]);
     }
 
     #[tokio::test(start_paused = true)]
@@ -1373,6 +1385,8 @@ mod tests {
         assert_eq!(g.seats.len(), 4);
         assert_eq!(g.seats[0].user_id, Some(a.user_id));
         assert!(g.seats[1..].iter().all(|s| s.user_id.is_none()));
+        assert_eq!(g.seats[1].username, "SamehTheBot");
+        assert!(g.seats[2..].iter().all(|s| s.username == "Bot"));
         assert!(!g.seats[0].left_early, "a dropped human is not an early leaver");
         assert_eq!(g.result.scores.len(), 4);
         assert!(rec.try_recv().is_err());
@@ -1428,6 +1442,108 @@ mod tests {
         say(&a, PhraseId::Oops).await.expect("send");
         settle().await;
         assert_eq!(phrases(drain(&mut rx_b)), vec![(0, PhraseId::Oops)]);
+    }
+
+    // ---- SamehTheBot seating (D45, AD51) ----
+
+    fn sameh_count(rs: &crate::ws::protocol::RoomStateMsg) -> usize {
+        rs.seats.iter().filter(|s| **s == SeatOccupant::SamehTheBot).count()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn solo_creator_gets_one_sameh_then_bots() {
+        let a = user("a");
+        let f = room(&a, timings()).await;
+        let (_, mut rx) = connect(&f, &a, 1).await;
+        tokio::time::sleep(Duration::from_secs(61)).await;
+        let msgs = drain(&mut rx);
+        let rs = last_room_state(&msgs).expect("rs");
+        assert!(matches!(rs.seats[0], SeatOccupant::Human { .. }));
+        assert_eq!(rs.seats[1..], [SeatOccupant::SamehTheBot, SeatOccupant::Bot, SeatOccupant::Bot]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn three_humans_get_exactly_one_sameh() {
+        let (a, b, c) = (user("a"), user("b"), user("c"));
+        let f = room(&a, timings()).await;
+        let (_, mut rx) = connect(&f, &a, 1).await;
+        join(&f, &b).await.expect("join");
+        join(&f, &c).await.expect("join");
+        tokio::time::sleep(Duration::from_secs(61)).await;
+        let msgs = drain(&mut rx);
+        let rs = last_room_state(&msgs).expect("rs");
+        assert_eq!(sameh_count(rs), 1);
+        assert_eq!(rs.seats[3], SeatOccupant::SamehTheBot);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn four_humans_get_no_sameh() {
+        let users: Vec<SeatUser> = (0..4).map(|i| user(&format!("u{i}"))).collect();
+        let f = room(&users[0], timings()).await;
+        let (_, mut rx) = connect(&f, &users[0], 1).await;
+        for u in &users[1..] {
+            join(&f, u).await.expect("join");
+        }
+        tokio::time::sleep(Duration::from_secs(70)).await;
+        let msgs = drain(&mut rx);
+        let rs = last_room_state(&msgs).expect("rs");
+        assert_eq!(rs.status, RoomStatus::InProgress);
+        assert_eq!(sameh_count(rs), 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn leave_after_fill_and_refill_still_one_sameh() {
+        let (a, b) = (user("a"), user("b"));
+        let f = room(&a, timings()).await;
+        let (_, mut rx) = connect(&f, &a, 1).await;
+        join(&f, &b).await.expect("join");
+        tokio::time::sleep(Duration::from_secs(61)).await;
+        let msgs = drain(&mut rx);
+        let rs = last_room_state(&msgs).expect("rs");
+        assert_eq!(rs.status, RoomStatus::Starting);
+        assert_eq!(sameh_count(rs), 1);
+        leave(&f, &b).await.expect("leave");
+        settle().await;
+        let msgs = drain(&mut rx);
+        let rs = last_room_state(&msgs).expect("rs");
+        assert_eq!(rs.status, RoomStatus::Waiting);
+        assert_eq!(rs.seats[1], SeatOccupant::Empty);
+        assert_eq!(sameh_count(rs), 1);
+        tokio::time::sleep(Duration::from_secs(61)).await;
+        let msgs = drain(&mut rx);
+        let rs = last_room_state(&msgs).expect("rs");
+        assert_eq!(sameh_count(rs), 1, "the refill must not add a second one");
+        assert_eq!(rs.seats[1], SeatOccupant::Bot);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn dropped_human_and_leaver_stay_human_on_the_wire() {
+        let mut t = table().await;
+        at(t.t0, 1000).await;
+        t.f.handle.tx.send(RoomCmd::Disconnect { user_id: t.users[1].user_id, conn_id: 1 }).await.expect("send");
+        t.f.handle
+            .tx
+            .send(RoomCmd::Client { user_id: t.users[2].user_id, msg: ClientMsg::Leave })
+            .await
+            .expect("send");
+        settle().await;
+        tokio::time::sleep(Duration::from_secs(62)).await;
+        assert_eq!(controllers(&t.f).await[1], "Bot");
+        assert_eq!(controllers(&t.f).await[2], "Bot");
+        let msgs = drain(&mut t.rxs[0]);
+        let rs = last_room_state(&msgs).expect("rs");
+        assert!(matches!(rs.seats[1], SeatOccupant::Human { .. }));
+        assert!(matches!(rs.seats[2], SeatOccupant::Human { .. }));
+        assert_eq!(sameh_count(rs), 0);
+    }
+
+    #[test]
+    fn sameh_action_is_legal_and_deterministic() {
+        let g = game_core::Game::new(game_core::GameConfig::default(), [3; 32]);
+        let s = g.to_act().expect("seat");
+        let a = super::super::bot::sameh_action(&g, s).expect("action");
+        assert!(g.legal_actions(s).contains(&a));
+        assert_eq!(super::super::bot::sameh_action(&g, s), Some(a));
     }
 
     // ---- M4-T1: controllers, deadlines, takeover ----

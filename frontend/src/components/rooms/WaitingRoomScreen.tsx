@@ -4,11 +4,12 @@ import type { SeatOccupant } from '../../types/generated/SeatOccupant'
 import { ChatPanel } from '../ChatPanel'
 import { useStartCountdown } from '../../hooks/useStartCountdown'
 import { useCopy } from '../../lib/clipboard'
+import { SAMEH_LABEL } from '../../lib/seatLabels'
 
 /** 2×2 grid slot card showing a single player position. */
 function SlotCard({ slot, isMe, isHost }: { slot: SeatOccupant; isMe: boolean; isHost: boolean }) {
   const isEmpty = slot === 'Empty'
-  const isBot   = slot === 'Bot'
+  const isBot   = slot === 'Bot' || slot === 'SamehTheBot'
 
   const bg = isEmpty
     ? 'rgba(255,255,255,0.05)'
@@ -40,7 +41,7 @@ function SlotCard({ slot, isMe, isHost }: { slot: SeatOccupant; isMe: boolean; i
       ) : isBot ? (
         <>
           <div style={{ fontSize: 28 }}>🤖</div>
-          <div style={{ fontSize: 10, color: '#c9a84c', letterSpacing: 1 }}>BOT</div>
+          <div style={{ fontSize: 10, color: '#c9a84c', letterSpacing: 1 }}>{slot === 'SamehTheBot' ? SAMEH_LABEL : 'BOT'}</div>
         </>
       ) : (
         <>

@@ -116,6 +116,8 @@ pub enum SeatOccupant {
     },
     /// A bot.
     Bot,
+    /// The bot named SamehTheBot (D45).
+    SamehTheBot,
 }
 
 /// Lobby snapshot.

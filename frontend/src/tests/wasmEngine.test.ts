@@ -45,6 +45,7 @@ describe('WasmEngine', () => {
     expect(e.toAct()).toBe(1)
     expect(e.safeAction(0)).toBeNull()
     expect(e.botAction(1)).not.toBeNull()
+    expect(e.samehSeat()).toBe(1)
     try {
       e.apply(0, { type: 'Pass' })
       expect.unreachable()

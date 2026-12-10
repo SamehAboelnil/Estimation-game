@@ -6,7 +6,7 @@ import type { Role } from '../types/generated/Role'
 import type { RoomStateMsg } from '../types/generated/RoomStateMsg'
 import type { RoundResult } from '../types/generated/RoundResult'
 import type { Seat } from '../types/generated/Seat'
-import { botName } from './seatLabels'
+import { occupantName } from './seatLabels'
 
 export type UiPhase =
   | 'connecting' | 'waiting' | 'starting' | 'preview' | 'dash' | 'auction'
@@ -69,10 +69,7 @@ export function balance(view: PlayerView): { over_under: OverUnder; n: number } 
 export function seatNames(room: RoomStateMsg | null): string[] {
   const out: string[] = []
   for (let i = 0; i < 4; i++) {
-    const o = room?.seats[i]
-    if (o === undefined || o === 'Empty') out.push('')
-    else if (o === 'Bot') out.push(botName(i))
-    else out.push(o.Human.username)
+    out.push(occupantName(room?.seats[i], i))
   }
   return out
 }

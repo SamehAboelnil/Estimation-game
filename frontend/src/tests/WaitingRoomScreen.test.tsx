@@ -48,6 +48,17 @@ describe('WaitingRoomScreen', () => {
     expect(screen.getAllByText('WAITING')).toHaveLength(1)
   })
 
+  it('labels the SamehTheBot slot with his name', async () => {
+    await seed()
+    render(<WaitingRoomScreen />)
+    const { act } = await import('@testing-library/react')
+    act(() => {
+      useTableStore.getState().ingest({ type: 'RoomState', payload: room({ seats: [{ Human: { user_id: 'u0', username: 'Host', connected: true } }, 'SamehTheBot', 'Bot', 'Bot'] }) })
+    })
+    expect(screen.getByText('SamehTheBot')).toBeTruthy()
+    expect(screen.getAllByText('BOT')).toHaveLength(2)
+  })
+
   it('shows GAME STARTING when the room status is Starting', async () => {
     await seed({ status: 'Starting', starts_in_ms: 3000 })
     render(<WaitingRoomScreen />)

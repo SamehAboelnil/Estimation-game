@@ -3,6 +3,7 @@ mod actor;
 pub mod bot;
 pub mod log;
 pub mod recorder;
+pub mod sameh_history;
 
 use crate::ws::protocol::{ClientMsg, RoomStatus, ServerMsg};
 use chrono::{DateTime, Utc};
@@ -149,6 +150,8 @@ pub struct RoomDeps {
     pub seeds: SeedSource,
     /// Finished games go here.
     pub recorder: mpsc::UnboundedSender<FinishedGame>,
+    /// SamehTheBot's game records (G3); `None` = off.
+    pub sameh_history: Option<mpsc::UnboundedSender<game_core::ai::sameh_record::GameRecord>>,
     /// Action log writer (AD29); server-only, never sent to clients.
     pub log: log::LogSender,
 }

@@ -118,6 +118,7 @@ fn deps(state: &AppState) -> RoomDeps {
         timings: state.timings,
         seeds: SeedSource::Os,
         recorder: state.recorder.clone(),
+        sameh_history: state.sameh_history.clone(),
         log: state.log.clone(),
     }
 }

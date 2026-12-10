@@ -11,6 +11,7 @@ use crate::ws::protocol::{
     ViewMsg,
 };
 use chrono::{DateTime, Utc};
+use game_core::ai::sameh_record::{GameRecord, Source};
 use game_core::{Action, Event, Game, GameConfig, GameError, Phase, Seat};
 use rand::SeedableRng;
 use rand_chacha::ChaCha20Rng;
@@ -95,6 +96,8 @@ pub(super) struct Actor {
     autopilot_reported: i64,
     /// True once `run` counted this room in `game_rooms_active`.
     counted: bool,
+    /// SamehTheBot's record of this game and his seat (G3); `None` when history is off.
+    sameh_rec: Option<(Seat, GameRecord)>,
 }
 
 /// Zeroes this room's share of the gauges and counts an abandoned game when the actor ends.
@@ -152,6 +155,7 @@ impl Actor {
             left: [false; 4],
             autopilot_reported: 0,
             counted: false,
+            sameh_rec: None,
         };
         (actor, summary_rx)
     }
@@ -444,6 +448,7 @@ impl Actor {
     /// Sends every connected seat its own view plus the public `events`, then finishes
     /// the game or schedules the next timed step.
     fn after_change(&mut self, events: Vec<Event>) {
+        self.record_sameh_round();
         if self.game.as_ref().is_some_and(|g| g.phase() == Phase::GameOver) {
             self.send_views(&events);
             self.finish();
@@ -540,6 +545,35 @@ impl Actor {
         }
     }
 
+    /// A fresh record when history is on and a seat is SamehTheBot (id is random, never the room id).
+    fn new_sameh_record(&self) -> Option<(Seat, GameRecord)> {
+        self.deps.sameh_history.as_ref()?;
+        let i = self.seats.iter().position(|o| matches!(o, Occupant::Sameh))?;
+        let seat = Seat::new(i as u8)?;
+        let rec = GameRecord::new(
+            Uuid::new_v4().to_string(),
+            Utc::now().to_rfc3339(),
+            Source::Online,
+            game_core::ai::sameh::POLICY,
+            false,
+            seat,
+        );
+        Some((seat, rec))
+    }
+
+    /// Adds the round that just ended to his record (a no-op in any other phase).
+    fn record_sameh_round(&mut self) {
+        let (Some(game), Some((seat, rec))) = (self.game.as_ref(), self.sameh_rec.as_mut()) else { return };
+        rec.add_round(&game.view(*seat), game.round_actions());
+    }
+
+    /// Hands the finished record to the history writer; a closed writer never stops the game.
+    fn send_sameh_record(&mut self) {
+        if let (Some((_, rec)), Some(tx)) = (self.sameh_rec.take(), self.deps.sameh_history.as_ref()) {
+            let _ = tx.send(rec);
+        }
+    }
+
     fn next_round(&mut self) {
         let seed = self.seeds.next();
         let Some(game) = self.game.as_mut() else { return };
@@ -563,6 +597,7 @@ impl Actor {
         self.status = RoomStatus::Finished;
         crate::metrics::game_finished();
         self.timer = None;
+        self.send_sameh_record();
         let seats = self
             .seats
             .iter()
@@ -663,6 +698,7 @@ impl Actor {
                 _ => Controller::Bot,
             };
         }
+        self.sameh_rec = self.new_sameh_record();
         self.game = Some(game);
         crate::metrics::game_started();
         self.status = RoomStatus::InProgress;
@@ -775,6 +811,7 @@ mod tests {
     use super::super::*;
     use super::super::log::{apply_entry, replay, ActBy, LogEntry, LogRecord};
     use game_core::Phase;
+    use game_core::ai::sameh_record::{GameRecord, Source};
     use crate::ws::protocol::{RoomStatus, SeatOccupant, ServerMsg};
     use std::time::Duration;
     use tokio::sync::mpsc::UnboundedReceiver;
@@ -817,6 +854,15 @@ mod tests {
         t: RoomTimings,
         seed: [u8; 32],
     ) -> (Fixture, UnboundedReceiver<FinishedGame>) {
+        room_full(creator, t, seed, None).await
+    }
+
+    async fn room_full(
+        creator: &SeatUser,
+        t: RoomTimings,
+        seed: [u8; 32],
+        sameh_history: Option<mpsc::UnboundedSender<GameRecord>>,
+    ) -> (Fixture, UnboundedReceiver<FinishedGame>) {
         let registry: Registry = Default::default();
         let (rec, rec_rx) = mpsc::unbounded_channel();
         let (log_tx, log_rx) = mpsc::unbounded_channel();
@@ -834,6 +880,7 @@ mod tests {
             timings: t,
             seeds: SeedSource::Fixed(seed),
             recorder: rec,
+            sameh_history,
             log: log_tx,
         };
         let handle = spawn_room(cfg, deps).await;
@@ -1544,6 +1591,77 @@ mod tests {
         let a = super::super::bot::sameh_action(&g, s).expect("action");
         assert!(g.legal_actions(s).contains(&a));
         assert_eq!(super::super::bot::sameh_action(&g, s), Some(a));
+    }
+
+    // ---- G3: SamehTheBot's online history ----
+
+    async fn played_history(on: bool) -> (Vec<GameRecord>, SeatUser, Uuid) {
+        let a = user("alice_secret_name");
+        let t = RoomTimings { bot_fill: Duration::from_secs(1), ..RoomTimings::instant() };
+        let (htx, mut hrx) = mpsc::unbounded_channel();
+        let (f, mut rec) = room_full(&a, t, [9; 32], on.then_some(htx)).await;
+        let (_, _rx) = connect(&f, &a, 1).await;
+        f.handle.tx.send(RoomCmd::Disconnect { user_id: a.user_id, conn_id: 1 }).await.expect("send");
+        tokio::time::sleep(Duration::from_secs(600)).await;
+        assert!(rec.try_recv().is_ok(), "game finished");
+        let mut out = Vec::new();
+        while let Ok(r) = hrx.try_recv() {
+            out.push(r);
+        }
+        (out, a, f.id)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn history_yields_one_clean_18_round_online_record() {
+        let (recs, a, room_id) = played_history(true).await;
+        assert_eq!(recs.len(), 1);
+        let r = &recs[0];
+        assert_eq!(r.rounds.len(), 18);
+        assert_eq!(r.source, Source::Online);
+        assert_eq!(r.seat, Seat::new(1).expect("seat"));
+        assert_eq!(r.policy, game_core::ai::sameh::POLICY);
+        assert_ne!(r.outcome, game_core::ai::sameh_record::Outcome::Unfinished);
+        assert_ne!(r.id, room_id.to_string());
+        let json = serde_json::to_string(r).expect("json");
+        for secret in [a.username.as_str(), &a.user_id.to_string(), &room_id.to_string(), "seed"] {
+            assert!(!json.contains(secret), "record leaks {secret}");
+        }
+        for round in &r.rounds {
+            assert_eq!(round.hand.len(), 13);
+            for act in &round.actions {
+                if let Action::Play { card } = act {
+                    assert!(round.hand.contains(card), "played a card outside his hand");
+                }
+            }
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn history_off_yields_nothing() {
+        let (recs, _, _) = played_history(false).await;
+        assert!(recs.is_empty());
+    }
+
+    #[tokio::test]
+    async fn history_writer_appends_one_line_per_game() {
+        let dir = std::env::temp_dir().join(format!("sameh-hist-{}", Uuid::new_v4()));
+        let path = dir.join("nested").join("g.jsonl");
+        let tx = super::super::sameh_history::spawn_history_writer(path.clone());
+        let me = Seat::new(1).expect("seat");
+        for i in 0..2 {
+            let r = GameRecord::new(format!("id{i}"), "d".into(), Source::Online, "p", false, me);
+            tx.send(r).expect("send");
+        }
+        for _ in 0..100 {
+            if std::fs::read_to_string(&path).map(|s| s.lines().count() == 2).unwrap_or(false) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let text = std::fs::read_to_string(&path).expect("file");
+        assert_eq!(text.lines().count(), 2);
+        assert!(serde_json::from_str::<GameRecord>(text.lines().next().expect("line")).is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     // ---- M4-T1: controllers, deadlines, takeover ----

@@ -1,5 +1,6 @@
 use crate::config::Config;
 use crate::room::{log::LogSender, FinishedGame, Registry, RoomTimings};
+use game_core::ai::sameh_record::GameRecord;
 use sqlx::PgPool;
 use tokio::sync::mpsc;
 
@@ -14,6 +15,8 @@ pub struct AppState {
     pub timings: RoomTimings,
     /// Where finished games are sent.
     pub recorder: mpsc::UnboundedSender<FinishedGame>,
+    /// SamehTheBot's game records, when `SAMEH_HISTORY_FILE` is set.
+    pub sameh_history: Option<mpsc::UnboundedSender<GameRecord>>,
     /// Action log writer handed to every spawned room.
     pub log: LogSender,
     pub cfg: Config,
@@ -41,6 +44,7 @@ impl AppState {
             rooms: Default::default(),
             timings: RoomTimings::instant(),
             recorder,
+            sameh_history: None,
             log,
             cfg,
             metrics: None,

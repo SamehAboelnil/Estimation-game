@@ -49,6 +49,10 @@ async fn main() {
 
     let recorder = spawn_recorder(pool.clone());
     let log = spawn_log_writer(redis.clone());
+    let sameh_history = cfg
+        .sameh_history_file
+        .as_deref()
+        .map(|p| server::room::sameh_history::spawn_history_writer(p.into()));
     server::jobs::spawn_purge_job(pool.clone());
     let state = AppState {
         pool,
@@ -56,6 +60,7 @@ async fn main() {
         rooms: Default::default(),
         timings: RoomTimings::from_env(),
         recorder,
+        sameh_history,
         log,
         cfg: cfg.clone(),
         metrics,

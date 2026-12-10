@@ -17,6 +17,8 @@ pub struct Config {
     pub port: u16,
     /// Bearer token for `GET /metrics`; the endpoint is disabled when unset.
     pub metrics_token: Option<String>,
+    /// File that receives SamehTheBot's online game records (`SAMEH_HISTORY_FILE`); unset = off.
+    pub sameh_history_file: Option<String>,
 }
 
 impl Config {
@@ -39,6 +41,7 @@ impl Config {
                 .parse()
                 .expect("PORT must be a number"),
             metrics_token: env::var("METRICS_TOKEN").ok().filter(|t| !t.is_empty()),
+            sameh_history_file: env::var("SAMEH_HISTORY_FILE").ok().filter(|p| !p.is_empty()),
         }
     }
 }
@@ -61,6 +64,7 @@ impl Config {
             fcm_server_key: String::new(),
             port: 8080,
             metrics_token: None,
+            sameh_history_file: None,
         }
     }
 }

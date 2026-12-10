@@ -84,3 +84,10 @@ Server log lines around that time (.online/logs/server-8090.log):
 - After 60 s away a seat is played by the Expert bot; an "Away" badge shows before that (D34).
 - Players named `sim_*` are test bots.
 - A table that fills with bots after 60 s of waiting is normal (bot-fill).
+
+## SamehTheBot's game history (optional)
+Every online game with a bot seat has SamehTheBot (D45). To keep his finished games, start the server
+with `SAMEH_HISTORY_FILE` set to an **absolute** path, e.g. `C:/Users/<you>/.../scripts/sameh-the-bot/history/app-games.jsonl` (the server runs with `server/` as its working directory, AD46, so a relative path would land in the wrong place; one JSON line per finished
+18-round game; abandoned games are not written). The line holds his own cards and actions and public
+round results by seat number; no other player's cards, names, ids, room id or seed. Read it on the
+`/sameh` page of the dev app. **Do not set it for simbot or soak runs**: their games would fill his history with test games. Set it on that one command (`SAMEH_HISTORY_FILE=C:/... scripts/online/up.sh`), never with `export`: `up.sh` passes the shell's environment on, so a later simbot run in the same shell would inherit it.

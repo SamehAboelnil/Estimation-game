@@ -112,6 +112,7 @@ impl TestApp {
             rooms: Default::default(),
             timings,
             recorder: spawn_recorder(db.clone()),
+            sameh_history: None,
             log,
             cfg: Config {
                 database_url: test_database_url(),
@@ -123,6 +124,7 @@ impl TestApp {
                 fcm_server_key: String::new(),
                 port,
                 metrics_token,
+                sameh_history_file: None,
             },
             metrics,
         };

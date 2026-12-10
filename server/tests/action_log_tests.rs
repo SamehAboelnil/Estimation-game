@@ -4,7 +4,8 @@ mod helpers;
 use game_core::{Action, GameConfig, Seat};
 use helpers::test_redis_url;
 use server::room::log::{
-    log_key, spawn_log_writer, ActBy, LogEntry, LogRecord, LOG_FIELD, LOG_TTL_SECONDS,
+    log_key, needs_reconnect, spawn_log_writer, write_entry, ActBy, LogEntry, LogRecord, LOG_FIELD,
+    LOG_TTL_SECONDS,
 };
 use std::time::{Duration, Instant};
 use uuid::Uuid;
@@ -74,4 +75,20 @@ async fn writer_appends_entries_with_ttl() {
         .collect();
     assert_eq!(decoded, sent);
     assert!((1..=LOG_TTL_SECONDS).contains(&ttl), "ttl {ttl}");
+}
+
+/// A rejected XADD (no streams on Redis 3, `WRONGTYPE` on Redis >= 5) is not a lost connection:
+/// the writer keeps it (AD43), and the same connection still serves the next command.
+#[tokio::test]
+async fn rejected_write_keeps_the_connection() {
+    let client = redis::Client::open(test_redis_url().as_str()).expect("redis url");
+    let mut con = client.get_multiplexed_async_connection().await.expect("redis connection");
+    let room_id = Uuid::new_v4();
+    let key = log_key(room_id);
+    let _: () = redis::cmd("SET").arg(&key).arg("not a stream").query_async(&mut con).await.expect("set");
+    let err = write_entry(&mut con, room_id, "{}").await.expect_err("XADD on a string key must fail");
+    assert!(!needs_reconnect(&err), "rejected command classified as lost connection: {err}");
+    let pong: String = redis::cmd("PING").query_async(&mut con).await.expect("connection still usable");
+    assert_eq!(pong, "PONG");
+    let _: i64 = redis::cmd("DEL").arg(&key).query_async(&mut con).await.expect("del");
 }

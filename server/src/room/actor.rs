@@ -1287,6 +1287,79 @@ mod tests {
         assert!(messages > 100);
     }
 
+    /// AD2/AD38: no round's seed reaches a client before that round is scored or void, including
+    /// the resync view of a mid-round reconnect; every seed is then revealed right after the end.
+    #[tokio::test(start_paused = true)]
+    async fn seeds_stay_secret_until_round_end_across_reconnects() {
+        let a = user("a");
+        let t = RoomTimings { bot_fill: Duration::from_secs(1), ..RoomTimings::instant() };
+        let f = room(&a, t).await;
+        let (_, mut rx) = connect(&f, &a, 1).await;
+        let mut conn_id = 1;
+        let mut reconnected_in: Vec<u8> = Vec::new();
+        let mut msgs: Vec<String> = Vec::new();
+        let mut finished = false;
+        for _ in 0..20_000 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            let mut reconnect = false;
+            for m in drain(&mut rx) {
+                msgs.push(serde_json::to_string(&m).expect("json"));
+                if let ServerMsg::View(v) = &m {
+                    let round = v.view.round;
+                    if v.events.iter().any(|e| matches!(e, Event::TrickWon { .. })) && !reconnected_in.contains(&round) {
+                        reconnected_in.push(round);
+                        reconnect = true;
+                    }
+                    if v.view.phase == Phase::GameOver {
+                        finished = true;
+                    }
+                    if let Some(action) = pick(&v.view, false) {
+                        act(&f, &a, action).await;
+                    }
+                }
+            }
+            if reconnect && !finished {
+                conn_id += 1;
+                let (seat, new_rx) = connect(&f, &a, conn_id).await;
+                assert!(seat.is_ok());
+                msgs.extend(drain(&mut rx).iter().map(|m| serde_json::to_string(m).expect("json")));
+                rx = new_rx;
+            }
+            if finished {
+                break;
+            }
+        }
+        assert!(finished, "game did not finish");
+        assert_eq!(reconnected_in.len(), 18, "a mid-round reconnect in every round");
+        let seeds: Vec<(u8, String)> = log_entries(&f)
+            .iter()
+            .filter_map(|e| match e {
+                LogEntry::Start { seed, .. } => Some((1, game_core::fairness::to_hex(seed))),
+                LogEntry::Round { round, seed } => Some((*round, game_core::fairness::to_hex(seed))),
+                LogEntry::Act { .. } => None,
+            })
+            .collect();
+        assert_eq!(seeds.len(), 18);
+        for (round, hex) in &seeds {
+            let first = msgs.iter().position(|m| m.contains(hex.as_str()));
+            let first = first.unwrap_or_else(|| panic!("round {round} seed never revealed"));
+            let ServerMsg::View(v) = serde_json::from_str::<ServerMsg>(&msgs[first]).expect("parse") else {
+                panic!("round {round} seed first sent outside a view");
+            };
+            let reveal = v
+                .events
+                .iter()
+                .position(|e| matches!(e, Event::DealRevealed { round: r, seed, .. } if r == round && seed == hex))
+                .unwrap_or_else(|| panic!("round {round} seed sent outside DealRevealed"));
+            let ended = v.events.iter().position(|e| match e {
+                Event::RoundScored { result } => result.round == *round,
+                Event::RoundVoid { round: r, .. } => r == round,
+                _ => false,
+            });
+            assert!(ended.is_some_and(|i| i < reveal), "round {round} seed revealed before the round ended");
+        }
+    }
+
     #[tokio::test(start_paused = true)]
     async fn all_bot_game_finishes_and_records_once() {
         let a = user("a");

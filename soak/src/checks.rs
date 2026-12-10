@@ -4,7 +4,7 @@ use game_core::fairness::{audit_deal, seed_from_hex};
 use game_core::{deal, Card, Event, FinalResult, PlayerView, RoundResult, Seat};
 use game_core::CompletedTrick;
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::time::Instant;
 
 /// Which check a failure belongs to.
@@ -181,14 +181,24 @@ pub struct FairnessTracker {
     seat: Seat,
     rounds: HashMap<u8, RoundRec>,
     event_round: Option<u8>,
-    rounds_ended: u32,
+    ended: BTreeSet<u8>,
+    revealed: BTreeSet<u8>,
+    first_round: Option<u8>,
     reveals: u32,
 }
 
 impl FairnessTracker {
     /// A tracker for the client playing `seat`.
     pub fn new(seat: Seat) -> Self {
-        FairnessTracker { seat, rounds: HashMap::new(), event_round: None, rounds_ended: 0, reveals: 0 }
+        FairnessTracker {
+            seat,
+            rounds: HashMap::new(),
+            event_round: None,
+            ended: BTreeSet::new(),
+            revealed: BTreeSet::new(),
+            first_round: None,
+            reveals: 0,
+        }
     }
 
     /// Number of audited reveals so far.
@@ -200,6 +210,9 @@ impl FairnessTracker {
     pub fn anchor(&mut self, v: &PlayerView) {
         if self.event_round.is_none() {
             self.event_round = Some(v.round);
+        }
+        if self.first_round.is_none() {
+            self.first_round = Some(v.round);
         }
     }
 
@@ -218,9 +231,20 @@ impl FairnessTracker {
                     self.rounds.entry(r).or_default().tricks.push(trick.clone());
                 }
             }
-            Event::RoundScored { .. } | Event::RoundVoid { .. } => self.rounds_ended += 1,
+            Event::RoundScored { result } => {
+                self.ended.insert(result.round);
+            }
+            Event::RoundVoid { round, .. } => {
+                self.ended.insert(*round);
+            }
             Event::DealRevealed { round, seed, commitment } => {
                 self.reveals += 1;
+                if !self.ended.contains(round) {
+                    out.push(Failure::new(Check::Fairness, format!("round {round}: seed revealed before the round ended")));
+                }
+                if !self.revealed.insert(*round) {
+                    out.push(Failure::new(Check::Fairness, format!("round {round}: seed revealed twice")));
+                }
                 out.extend(self.audit(*round, seed, commitment));
             }
             _ => {}
@@ -289,16 +313,20 @@ impl FairnessTracker {
         out
     }
 
-    /// Final consistency check at `GameOver`: every ended round was revealed.
+    /// Final consistency check at `GameOver`: every round whose end the client saw was revealed
+    /// (compared per round, so a duplicate cannot hide a missing one), and the client saw round 1.
+    /// A client that first sees a later round leaves the earlier rounds unaudited; that is a
+    /// harness setup failure, never a silent pass.
     pub fn finish(&self) -> Vec<Failure> {
-        if self.reveals == self.rounds_ended {
-            vec![]
-        } else {
-            vec![Failure::new(
-                Check::Fairness,
-                format!("{} rounds ended but {} reveals audited", self.rounds_ended, self.reveals),
-            )]
+        let mut out: Vec<Failure> = self
+            .ended
+            .difference(&self.revealed)
+            .map(|r| Failure::new(Check::Fairness, format!("round {r}: ended without DealRevealed")))
+            .collect();
+        if let Some(r) = self.first_round.filter(|r| *r != 1) {
+            out.push(Failure::new(Check::Setup, format!("client first saw round {r}; earlier rounds were not audited")));
         }
+        out
     }
 }
 
@@ -506,11 +534,14 @@ mod tests {
         let hand = deal(seed)[2].clone();
         let c = commitment(&seed);
         let reveal = Event::DealRevealed { round: 1, seed: to_hex(&seed), commitment: c.clone() };
+        let end = Event::RoundVoid { round: 1, next_multiplier: 2 };
 
         let mut t = FairnessTracker::new(seat(2));
         t.anchor(&view_for(2, 1, hand.clone(), Some(c.clone())));
         assert!(t.on_view(&view_for(2, 1, hand.clone(), Some(c.clone()))).is_empty());
+        assert!(t.on_event(&end).is_empty());
         assert!(t.on_event(&reveal).is_empty());
+        assert!(t.finish().is_empty());
         assert_eq!(t.reveals(), 1);
 
         // Wrong commitment shown at deal.
@@ -529,7 +560,14 @@ mod tests {
 
         // Reveal with no recorded deal.
         let mut t = FairnessTracker::new(seat(2));
+        t.on_event(&end);
         assert_eq!(t.on_event(&reveal).len(), 1);
+
+        // Reveal before the round ended (AD38: seed must stay secret until the end).
+        let mut t = FairnessTracker::new(seat(2));
+        t.on_view(&view_for(2, 1, hand.clone(), Some(c.clone())));
+        let f = t.on_event(&reveal);
+        assert!(f.iter().any(|f| f.detail.contains("before the round ended")), "{f:?}");
     }
 
     #[test]
@@ -537,6 +575,36 @@ mod tests {
         let mut t = FairnessTracker::new(seat(0));
         t.on_event(&Event::RoundVoid { round: 1, next_multiplier: 2 });
         assert_eq!(t.finish().len(), 1);
+    }
+
+    #[test]
+    fn duplicate_reveal_cannot_mask_a_missing_one() {
+        let seed = [9u8; 32];
+        let c = commitment(&seed);
+        let mut t = FairnessTracker::new(seat(0));
+        t.anchor(&view_for(0, 1, deal(seed)[0].clone(), Some(c.clone())));
+        for r in [1u8, 2] {
+            t.on_view(&view_for(0, r, deal(seed)[0].clone(), Some(c.clone())));
+            t.on_event(&Event::RoundVoid { round: r, next_multiplier: 2 });
+        }
+        let reveal = Event::DealRevealed { round: 1, seed: to_hex(&seed), commitment: c.clone() };
+        t.on_event(&reveal);
+        let f = t.on_event(&reveal);
+        assert!(f.iter().any(|f| f.detail.contains("revealed twice")), "{f:?}");
+        // Two reveals for two ended rounds, but round 2 was never revealed.
+        assert_eq!(t.reveals(), 2);
+        let f = t.finish();
+        assert!(f.iter().any(|f| f.detail.contains("round 2: ended without DealRevealed")), "{f:?}");
+    }
+
+    #[test]
+    fn late_first_view_is_a_setup_failure() {
+        let seed = [9u8; 32];
+        let mut t = FairnessTracker::new(seat(0));
+        t.anchor(&view_for(0, 2, deal(seed)[0].clone(), Some(commitment(&seed))));
+        let f = t.finish();
+        assert_eq!(f.len(), 1);
+        assert_eq!(f[0].check, Check::Setup);
     }
 
     #[test]

@@ -177,31 +177,44 @@ pub fn spawn_log_writer(client: redis::Client) -> LogSender {
                 }
             }
             let Some(c) = conn.as_mut() else { continue };
-            let key = log_key(rec.room_id);
-            let res: Result<(), redis::RedisError> = redis::pipe()
-                .cmd("XADD")
-                .arg(&key)
-                .arg("*")
-                .arg(LOG_FIELD)
-                .arg(&json)
-                .ignore()
-                .cmd("EXPIRE")
-                .arg(&key)
-                .arg(LOG_TTL_SECONDS)
-                .ignore()
-                .query_async(c)
-                .await;
-            if let Err(e) = res {
+            if let Err(e) = write_entry(c, rec.room_id, &json).await {
                 tracing::error!(error = %e, "action log write failed");
-                // Reconnect only when the socket is gone; a rejected command (e.g. Redis 3.0 has no
-                // XADD) must not open a new connection per entry and exhaust local ports.
-                if e.is_io_error() || e.is_connection_dropped() {
+                if needs_reconnect(&e) {
                     conn = None;
                 }
             }
         }
     });
     tx
+}
+
+/// Appends one serialized entry to a room's stream and refreshes its TTL (one pipeline).
+pub async fn write_entry(
+    conn: &mut redis::aio::MultiplexedConnection,
+    room_id: Uuid,
+    json: &str,
+) -> Result<(), redis::RedisError> {
+    let key = log_key(room_id);
+    redis::pipe()
+        .cmd("XADD")
+        .arg(&key)
+        .arg("*")
+        .arg(LOG_FIELD)
+        .arg(json)
+        .ignore()
+        .cmd("EXPIRE")
+        .arg(&key)
+        .arg(LOG_TTL_SECONDS)
+        .ignore()
+        .query_async(conn)
+        .await
+}
+
+/// Whether a failed write means the connection is gone and must be reopened (AD43). A command
+/// Redis rejected (Redis 3.0 has no `XADD`; `WRONGTYPE`) keeps the connection: reopening one per
+/// entry exhausts local ephemeral ports.
+pub fn needs_reconnect(e: &redis::RedisError) -> bool {
+    e.is_io_error() || e.is_connection_dropped()
 }
 
 #[cfg(test)]
@@ -237,6 +250,19 @@ mod tests {
         assert_eq!(v["by"], "Safe");
         assert_eq!(v["action"]["type"], "Pass");
         assert_eq!(serde_json::from_value::<LogEntry>(v).expect("back"), act);
+    }
+
+    #[test]
+    fn only_lost_connections_reconnect() {
+        let rejected =
+            redis::RedisError::from((redis::ErrorKind::ResponseError, "ERR unknown command 'XADD'"));
+        assert!(!needs_reconnect(&rejected));
+        let wrong_type = redis::RedisError::from((redis::ErrorKind::TypeError, "WRONGTYPE"));
+        assert!(!needs_reconnect(&wrong_type));
+        let reset = redis::RedisError::from(std::io::Error::from(std::io::ErrorKind::ConnectionReset));
+        assert!(needs_reconnect(&reset));
+        let refused = redis::RedisError::from(std::io::Error::from(std::io::ErrorKind::ConnectionRefused));
+        assert!(needs_reconnect(&refused));
     }
 
     #[test]

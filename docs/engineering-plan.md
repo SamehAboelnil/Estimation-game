@@ -1,10 +1,15 @@
 # Engineering plan — R0 milestones M0–M6
 
-Owner: Principal Engineer. Rules: `docs/decisions.md`. M0–M4 done. Current goal: M5 (frontend
-rewire, WASM offline; brief `docs/milestones/M5.md`), then M6 (fairness, metrics, soak; brief
-`docs/milestones/M6.md`).
+Owner: Principal Engineer. Rules: `docs/decisions.md`. **M0–M6 complete; R0 gate pending the
+human-game sessions** (20 moderated human games, user-owned). Briefs: `docs/milestones/M5.md`,
+`docs/milestones/M6.md`.
 
 ## Status (2026-12-10, branch `feat/r0-m0-m4`)
+
+**M0–M6 complete; R0 gate pending the human-game sessions.** M5 (frontend on the new protocol,
+WASM offline, Playwright E2E on both transports) and M6 (commit–reveal + Verify deal, Prometheus
+metrics, soak harness; AD38–AD40, AD43) accepted. Open for the R0 gate: the 20 moderated human
+games and the brand/trademark decision (Q5, D4), both user-owned.
 
 **M0–M4 accepted.** Done: CI (Postgres 15 + Redis 7, offline sqlx, clippy, tests, 2k release
 props; nightly 10k), deduped components, codename brand; rules engine with golden + property
@@ -15,13 +20,10 @@ bot at once (AD27, AD33), Redis action log + `replay` (AD29), heartbeat (AD30), 
 (AD31) (M4).
 
 **Known gaps / deferred:**
-- M5: frontend still renders the legacy types; the online game screen does not work against the
-  new server (AD24). No UI for `deadline_ms`, Away/Bot badges or invite flows on the new protocol.
-  WASM offline play and the Tauri game commands (AD6, AD24). Quarantined `ChatPanel` and
-  `ProfileScreen` suites (`describe.skip`, `TODO(M5)`).
+- R0 gate (user-owned): 20 moderated human games; brand/trademark (Q5, D4).
 - R1: restore a live room from the action log after a server restart (the log is written but
-  never read in production); rating.
-- M6: fairness audit, soak/load test, multi-instance rooms (registry is in-process).
+  never read in production); multi-instance rooms (registry is in-process); rating; soak in CI;
+  Grafana dashboards.
 - `cargo fmt --check` is still non-blocking in CI (no local rustfmt; AD7).
 - Action-log writes on a Redis without streams fail per record (logged, non-fatal).
 
@@ -38,6 +40,16 @@ round 1 was already played by its Away seat; the harness now uses `127.0.0.1`. E
 emit `DealRevealed` for every round, void included. (2) The Redis action-log writer reopened a
 connection after every failed `XADD` (Redis 3.0 has no streams), exhausting Windows ephemeral
 ports after ~35 games; it now reconnects only on I/O errors.
+
+**M6 final review (PE, AD43):** the mixed run above used `--clients 3`; the brief's
+`--clients 4 --drop 0.02 --leave-at 9` was re-run as a smoke (6 games: 6/6 finished, 0 stalls,
+0 disputes, 106 drop-and-rejoin, 324 audits), together with 10 bot-only games (180 audits), both
+with the stricter per-round reveal checks of AD43(c). Added tests: rejected-XADD keeps the
+connection, wire-level seed secrecy across mid-round reconnects. M6 acceptance met: golden suite
+100%, 100 bot-only + 20 mixed games with zero stalls and disputes, `/metrics` series checked,
+Verify deal (D36–D38) covered by unit tests with the real WASM audit (three ✓ honest, ✗ tampered)
+and by the soak's client-side `audit_deal` on every round; the M6-T2 manual click-through on an
+online game is not recorded here and should be done in the first human-game session.
 
 **Local-environment caveats:**
 - Local Redis is the Windows 3.0 port (no streams). `action_log_tests` skips locally with a

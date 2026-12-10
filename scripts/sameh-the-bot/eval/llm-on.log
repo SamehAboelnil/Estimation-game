@@ -1,0 +1,46 @@
+SamehTheBot policy search-v2, LLM qwen2.5-3b-instruct, deals 5200.. x40, threads 1, params Params { samples_play: 48, samples_bid: 64, switch_margin: 2.0, llm_margin: 3.0, max_cands: 6, win_bonus: 0.0, infer_bid: 30, infer_play: 10, budget: 1.0 }
+deal 5200: SamehTheBot 468  opponents 210 -53 -49  win
+deal 5201: SamehTheBot 395  opponents 63 18 140  win
+deal 5202: SamehTheBot 283  opponents -23 63 212  win
+deal 5203: SamehTheBot 427  opponents -23 274 -153  win
+deal 5204: SamehTheBot 247  opponents -21 111 171  win
+deal 5205: SamehTheBot 555  opponents -198 -20 -17  win
+deal 5206: SamehTheBot 218  opponents 57 -2 -64  win
+deal 5207: SamehTheBot 570  opponents 122 -55 -114  win
+deal 5208: SamehTheBot 446  opponents 125 -50 177  win
+deal 5209: SamehTheBot 287  opponents -57 -88 104  win
+deal 5210: SamehTheBot 315  opponents -12 -110 46  win
+deal 5211: SamehTheBot 382  opponents 197 -71 205  win
+deal 5212: SamehTheBot 471  opponents -60 159 -99  win
+deal 5213: SamehTheBot 526  opponents 16 -61 181  win
+deal 5214: SamehTheBot 469  opponents 24 -41 -50  win
+deal 5215: SamehTheBot 569  opponents 234 -31 -187  win
+deal 5216: SamehTheBot 467  opponents 71 72 -53  win
+deal 5217: SamehTheBot -18  opponents 189 27 -5  loss
+deal 5218: SamehTheBot 312  opponents 29 -100 -125  win
+deal 5219: SamehTheBot 414  opponents -71 23 -93  win
+deal 5220: SamehTheBot 344  opponents 24 159 -156  win
+deal 5221: SamehTheBot 282  opponents 29 -54 -100  win
+deal 5222: SamehTheBot 208  opponents 218 -135 -19  loss
+deal 5223: SamehTheBot 403  opponents 75 3 -105  win
+deal 5224: SamehTheBot 396  opponents -157 -60 192  win
+deal 5225: SamehTheBot 374  opponents 50 50 -25  win
+deal 5226: SamehTheBot 316  opponents -39 -102 -146  win
+deal 5227: SamehTheBot 481  opponents 102 -58 58  win
+deal 5228: SamehTheBot 324  opponents 47 8 0  win
+deal 5229: SamehTheBot 477  opponents 93 23 -173  win
+deal 5230: SamehTheBot 394  opponents 163 -156 -73  win
+deal 5231: SamehTheBot 232  opponents 29 201 -150  win
+deal 5232: SamehTheBot 244  opponents -67 -230 -8  win
+deal 5233: SamehTheBot 424  opponents -180 69 -100  win
+deal 5234: SamehTheBot 592  opponents -56 42 -174  win
+deal 5235: SamehTheBot 394  opponents -91 82 56  win
+deal 5236: SamehTheBot 511  opponents 83 46 -17  win
+deal 5237: SamehTheBot 449  opponents 148 -77 -120  win
+deal 5238: SamehTheBot 469  opponents -166 35 32  win
+deal 5239: SamehTheBot 416  opponents 138 -83 47  win
+
+search-v2: games 40  win rate 95.0% (95% CI 83.5-98.6)  mean score 388.3 (se 19.2)  exact 82.2% (370/450)  caller made 88.2% (179/203)
+mean opponent score 3.2  mean |tricks-promise| 0.22  void rounds 124
+deciders {"forced": 2851, "llm": 3628, "search": 2574}
+LLM: 3628 calls, 3628 valid, 1482 changed the search choice, mean 72 ms

@@ -1,4 +1,5 @@
 //! Per-round state.
+use crate::action::Action;
 use crate::types::{Call, CompletedTrick, PlayedCard, Risk, Role, Seat, Trump};
 use serde::{Deserialize, Serialize};
 
@@ -37,6 +38,9 @@ pub(crate) struct RoundState {
     pub avoid: [bool; 4],
     /// Tricks completed this round.
     pub completed: Vec<CompletedTrick>,
+    /// Every accepted action this round, in order (public information).
+    #[serde(default)]
+    pub actions: Vec<(Seat, Action)>,
 }
 
 impl RoundState {
@@ -59,6 +63,7 @@ impl RoundState {
             tricks_won: [0; 4],
             avoid: [false; 4],
             completed: Vec::new(),
+            actions: Vec::new(),
         }
     }
 

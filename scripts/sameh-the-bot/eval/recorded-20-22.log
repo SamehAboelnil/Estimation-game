@@ -1,0 +1,10 @@
+SamehTheBot policy search-v2, LLM qwen2.5-3b-instruct, deals 20.. x3, threads 1, params Params { samples_play: 48, samples_bid: 64, switch_margin: 2.0, llm_margin: 3.0, max_cands: 6, win_bonus: 0.0, infer_bid: 30, infer_play: 10, budget: 1.0 }
+deal 20: SamehTheBot 333  opponents -45 109 104  win
+deal 21: SamehTheBot 551  opponents -148 -104 94  win
+deal 22: SamehTheBot 563  opponents 99 -40 -187  win
+
+search-v2: games 3  win rate 100.0% (95% CI 43.8-100.0)  mean score 482.3 (se 74.7)  exact 74.2% (23/31)  caller made 84.6% (11/13)
+mean opponent score -13.1  mean |tricks-promise| 0.32  void rounds 10
+deciders {"forced": 215, "llm": 248, "search": 203}
+mean worlds per searched decision 50.9
+LLM: 248 calls, 248 valid, 99 changed the search choice, mean 72 ms

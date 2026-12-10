@@ -80,6 +80,25 @@ impl Game {
         g
     }
 
+    /// A game positioned just before round `round` is dealt, with the given opener, multiplier
+    /// and scores, for SamehTheBot's search (AD51). `None` for round 0. Deal into it with
+    /// `start_round_with_deal`.
+    pub(crate) fn sameh_shell(round: u8, opener: Seat, multiplier: u8, scores: [i32; 4]) -> Option<Game> {
+        Some(Game {
+            cfg: GameConfig::default(),
+            round: round.checked_sub(1)?,
+            phase: Phase::RoundOver,
+            hands: Default::default(),
+            rs: RoundState::new(opener, multiplier),
+            next_opener: opener,
+            armed: multiplier,
+            scores,
+            final_result: None,
+            last_result: None,
+            seed: None,
+        })
+    }
+
     /// Deals the next round from `seed`. Only valid from `RoundOver`.
     pub fn start_round(&mut self, seed: [u8; 32]) -> Result<Vec<Event>, GameError> {
         let hands = deal(seed);
@@ -205,6 +224,19 @@ impl Game {
         if self.to_act() != Some(seat) {
             return Err(GameError::NotYourTurn);
         }
+        let result = self.dispatch(seat, action);
+        if result.is_ok() {
+            self.rs.actions.push((seat, action));
+        }
+        result
+    }
+
+    /// The current round's actions in order. Public information; reset at each deal.
+    pub fn round_actions(&self) -> &[(Seat, Action)] {
+        &self.rs.actions
+    }
+
+    fn dispatch(&mut self, seat: Seat, action: Action) -> Result<Vec<Event>, GameError> {
         match (self.phase, action) {
             (Phase::Dash { .. }, Action::DashDecision { dash }) => Ok(self.do_dash(seat, dash)),
             (Phase::Auction { .. }, Action::Call { call }) => self.do_call(seat, call),

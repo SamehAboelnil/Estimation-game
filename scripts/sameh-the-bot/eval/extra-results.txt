@@ -1,0 +1,60 @@
+### opponents Expert
+A: games 100  win rate 33.0% (95% CI 24.6-42.7)  mean score 95.1 (se 10.5)  exact 40.5% (590/1455)  caller made 31.5% (182/578)
+B: games 100  win rate 89.0% (95% CI 81.4-93.7)  mean score 350.3 (se 11.5)  exact 79.5% (972/1223)  caller made 83.9% (468/558)
+paired on 100 deals: B-A mean score +255.2 (95% CI +225.8 to +284.6); B-A win rate +56.0 pts (95% CI +45.1 to +66.9); B won where A lost 59, A won where B lost 3; exact rate A 40.5% B 79.5%
+### opponents 3x playbook-v1
+A: games 100  win rate 26.0% (95% CI 18.4-35.4)  mean score 68.0 (se 10.7)  exact 38.3% (557/1455)  caller made 18.6% (69/371)
+B: games 100  win rate 86.0% (95% CI 77.9-91.5)  mean score 299.2 (se 11.7)  exact 71.6% (876/1223)  caller made 77.4% (260/336)
+paired on 100 deals: B-A mean score +231.2 (95% CI +199.9 to +262.4); B-A win rate +60.0 pts (95% CI +48.9 to +71.1); B won where A lost 64, A won where B lost 4; exact rate A 38.3% B 71.6%
+### opponents noisy Expert (15% random plays, 25% estimate +-1)
+A: games 100  win rate 36.0% (95% CI 27.3-45.8)  mean score 106.9 (se 10.3)  exact 38.7% (563/1455)  caller made 30.8% (178/578)
+B: games 100  win rate 94.0% (95% CI 87.5-97.2)  mean score 347.2 (se 10.0)  exact 74.5% (899/1207)  caller made 77.6% (436/562)
+paired on 100 deals: B-A mean score +240.3 (95% CI +212.1 to +268.6); B-A win rate +58.0 pts (95% CI +47.1 to +68.9); B won where A lost 61, A won where B lost 3; exact rate A 38.7% B 74.5%
+### ABLATION search for bids/estimates only, playbook card play (vs playbook)
+A: games 100  win rate 33.0% (95% CI 24.6-42.7)  mean score 95.1 (se 10.5)  exact 40.5% (590/1455)  caller made 31.5% (182/578)
+B: games 100  win rate 66.0% (95% CI 56.3-74.5)  mean score 219.0 (se 14.3)  exact 57.1% (695/1218)  caller made 55.7% (313/562)
+paired on 100 deals: B-A mean score +123.9 (95% CI +93.9 to +153.8); B-A win rate +33.0 pts (95% CI +21.6 to +44.4); B won where A lost 40, A won where B lost 6; exact rate A 40.5% B 57.1%
+### ABLATION search for card play only, playbook bids/estimates (vs playbook)
+A: games 100  win rate 33.0% (95% CI 24.6-42.7)  mean score 95.1 (se 10.5)  exact 40.5% (590/1455)  caller made 31.5% (182/578)
+B: games 100  win rate 96.0% (95% CI 90.2-98.4)  mean score 325.3 (se 8.9)  exact 72.9% (1061/1455)  caller made 73.2% (410/560)
+paired on 100 deals: B-A mean score +230.2 (95% CI +204.2 to +256.2); B-A win rate +63.0 pts (95% CI +53.1 to +72.9); B won where A lost 64, A won where B lost 1; exact rate A 40.5% B 72.9%
+### ABLATION search for estimates only
+A: games 100  win rate 33.0% (95% CI 24.6-42.7)  mean score 95.1 (se 10.5)  exact 40.5% (590/1455)  caller made 31.5% (182/578)
+B: games 100  win rate 45.0% (95% CI 35.6-54.8)  mean score 133.5 (se 10.5)  exact 48.7% (708/1455)  caller made 37.4% (216/578)
+paired on 100 deals: B-A mean score +38.4 (95% CI +21.1 to +55.7); B-A win rate +12.0 pts (95% CI +2.2 to +21.8); B won where A lost 19, A won where B lost 7; exact rate A 40.5% B 48.7%
+### ABLATION search for dash/auction/confirm only
+A: games 100  win rate 33.0% (95% CI 24.6-42.7)  mean score 95.1 (se 10.5)  exact 40.5% (590/1455)  caller made 31.5% (182/578)
+B: games 100  win rate 49.0% (95% CI 39.4-58.7)  mean score 170.9 (se 14.9)  exact 47.6% (579/1216)  caller made 48.6% (268/552)
+paired on 100 deals: B-A mean score +75.8 (95% CI +48.4 to +103.1); B-A win rate +16.0 pts (95% CI +5.7 to +26.3); B won where A lost 23, A won where B lost 7; exact rate A 40.5% B 47.6%
+### BUDGET 0.25
+A: games 100  win rate 33.0% (95% CI 24.6-42.7)  mean score 95.1 (se 10.5)  exact 40.5% (590/1455)  caller made 31.5% (182/578)
+B: games 100  win rate 89.0% (95% CI 81.4-93.7)  mean score 332.7 (se 12.2)  exact 76.4% (921/1205)  caller made 80.3% (445/554)
+paired on 100 deals: B-A mean score +237.6 (95% CI +205.0 to +270.1); B-A win rate +56.0 pts (95% CI +45.5 to +66.5); B won where A lost 58, A won where B lost 2; exact rate A 40.5% B 76.4%
+### BUDGET 0.0625
+A: games 100  win rate 33.0% (95% CI 24.6-42.7)  mean score 95.1 (se 10.5)  exact 40.5% (590/1455)  caller made 31.5% (182/578)
+B: games 100  win rate 79.5% (95% CI 70.6-86.2)  mean score 269.0 (se 14.8)  exact 65.1% (744/1143)  caller made 69.3% (345/498)
+paired on 100 deals: B-A mean score +173.9 (95% CI +139.1 to +208.6); B-A win rate +46.5 pts (95% CI +35.1 to +57.9); B won where A lost 51, A won where B lost 5; exact rate A 40.5% B 65.1%
+### budget vs full
+paired on 100 deals: B-A mean score -17.6 (95% CI -42.6 to +7.3); B-A win rate +0.0 pts (95% CI -8.8 to +8.8); B won where A lost 10, A won where B lost 10; exact rate A 79.5% B 76.4%
+paired on 100 deals: B-A mean score -81.3 (95% CI -110.8 to -51.8); B-A win rate -9.5 pts (95% CI -18.4 to -0.6); B won where A lost 6, A won where B lost 16; exact rate A 79.5% B 65.1%
+### TIMING budget 1
+decision time (searched decisions only), ms:
+  auction   n     49  median    27.66  p95    56.18  worst    67.47
+  confirm   n     34  median    18.55  p95    26.22  worst    27.35
+  dash      n    130  median     8.13  p95    11.28  worst    18.04
+  estimate  n     96  median    32.91  p95    40.69  worst    46.43
+  play      n   1386  median     8.27  p95    21.61  worst    82.79
+### TIMING budget 0.25
+decision time (searched decisions only), ms:
+  auction   n     41  median     6.95  p95    13.08  worst    15.36
+  confirm   n     32  median     4.53  p95     6.93  worst     7.03
+  dash      n    130  median     2.12  p95     2.95  worst     3.05
+  estimate  n     93  median     8.48  p95    10.74  worst    13.04
+  play      n   1342  median     2.08  p95     5.45  worst     7.62
+### TIMING budget 0.0625
+decision time (searched decisions only), ms:
+  auction   n     39  median     1.77  p95     4.33  worst     4.34
+  confirm   n     36  median     1.16  p95     1.93  worst     1.99
+  dash      n    130  median     0.56  p95     0.94  worst     1.38
+  estimate  n     94  median     2.11  p95     2.74  worst     3.58
+  play      n   1339  median     0.55  p95     1.46  worst     2.91

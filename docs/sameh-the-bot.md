@@ -1,207 +1,209 @@
-# SamehTheBot — handover
+# SamehTheBot: handover
 
-Seat name: **SamehTheBot**. One local small model plays seat 0. Seats 1–3 are the
-existing Expert bot (`game_core::ai::decide`). This is a `game-core` example, not a
-server occupant and not a frontend player. Game rules stay in `game-core`. Do not
-reimplement bidding, estimates, or trick play in TypeScript.
+Seat name: **SamehTheBot**. He plays seat 0 in a `game-core` example; seats 1-3 are the Expert
+bot (`game_core::ai::decide`). Rules and scoring always come from `game-core`.
 
-Read this file before seating him in a test. The standing policy is **count bias +1**.
-Do not copy `count_bias=2` out of an auto-saved playbook. That setting was measured
-and it is worse.
+Policy versions (written into the history):
 
-## What he is
+| Version | What picks the move |
+|---|---|
+| `playbook-v1` | Fixed playbook, count bias +1, no in-match drift. The old bot. The LLM never mattered: the runner overrode it. Kept as the baseline and as the default move search must beat. |
+| `search-v2` | Sampled-rollout search for dash, auction, confirm, estimate and every card. An optional local LLM breaks near-ties. |
 
-A match runner calls a local OpenAI-compatible chat server, then applies an action
-the engine already accepts. The model does not choose freely.
+## search-v2 in one paragraph
 
-On every decision the runner:
+For a decision the bot samples hidden hands consistent with what seat 0 can see (own hand, cards
+played, suits other seats showed void, hand sizes), pulls the samples toward hands that explain
+the opponents' public dash/auction/estimate actions (Metropolis swaps; the opponents are modelled
+as Expert), replays the round's public action log through the real `Game` engine, applies each
+candidate action, and rolls the round out with `ai::decide` for all four seats. A candidate's value
+is the mean of seat 0's real round points (`score_round`; in round 18 an optional win bonus, 0 by
+default). The playbook move is kept unless another option beats it by more than `switch_margin`
+(2 points). Candidates: dash/continue; calls near each trump's count plus Pass; confirm and
+raise +1/+2; plain estimates within -2..+3 of the count; distinct legal cards (cards with no
+unseen card between them are merged, at most 6). Super Calls are still never made. If only one
+legal action exists it is played without search (decider `forced`).
 
-1. Computes one legal action from the playbook below (`instructed`).
-2. Sends a short prompt whose last instruction is that exact line (`CONTINUE`,
-   `DASH`, `CALL …`, `PASS`, `CONFIRM`, `RAISE n`, `ESTIMATE n`, or `PLAY AS`).
-3. Parses the model's last line. A reply that is not a legal action is retried once.
-4. If the parsed action is not the playbook action, the runner **plays the playbook
-   action** and counts a correction.
+### Honesty and the leak audit
 
-So a match score is the playbook's score. Obedience (how often the model copied the
-line) is reported separately. On the best match the model copied the line 98.6% of
-the time. Treat a low obedience number as a prompt failure, not as a new strategy.
+The policy (`game_core::ai::sameh`) is a pure function of
+`(&PlayerView, &[(Seat, Action)] round log, &Params)`. It cannot reach the real `Game`: the runner
+passes only the view and the log. Its random numbers are a ChaCha stream seeded by an FNV hash of
+the view (with `deal_commitment` cleared, because it derives from the deal seed) and the log. It
+never sees the deal seed, the runner's Expert RNG (`0x5A3E0000 ^ deal`) or the noise RNG; rollouts
+build their own RNG from the hash. Tests (`cargo test -p game-core --example sameh_the_bot`):
 
-The chat call is HTTP via the `ureq` dev-dependency. No API key is used. The model
-weights are not in this repo.
+- `decision_ignores_hidden_hands`: games identical from seat 0's view with other seats' hidden
+  cards swapped give the same view and the same options, values and choice (dash, auction,
+  estimate, play).
+- `seed_ignores_deal_commitment_and_depends_on_view`.
+- `sampled_hidden_cards_respect_counts_voids_and_unseen`, `replaying_the_log_over_true_hands_reproduces_the_view`.
+
+One internal shortcut: `search::shell()` builds the "round about to be dealt" game with the `pub(crate)` constructor `Game::sameh_shell` (round, opener, multiplier, scores). The policy has no I/O, threads, clock or environment access; the LLM
+prompt and reply parser (`llm_prompt`, `llm_choice`) are pure, HTTP is in `sameh/llm.rs`, and the
+environment variables are read only in the runner.
+
+### LLM role
+
+After search, options within `llm_margin` (3 points) of the chosen one (at most three) are shown to
+the model as A/B/C with their expected points. A valid one-letter answer is played (decider `llm`);
+anything else leaves search's choice. Every move in `rounds.jsonl` records its decider (`forced`,
+`search`, `llm`, `fallback`, `playbook`) and whether the LLM changed the choice. `SAMEH_LLM=off`
+turns the model off (the default policy then never makes an HTTP call).
+
+Measured (40 paired held-out deals 5200-5239): the LLM neither helped nor hurt detectably. See
+the results below. It is a bounded tie-break, not a source of strength.
 
 ## Files
 
 | Path | Role |
 |---|---|
-| `game-core/examples/sameh_the_bot.rs` | The runner. Policy, prompts, traces, report. |
-| `game-core/examples/sameh_playbook.txt` | Standing orders for a future bot. The runner overwrites this file at the end of a run. Restore it from this document if a run replaced it. |
-| `scripts/sameh-the-bot/traces.jsonl` | Append-only round log. Mixed policies. Do not average the whole file. |
-| `scripts/sameh-the-bot/results.txt` | Report from the last run only. |
-| `game-core/Cargo.toml` | `ureq` is a dev-dependency so the example can POST to the model. |
-
-`scripts/sameh-the-bot/probe.txt` and `probe-log.txt` are local latency notes.
-They are not part of the bot.
-
-## How a decision is computed
-
-Count uses `game_core::ai::eval::evaluate_hand` (the same counter as Expert):
-
-- 1 per ace.
-- 1 per king only when that suit also has its ace, or has 3 or more cards.
-- Queens, jacks, and a long suit with no ace and no king add nothing.
-- Trump length: if the trump suit has 5 or more cards and an ace or a king, add
-  `n - 4`.
-- One ruff per void side suit, capped by trump length. Honours + length + ruffs
-  cannot exceed the number of trump cards.
-- NoTrump: aces and counting kings only.
-
-Then:
-
-| Phase | Action |
-|---|---|
-| Dash | `DASH` only with no ace, no king, and no suit of 5 or more. Otherwise `CONTINUE`. |
-| Auction | Best trump from `best_trump`. Pass when the count is under 4. Otherwise call that trump at that number, or the nearest legal call of that trump. |
-| Confirm | `RAISE` by exactly 1 only when the count for the bid's trump is already higher than the bid. Otherwise `CONFIRM`. Never climb the bid. |
-| Estimate | `rule_count + COUNT_BIAS`, clamped to 0..=13, snapped to the nearest **plain** estimate. Super Calls are rejected. On round 18, if this seat is behind the best other score, add 1 more. |
-| Play, still short of the promise | Lead a master trump, else a side-suit master, else a low side card. Follow with the cheapest card that wins the trick, else the lowest card. |
-| Play, promise already met | On lead, the lowest card that is **not** a master (a higher card of that suit is still unseen). On follow, the cheapest card that loses. If every legal card wins, the lowest. A Dash seat dumps the highest non-winning non-trump. |
-
-`beats_trick` is true for every card when the trick is empty. The "promise already
-met, and I am leading" path must not use it. An earlier duck fix did that and
-changed nothing.
-
-`COUNT_BIAS` is a process static (`AtomicI8`), default 0. If `SAMEH_BIAS` is unset
-and the trace file already has misses, the runner starts at **1**. After each game,
-`distill` looks at that game only. If mean `(tricks − promise)` is ≤ −0.75 it
-subtracts 1 from the bias; if ≥ +0.75 it adds 1. Clamped to −2..=2. Those lesson
-lines are prepended to the system prompt for the next game. They do not change the
-card that is played unless the bias number changes, because the runner still
-substitutes the playbook action.
-
-## Model server (not in the repo)
-
-Measured with Qwen 2.5 3B Instruct, Q4_K_M, served by llama.cpp `b13132` on Vulkan.
-
-- Weights, on this machine only: `%LOCALAPPDATA%\sameh-the-bot\qwen2.5-3b-instruct-q4_k_m.gguf` (2,104,932,768 bytes).
-- Official file: `https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf`
-- Binary used: `llama-server.exe` from `llama-b13132-bin-win-vulkan-x64.zip`. The tag `v1.1.1` has no Windows binaries.
-- Start:
-
-```text
-llama-server.exe -m qwen2.5-3b-instruct-q4_k_m.gguf -ngl 99 -c 4096 -t 8 --host 127.0.0.1 --port 8089 -np 1
-```
-
-Health: `GET http://127.0.0.1:8089/health` → 200. Chat: `POST http://127.0.0.1:8089/v1/chat/completions`.
-The runner waits up to 120 seconds for health, then panics. Temperature 0, `max_tokens` 24.
-A warm reply is about 90–100 ms. The first prompt after a cold start is several seconds.
-
-Any other OpenAI-compatible server works if it is pointed at with `SAMEH_LLM_URL`.
-Do not send the game to a hosted API from this example unless the operator has a key
-and has agreed to that. This handover used no API key.
-
-Cargo on this machine is not `%USERPROFILE%\.cargo\bin\cargo.exe`. Use:
-
-```text
-%USERPROFILE%\.rustup\toolchains\stable-x86_64-pc-windows-msvc\bin\cargo.exe
-```
+| `game-core/examples/sameh_the_bot.rs` | Runner (matches, opponents, history, stats). |
+| `game-core/src/ai/sameh/mod.rs` | `decide(view, log, params)`, `Params`, `Move`, `POLICY = "search-v2"`. Budget <= 0 is the playbook. Pure. |
+| `game-core/src/ai/sameh/{search,policy,playbook,fmt}.rs` | Sampling, replay, rollouts, candidates; `near_ties`, `llm_prompt`, `llm_choice`; playbook-v1; text forms. Pure, library code (D1). |
+| `game-core/examples/sameh/llm.rs` | HTTP to the local model. |
+| `game-core/examples/sameh/history.rs` | `games.jsonl`, `rounds.jsonl`, `HISTORY.md` writer. |
+| `game-core/examples/sameh/stats.rs` | Intervals and the paired comparison. |
+| `scripts/sameh-the-bot/history/` | `games.jsonl`, `rounds.jsonl` (append-only), `HISTORY.md` (generated), plus the old `baseline-games-15-17.*`. |
+| `scripts/sameh-the-bot/tuning/` | Tuning grid on deals 1000-1199 (`TUNING.md`, per-game tsv). |
+| `scripts/sameh-the-bot/eval/` | Held-out, robustness, ablation, budget and LLM runs, `run-extra.sh`. |
+| `scripts/sameh-the-bot/traces.jsonl`, `results.txt`, `game-core/examples/sameh_playbook.txt` | Old playbook-era files. No longer written. |
 
 ## Run
 
-From the repo root, with the model server already up:
+Model server (only for the LLM): llama.cpp `llama-server.exe -m qwen2.5-3b-instruct-q4_k_m.gguf
+-ngl 99 -c 4096 -t 8 --host 127.0.0.1 --port 8089 -np 1`; health at `/health`. Weights are not in the
+repo (`%LOCALAPPDATA%\sameh-the-bot\`). No API key and nothing leaves the machine.
+
+Use an optimised dev profile; the team rule is no `--release`:
 
 ```text
-set SAMEH_GAMES=10
-set SAMEH_ATTEMPTS=1
-set SAMEH_OFFSET=0
-set SAMEH_BIAS=1
+set CARGO_PROFILE_DEV_OPT_LEVEL=2
+set CARGO_TARGET_DIR=C:\Users\Sameh\sameh-target
 cargo run -p game-core --example sameh_the_bot
 ```
 
-Rebuild after every edit to the example. A stale `target\debug\examples\sameh_the_bot.exe`
-replays the previous binary and looks like a logic change did nothing.
-
 | Variable | Default | Meaning |
 |---|---|---|
-| `SAMEH_GAMES` | 10 | Games in this attempt. |
-| `SAMEH_ATTEMPTS` | 12 | Repeats. Stops early only if every game in the attempt is a win. |
-| `SAMEH_OFFSET` | 0 | First game id. Ids `0–9` are the original deals. `10–14` are the later five. |
-| `SAMEH_BIAS` | 1 when traces already contain a miss, else 0 | Added to the raw count before the estimate is snapped. **Use 1.** |
-| `SAMEH_LLM_URL` | `http://127.0.0.1:8089/v1/chat/completions` | Chat endpoint. |
-| `SAMEH_LLM_MODEL` | `qwen2.5-3b-instruct` | `model` field in the JSON body. |
-| `SAMEH_TRACES` | `scripts/sameh-the-bot/traces.jsonl` | Append. The runner does not truncate. |
-| `SAMEH_PLAYBOOK` | `game-core/examples/sameh_playbook.txt` | Overwritten at the end of each attempt. |
-| `SAMEH_REPORT` | `scripts/sameh-the-bot/results.txt` | Last attempt's report only. |
+| `SAMEH_POLICY` | `search` | `playbook` runs `playbook-v1`. |
+| `SAMEH_LLM` | `on` | `off` disables the model (search only). Playbook never uses it. |
+| `SAMEH_OFFSET`, `SAMEH_GAMES`, `SAMEH_STEP` | 0, 10, 1 | Deal ids offset, offset+step, ... |
+| `SAMEH_THREADS` | 1 | Parallel games (forced to 1 with the LLM). |
+| `SAMEH_RECORD` | 1 | `0` skips the history files (use for measurement runs). |
+| `SAMEH_HISTORY_DIR` | `scripts/sameh-the-bot/history` | History location. |
+| `SAMEH_OUT` | none | Per-game tsv for `SAMEH_COMPARE`. |
+| `SAMEH_COMPARE=a.tsv,b.tsv` | none | Paired report of B against A, then exit. |
+| `SAMEH_REGEN` | none | Rebuild `HISTORY.md` and exit. |
+| `SAMEH_OPP` | `expert` | `playbook` (3x playbook-v1) or `noisy` (Expert, 15% random plays, 25% estimates +-1). |
+| `SAMEH_PHASES` | all five | Comma list of phases that may search; others use the playbook (ablation). |
+| `SAMEH_BUDGET` | 1.0 | Scales the sampled worlds (work budget). |
+| `SAMEH_SAMPLES_PLAY/BID`, `SAMEH_SWITCH`, `SAMEH_LLM_MARGIN`, `SAMEH_MAXC`, `SAMEH_WINBONUS`, `SAMEH_INFER_BID/PLAY` | see `Params::default` | Tuning knobs. |
+| `SAMEH_TIMING` | none | Print median/p95/worst decision time per phase. |
+| `SAMEH_LLM_URL`, `SAMEH_LLM_MODEL` | local Qwen | Chat endpoint. |
 
-Deal seed for game `g`, round `r`: 32 zero bytes, `g` as little-endian `u64` in the
-first 8, byte 8 = `r`, byte 9 = `0x53`. Expert's own RNG is
-`ChaCha20Rng::seed_from_u64(0x5A3E0000 ^ g)`. Same id, same cards, same Expert plays.
+Deal seed for deal `g`, round `r`: 32 zero bytes, `g` little-endian in the first 8, byte 8 = `r`,
+byte 9 = `0x53`. The Expert seats use `ChaCha20Rng::seed_from_u64(0x5A3E0000 ^ g)`.
+`playbook-v1` with the model off reproduces the old baseline exactly (deals 15-17: 316, -122, 341).
 
-## Traces
+## Learning is evidence-based, nothing drifts
 
-One JSON object per line: `attempt`, `game`, `round`, `hand` (ASCII, `AS` `TH` …),
-`trump`, `actions`, `role` (`Caller`, `With`, `Estimator`, `Dash`, or `Void`),
-`promise`, `tricks`, `made`, `voided`, `points`.
+The old `distill` that moved the count bias after every game is removed; the count bias is the
+constant +1 of `playbook-v1`. Parameters change only by a measured tuning run on deals 1000-1199
+(`scripts/sameh-the-bot/tuning/TUNING.md`), and a new policy version name is used when they do.
+"Improvement over time" is the per-policy-version record at the top of `HISTORY.md`. Deals
+1000-1199 are tuning deals; 5000-5199 were run once, after the parameters were frozen, and must
+not be used to tune. 6000-6099 and 5200-5239 are other held-out sets (robustness, ablation,
+budget; LLM test).
 
-Every process starts `attempt` at 1, so the file mixes policies. Filter by game id
-and by where you know the bias, not by `attempt`. Games `0–9` were replayed under
-bias 0, bias +1, and bias +2. Games `10–14` are the five-game run that started at
-bias +1 and moved to +2 after game 12.
+## Measured results (seat 0 vs three Expert bots unless stated; paired on the same deals)
 
-## Measured results
+Held-out deals 5000-5199, one run after freezing parameters, LLM off:
 
-Seeds `0–9`, bias **+1**, loser-duck and non-master lead. This is the result to cite.
+| | Win rate (95% CI) | Mean score | Exact estimates | Caller made |
+|---|---|---|---|---|
+| `playbook-v1` | 34.2% (28.0-41.1) | 91.5 | 38.6% | 29.3% |
+| `search-v2` | 96.0% (92.3-98.0) | 381.8 | 79.4% | 85.2% |
 
-- Wins **5 / 10** (games 2, 6, 7, 8, 9). Mean score **+163.5**. Mean Expert seat **+56.9**.
-- Exact estimates **63 / 145 = 43.4%**. Mean `|tricks − bid|` **0.81**.
-- As caller, made **41.4%** of 58. Dashes declared 4, scored 3, made 3. Dash rule **129 / 129**.
-- Copied the instructed line **2296 / 2328 (98.6%)**. Corrections 32. Fallbacks 0.
-- Scores: g0 −30 vs 15/318/77 loss; g1 −1 vs 117/18/116 loss; g2 215 vs 7/−37/89 win; g3 88 vs 98/−86/138 loss; g4 116 vs 205/−102/91 loss; g5 136 vs 114/−48/379 loss; g6 221 vs 130/−25/106 win; g7 192 vs −1/−62/−51 win; g8 303 vs 62/−93/158 win; g9 395 vs −5/−42/22 win.
+Paired: +290.3 points per game (CI +271.4 to +309.1), win rate +61.8 points (CI +54.5 to +69.0);
+search won 128 deals the playbook lost, the playbook won 4 that search lost.
 
-Why not 10 / 10: the five losses were opponent spikes (318, 117, 138, 205, 379).
-Scoring is not zero-sum. A higher mean can still lose a table.
+Deals 6000-6099 (never tuned on), paired against `playbook-v1` in the same setting:
 
-Other settings on the same seeds `0–9`:
-
-| Bias | Wins | Mean score | Exact |
+| Setting | Playbook win / mean | search-v2 win / mean | Paired score gain (95% CI) |
 |---|---|---|---|
-| 0 (raw `evaluate_hand`) | 1 / 10 | +103.7 | 43 / 145 = 29.7% |
-| **+1** | **5 / 10** | **+163.5** | **43.4%** |
-| +2 | 3 / 10 | +99.6 | 35.2% |
+| Opponents Expert | 33% / 95.1 | 89% / 350.3 | +255.2 (+225.8, +284.6) |
+| Opponents 3x `playbook-v1` | 26% / 68.0 | 86% / 299.2 | +231.2 (+199.9, +262.4) |
+| Opponents noisy Expert | 36% / 106.9 | 94% / 347.2 | +240.3 (+212.1, +268.6) |
 
-Bias 0 signed error `(tricks − promise)` was **+1.04** on 145 estimates
-(histogram 0:43, +1:44, +2:35, +3:11, +4:2, +6:1, −1:8, −2:1). That is why the
-standing order adds one trick and stops there.
+The search still models the opponents as Expert in all three rows. Exact-estimate rate: 79.5%,
+71.6%, 74.5%.
 
-The first prompt, which asked the model for a bare action index, is not this bot.
-It won 0 / 10, mean −309, and dashed 129 / 130 hands. Do not put a grammar or an
-index menu back.
+Ablation (same 100 deals, opponents Expert, gain over `playbook-v1` mean 95.1):
 
-Games `10–14` (new deals, instructions rewritten after every game, start bias +1):
-**0 / 5 wins**, mean **+98.4** vs Expert seats **+106.9**, exact **28 / 70 = 40%**.
-Scores: 60, 177, 32, 88, 135, all losses. After game 12 the one-game distill saw a
-shortfall and raised the bias to **+2** for games 13 and 14. That is the same
-setting that already lost on seeds `0–9`. Leave `SAMEH_BIAS=1` for a comparable test.
-Do not let one game move the standing policy.
+| Search used for | Win | Mean | Gain (95% CI) | Exact |
+|---|---|---|---|---|
+| everything | 89% | 350.3 | +255.2 | 79.5% |
+| card play only | 96% | 325.3 | +230.2 (+204.2, +256.2) | 72.9% |
+| dash, auction, confirm, estimate only | 66% | 219.0 | +123.9 (+93.9, +153.8) | 57.1% |
+| estimates only | 45% | 133.5 | +38.4 (+21.1, +55.7) | 48.7% |
+| dash, auction, confirm only | 49% | 170.9 | +75.8 (+48.4, +103.1) | 47.6% |
 
-## How to include him in a future test
+Most of the gain is card play (steering the trick count to the promise); bids and estimates add
+about +25 on top of that and move the exact rate from 72.9% to 79.5%. The ablations assume the
+other half is still the playbook, so they do not add up.
 
-1. Start the model server and check `http://127.0.0.1:8089/health`.
-2. Run the example with `SAMEH_BIAS=1`, `SAMEH_ATTEMPTS=1`, and a fresh `SAMEH_OFFSET`
-   if the deals must not repeat `0–9` or `10–14`.
-3. Quote wins, mean score, exact rate, dash-rule rate, and obedience from that
-   process's stdout. Do not quote `results.txt` from an older run, and do not
-   average `traces.jsonl` across the file.
-4. He is not wired into the Axum room, the soak harness, or the browser. A table
-   test that needs him has to call this example, or seat the same functions behind
-   a new occupant. Empty server seats are still `SeatOccupant::Bot` (Expert), and
-   the UI label for those seats is the string `Bot`.
-5. `cargo test --workspace` does not run this example. It needs the model process.
-   `ureq` is only a dev-dependency, so a normal library build does not link it.
+Budget (worlds scaled by `SAMEH_BUDGET`, single thread, opt-level 2 dev build; strength on deals
+6000-6099 vs `playbook-v1`; time over 10 games, searched decisions only):
 
-## Do not
+| Budget | Win | Mean | Exact | Median / p95 / worst ms: play | estimate | auction |
+|---|---|---|---|---|---|---|
+| 1 | 89% | 350.3 | 79.5% | 8.3 / 21.6 / 82.8 | 32.9 / 40.7 / 46.4 | 27.7 / 56.2 / 67.5 |
+| 1/4 | 89% | 332.7 | 76.4% | 2.1 / 5.5 / 7.6 | 8.5 / 10.7 / 13.0 | 7.0 / 13.1 / 15.4 |
+| 1/16 | 79.5% | 269.0 | 65.1% | 0.55 / 1.5 / 2.9 | 2.1 / 2.7 / 3.6 | 1.8 / 4.3 / 4.3 |
 
-- Start another 12-attempt loop on seeds `0–9` at bias +1. It replays the same five wins.
-- Use bias +2.
-- File the bot's misses as product bugs unless someone asks.
-- Commit a `.env`, a weight file, or an API key. None of those belong here.
+Full budget is 48 play / 64 bid worlds. Budget 1/4 is not significantly weaker than full
+(-17.6 mean, CI -42.6 to +7.3); 1/16 is (-81.3). Dash and confirm cost between those. Times are
+native; WASM will be slower by a factor to be measured.
+
+LLM on vs off, 40 paired held-out deals 5200-5239 (search-v2 both):
+
+| | Win | Mean | Exact |
+|---|---|---|---|
+| LLM off | 92.5% | 370.7 | 80.7% |
+| LLM on | 95.0% | 388.3 | 82.2% |
+
+Paired +17.6 points (CI -16.2 to +51.5), win rate +2.5 (CI -2.4 to +7.4). Not distinguishable
+from zero. The model was consulted on 3,628 of about 6,200 searched decisions (most are
+equal-value card choices), always replied with a valid letter, changed the search choice 1,482
+times, mean 72 ms. Cost: 5.5 minutes for 40 games against 6 seconds without it.
+
+Recorded games with the LLM on (all in `history/`):
+
+| Deal | playbook-v1 (old) | search-v2 + LLM |
+|---|---|---|
+| 15 | 316 vs 111/79/35 win | 452 vs -10/-84/46 win |
+| 16 | -122 vs 183/72/-137 loss | 485 vs 195/93/-158 win |
+| 17 | 341 vs 93/-131/66 win | 284 vs -91/-127/96 win |
+| 20 | n/a | 333 vs -45/109/104 win |
+| 21 | n/a | 551 vs -148/-104/94 win |
+| 22 | n/a | 563 vs 99/-40/-187 win |
+
+Tuning is in `scripts/sameh-the-bot/tuning/TUNING.md`: chosen parameters are 48/64 worlds,
+infer 30/10 steps, switch margin 2, 6 candidates, win bonus 0.
+
+## Limits
+
+- The search assumes seats 1-3 play like the Expert bot. Against the Expert it is exact; the
+  robustness runs above show the lead survives weaker and noisier opponents, but nothing was
+  measured against humans or against a different strong policy.
+- Estimates are plain only (no Super Call); the Dash decision is searched but its separate effect was not measured.
+- Held-out samples are 100-200 deals; most single-parameter differences are inside the noise.
+- Do not average `traces.jsonl` (old, mixed policies) and do not tune on 5000-5239 or 6000-6099.
+
+## In the library (D1)
+
+The policy lives in `game_core::ai::sameh` (`decide`, `Params::with_budget`, `POLICY`); the example
+imports it. After moving it and replacing the `usize` sampling with `u32`, deals 6000-6099 were
+rerun once (LLM off, Expert opponents): win 89%, mean 350.3, exact 79.5%, identical game by game to
+the earlier run (the `u32` change had already been in the binary that produced the first 6000-6099
+numbers, so this checks the move, not a new sampling). Deals 5000-5199 were not touched.

@@ -6,6 +6,8 @@ use rand_chacha::ChaCha20Rng;
 
 pub(crate) mod bid;
 pub mod eval;
+pub mod sameh;
+pub mod sameh_record;
 pub(crate) mod play;
 
 /// Expert bot decision. Pure: depends only on `view` and `rng`.

@@ -5,11 +5,18 @@
 //! they are unit-tested natively; `#[wasm_bindgen]` only exposes them.
 use game_core::fairness::{audit_deal as core_audit_deal, seed_from_hex};
 use game_core::types::CompletedTrick;
+use game_core::ai::sameh::{self, Params};
+use game_core::ai::sameh_record::{GameRecord, Source};
 use game_core::{ai, Action, Card, Game, GameError, Seat};
 use rand_chacha::rand_core::{RngCore, SeedableRng};
 use rand_chacha::ChaCha20Rng;
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
+
+/// The seat SamehTheBot plays in offline games (D45).
+const SAMEH_SEAT: u8 = 1;
+/// Search budget for his decisions; 0 is the playbook only.
+const SAMEH_BUDGET: f64 = 0.25;
 
 /// Wire shape of an error (same as the server's `ErrorMsg`).
 #[derive(Serialize)]
@@ -39,6 +46,7 @@ fn seat_of(i: u8) -> Result<Seat, String> {
 #[wasm_bindgen]
 pub struct WasmGame {
     game: Game,
+    record: GameRecord,
     bots: Vec<ChaCha20Rng>,
 }
 
@@ -58,7 +66,9 @@ impl WasmGame {
                 ChaCha20Rng::from_seed(s)
             })
             .collect();
-        Ok(WasmGame { game: Game::new(Default::default(), seed), bots })
+        let me = Seat::new(SAMEH_SEAT).ok_or_else(|| err_json("InvalidSeat", "bad sameh seat"))?;
+        let record = GameRecord::new(String::new(), String::new(), Source::Offline, sameh::POLICY, false, me);
+        Ok(WasmGame { game: Game::new(Default::default(), seed), record, bots })
     }
 
     /// Deals the next round; returns `Event[]` JSON.
@@ -74,7 +84,16 @@ impl WasmGame {
         let action: Action = serde_json::from_str(action_json)
             .map_err(|e| err_json("BadAction", &e.to_string()))?;
         let events = self.game.apply(seat, action).map_err(|e| game_err(&e))?;
+        self.update_record();
         to_json(&events)
+    }
+
+    /// SamehTheBot's record so far as JSON, stamped with the host's id and date (D46).
+    pub fn sameh_record(&self, id: &str, date: &str) -> Result<String, String> {
+        let mut r = self.record.clone();
+        r.id = id.to_string();
+        r.date = date.to_string();
+        to_json(&r)
     }
 
     /// `PlayerView` JSON for `seat`.
@@ -93,12 +112,31 @@ impl WasmGame {
         self.game.safe_action(seat).and_then(|a| serde_json::to_string(&a).ok())
     }
 
-    /// Expert bot action (AD19) for `seat` from its own stream: `ai::decide(&view(seat), rng)`.
+    /// The seat SamehTheBot plays (D45).
+    pub fn sameh_seat(&self) -> u8 {
+        SAMEH_SEAT
+    }
+
+    /// Bot action for `seat`: SamehTheBot's policy for his seat, otherwise Expert (AD19) from the
+    /// seat's own stream: `ai::decide(&view(seat), rng)`.
     pub fn bot_action(&mut self, seat: u8) -> Option<String> {
         let s = Seat::new(seat)?;
         let view = self.game.view(s);
+        if seat == SAMEH_SEAT {
+            let m = sameh::decide(&view, self.game.round_actions(), &Params::with_budget(SAMEH_BUDGET))?;
+            return serde_json::to_string(&m.action).ok();
+        }
         let rng = self.bots.get_mut(s.index())?;
         ai::decide(&view, rng).and_then(|a| serde_json::to_string(&a).ok())
+    }
+}
+
+impl WasmGame {
+    /// Adds the finished round to his record (a no-op mid-round).
+    fn update_record(&mut self) {
+        if let Some(me) = Seat::new(SAMEH_SEAT) {
+            self.record.add_round(&self.game.view(me), self.game.round_actions());
+        }
     }
 }
 
@@ -188,6 +226,66 @@ mod tests {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn sameh_seat_plays_his_policy() {
+        let mut g = WasmGame::new(S1, B).unwrap();
+        assert_eq!(g.sameh_seat(), 1);
+        assert_eq!(g.to_act(), Some(1));
+        let view: game_core::PlayerView = serde_json::from_str(&g.view(1).unwrap()).unwrap();
+        let want = sameh::decide(&view, g.game.round_actions(), &Params::with_budget(SAMEH_BUDGET))
+            .map(|m| serde_json::to_string(&m.action).unwrap());
+        assert!(want.is_some());
+        assert_eq!(g.bot_action(1), want);
+    }
+
+    #[test]
+    fn record_covers_the_game_and_leaks_no_foreign_card() {
+        let mut g = WasmGame::new(S1, B).unwrap();
+        let mut hands: Vec<Vec<String>> = Vec::new();
+        let deal = |g: &WasmGame, hands: &mut Vec<Vec<String>>| {
+            let mut cards = Vec::new();
+            for s in [0u8, 2, 3] {
+                let v: serde_json::Value = serde_json::from_str(&g.view(s).unwrap()).unwrap();
+                for c in v["hand"].as_array().unwrap() {
+                    cards.push(c.to_string());
+                }
+            }
+            hands.push(cards);
+        };
+        deal(&g, &mut hands);
+        loop {
+            match g.to_act() {
+                Some(seat) => {
+                    let a = if seat == 0 { g.safe_action(seat).unwrap() } else { g.bot_action(seat).unwrap() };
+                    g.apply(seat, &a).unwrap();
+                }
+                None => {
+                    let v: serde_json::Value = serde_json::from_str(&g.view(0).unwrap()).unwrap();
+                    let round = v["round"].as_u64().unwrap();
+                    if g.start_round(&seed_n(u8::try_from(round % 200).unwrap() + 10)).is_err() {
+                        break;
+                    }
+                    deal(&g, &mut hands);
+                }
+            }
+        }
+        let json = g.sameh_record("abc", "2026-12-10T00:00:00Z").unwrap();
+        let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(v["id"], "abc");
+        assert_eq!(v["date"], "2026-12-10T00:00:00Z");
+        let rounds = v["rounds"].as_array().unwrap();
+        assert_eq!(rounds.len(), 18);
+        assert_ne!(v["outcome"], "Unfinished");
+        for (r, foreign) in rounds.iter().zip(&hands) {
+            let mine: Vec<String> = r["hand"].as_array().unwrap().iter().map(|c| c.to_string()).collect();
+            assert_eq!(mine.len(), 13);
+            let text = r.to_string();
+            for c in foreign.iter().filter(|c| !mine.contains(c)) {
+                assert!(!text.contains(c.as_str()), "leaked {c}");
             }
         }
     }

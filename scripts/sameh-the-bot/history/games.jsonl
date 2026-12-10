@@ -1,0 +1,9 @@
+{"id":"baseline-d15-playbook-v1","deal":15,"date":"2026-12-10T09:01:00Z","policy":"playbook-v1","llm":{"model":"qwen2.5-3b-instruct","on":true},"scores":[316,111,79,35],"result":"win","imported":true}
+{"id":"baseline-d16-playbook-v1","deal":16,"date":"2026-12-10T09:01:00Z","policy":"playbook-v1","llm":{"model":"qwen2.5-3b-instruct","on":true},"scores":[-122,183,72,-137],"result":"loss","imported":true}
+{"id":"baseline-d17-playbook-v1","deal":17,"date":"2026-12-10T09:01:00Z","policy":"playbook-v1","llm":{"model":"qwen2.5-3b-instruct","on":true},"scores":[341,93,-131,66],"result":"win","imported":true}
+{"date":"2026-12-10T09:26:44Z","deal":15,"id":"20261210T092644Z-d15-search-v2","llm":{"model":"qwen2.5-3b-instruct","on":true},"policy":"search-v2","result":"win","scores":[452,-10,-84,46]}
+{"date":"2026-12-10T09:26:51Z","deal":16,"id":"20261210T092651Z-d16-search-v2","llm":{"model":"qwen2.5-3b-instruct","on":true},"policy":"search-v2","result":"win","scores":[485,195,93,-158]}
+{"date":"2026-12-10T09:26:59Z","deal":17,"id":"20261210T092659Z-d17-search-v2","llm":{"model":"qwen2.5-3b-instruct","on":true},"policy":"search-v2","result":"win","scores":[284,-91,-127,96]}
+{"date":"2026-12-10T09:27:08Z","deal":20,"id":"20261210T092708Z-d20-search-v2","llm":{"model":"qwen2.5-3b-instruct","on":true},"policy":"search-v2","result":"win","scores":[333,-45,109,104]}
+{"date":"2026-12-10T09:27:15Z","deal":21,"id":"20261210T092715Z-d21-search-v2","llm":{"model":"qwen2.5-3b-instruct","on":true},"policy":"search-v2","result":"win","scores":[551,-148,-104,94]}
+{"date":"2026-12-10T09:27:23Z","deal":22,"id":"20261210T092723Z-d22-search-v2","llm":{"model":"qwen2.5-3b-instruct","on":true},"policy":"search-v2","result":"win","scores":[563,99,-40,-187]}

@@ -35,7 +35,7 @@ Play it: http://localhost:5180 (runs commit 3e1fd51). Branch `feat/r0-m0-m4`, no
 - [ ] #10, #22, #15 small windows (1127x509): score panel, card preview, phrases over Leave
 - [ ] #17 Manage Account buttons that do nothing
 - [ ] #39, #41 reported still there; fixed in 3e1fd51, so check for an old cached page
-- [ ] Close the fixed issues on GitHub
+- [x] Close the fixed issues on GitHub (35 closed)
 - [ ] #18, #40 delete old test data (needs the owner's yes)
 
 ### 4. Update the test server with all of the above

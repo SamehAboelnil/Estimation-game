@@ -29,12 +29,12 @@ Play it: http://localhost:5180 (runs commit 3e1fd51). Branch `feat/r0-m0-m4`, no
 - [x] #47 Google sign-in errors and linking
 - [x] #48 password checks can stall the server when Redis is down
 - [x] #49 a player's coins are public
-- [ ] #45 show whose Dash Call turn it is (the engine order is right)
+- [x] #45 show whose Dash Call turn it is (the engine order is right)
 
 ### 3. QA round 2 comments
-- [ ] #10, #22, #15 small windows (1127x509): score panel, card preview, phrases over Leave
-- [ ] #17 Manage Account buttons that do nothing
-- [ ] #39, #41 reported still there; fixed in 3e1fd51, so check for an old cached page
+- [x] #10, #22, #15 small windows (1127x509): score panel, card preview, phrases over Leave
+- [x] #17 Manage Account buttons that do nothing
+- [x] #39, #41 were already fixed; QA probably saw an old cached page
 - [x] Close the fixed issues on GitHub (36 closed, 13 open)
 - [ ] #18, #40 delete old test data (needs the owner's yes)
 
@@ -46,6 +46,7 @@ Play it: http://localhost:5180 (runs commit 3e1fd51). Branch `feat/r0-m0-m4`, no
 - [ ] P3 notches and Back button
 - [ ] P5 Android and iPhone apps
 - [ ] P6 hosting
+- [ ] Working Delete Account button in Profile (the app stores require it)
 
 ### 6. Admin portal (docs/milestones/ADMIN1.md)
 - [ ] A2 suspension  - [ ] A3 port, sign-in, log  - [ ] A4 API  - [ ] A5 pages

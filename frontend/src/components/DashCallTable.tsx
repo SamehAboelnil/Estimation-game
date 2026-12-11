@@ -19,7 +19,7 @@ export function DashCallTable() {
   const who = turn !== null ? seatNames(room)[turn] || `Player ${turn + 1}` : ''
 
   return (
-    <TableShell testId="dash-call-table" popup="low">
+    <TableShell testId="dash-call-table" popup="low" decidingSeat={turn}>
       {mine ? (
         <div className="rounded-xl p-2 sm:p-6 md:p-8 text-center max-sm:w-[255px]" style={{ background: 'rgba(26,26,26,0.95)', border: '1px solid #333', boxShadow: '0 20px 60px rgba(0,0,0,0.7)' }}>
           <p className="text-lg sm:text-xl md:text-2xl lg:text-3xl mb-1 flex items-baseline justify-center gap-2" style={{ color: '#fff', fontFamily: "'Cinzel', serif" }}>

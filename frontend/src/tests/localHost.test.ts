@@ -108,7 +108,7 @@ describe('LocalHost', () => {
         expect(t?.delay).toBe(2000)
         sawTrick = true
       } else if (ev.length > 0 && !ev.some((e) => e.type === 'RoundStarted') && engine.toAct() !== null && engine.toAct() !== 0) {
-        expect(t?.delay).toBe(900)
+        expect(t?.delay).toBe(engine.view(0).phase.type === 'Dash' ? 1600 : 900)
         sawBot = true
       }
     }

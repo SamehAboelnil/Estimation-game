@@ -31,7 +31,7 @@ export function DealingScreen({ secondsRemaining: initialSeconds, onComplete }: 
       data-testid="dealing-screen"
       className="flex items-center justify-center"
     >
-      <div className="flex flex-col items-center gap-3">
+      <div className="flex flex-col items-center gap-3 [@media(max-height:560px)]:flex-row [@media(max-height:560px)]:translate-y-10">
         <span
           style={{
             color: "#a1a1aa",
@@ -46,8 +46,8 @@ export function DealingScreen({ secondsRemaining: initialSeconds, onComplete }: 
         <div
           className="flex items-center justify-center rounded-full"
           style={{
-            width: 100,
-            height: 100,
+            width: "min(100px, 15vh)",
+            height: "min(100px, 15vh)",
             background: isUrgent
               ? "radial-gradient(circle, rgba(239,68,68,0.2), transparent)"
               : "radial-gradient(circle, rgba(34,197,94,0.15), transparent)",
@@ -66,7 +66,7 @@ export function DealingScreen({ secondsRemaining: initialSeconds, onComplete }: 
             {displayNum}
           </span>
         </div>
-        <span style={{ color: "#666", fontSize: 12 }}>Bidding starts soon…</span>
+        <span className="[@media(max-height:560px)]:hidden" style={{ color: "#666", fontSize: 12 }}>Bidding starts soon…</span>
       </div>
     </div>
   );

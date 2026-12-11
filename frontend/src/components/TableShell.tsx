@@ -61,6 +61,8 @@ interface TableShellProps {
   shakeCard?: string | null
   /** A provisional lobby snapshot, used until the server's first one arrives (own seat shown at once). */
   roomOverride?: RoomStateMsg | null
+  /** Seat whose Dash Call turn it is: shows a small "deciding" cue on it (#45). */
+  decidingSeat?: number | null
 }
 
 /**
@@ -68,7 +70,7 @@ interface TableShellProps {
  * (rotated so the viewer is at the bottom), the viewer's hand, chat. Reads tableStore;
  * decides nothing about the game.
  */
-export function TableShell({ testId, children, overlay, showHand = true, roundLabel, playable, onCardClick, lastTrick, extras, chat = true, popup = false, shakeCard = null, roomOverride = null }: TableShellProps) {
+export function TableShell({ testId, children, overlay, showHand = true, roundLabel, playable, onCardClick, lastTrick, extras, chat = true, popup = false, shakeCard = null, roomOverride = null, decidingSeat = null }: TableShellProps) {
   const view = useTableStore((s) => s.view)
   const storeRoom = useTableStore((s) => s.room)
   const room = storeRoom ?? roomOverride
@@ -100,6 +102,9 @@ export function TableShell({ testId, children, overlay, showHand = true, roundLa
     return (
       <div key={p.seat} data-testid={`seat-${p.seat}`} className={`${className} ${TABLE_LAYER.seats}`}>
         <PhraseBubble seat={p.seat} />
+        {decidingSeat === p.seat && (
+          <div data-testid="deciding-cue" className="absolute -top-4 left-1/2 -translate-x-1/2 z-40 px-2 rounded-full whitespace-nowrap text-[10px]" style={{ background: 'rgba(234,179,8,0.9)', color: '#000' }}>deciding…</div>
+        )}
         <PlayerAvatar
           avatarUrl={p.avatarUrl}
           name={p.name || '---'}

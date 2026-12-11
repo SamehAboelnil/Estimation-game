@@ -13,7 +13,7 @@ const CHAT_ANCHOR = "left-3 top-[58%]";
  * free left column under the left seat, clear of the hand); on a phone it is a wide, short strip in the
  * band between the side seats and the viewer's seat. It never covers a seat or the hand (#15).
  */
-const PICKER_ANCHOR = "left-2 right-2 top-[40%] sm:left-3 sm:right-auto sm:top-[54%] sm:w-64";
+const PICKER_ANCHOR = "left-2 right-2 top-[40%] sm:left-1/2 sm:-translate-x-1/2 sm:right-auto sm:top-[43%] sm:w-96 [@media(max-height:560px)]:!top-[41%]";
 
 interface ChatPanelProps {
   playerCount?: number;
@@ -71,13 +71,13 @@ export function ChatPanel({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 sm:grid-cols-2 gap-1.5 sm:gap-2 p-1.5 sm:p-2">
+          <div className="grid grid-cols-3 gap-1.5 sm:gap-2 p-1.5 sm:p-2 [@media(max-height:560px)]:!p-1 [@media(max-height:560px)]:!gap-1">
             {PHRASES.map((p) => (
               <button
                 key={p.id}
                 data-testid={`phrase-${p.id}`}
                 onClick={() => sayPhrase(p.id)}
-                className="px-1 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm"
+                className="px-1 sm:px-3 py-1.5 [@media(max-height:560px)]:!py-0.5 [@media(max-height:560px)]:!text-xs rounded-lg text-xs sm:text-sm"
                 style={{ background: "#222", border: "1px solid #444", color: "#e4e4e7", cursor: "pointer" }}
               >
                 {p.text}

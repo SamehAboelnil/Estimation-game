@@ -120,7 +120,7 @@ export function PlayingTable() {
 
   const extras = (
     <>
-      <div data-testid="score-widget-slot" className="absolute top-2 left-2 sm:left-4 z-20 origin-top-left scale-[0.75] sm:scale-100">
+      <div data-testid="score-widget-slot" className="absolute top-2 left-2 sm:left-4 z-20 origin-top-left scale-[0.75] sm:scale-100 [@media(max-height:560px)]:!scale-[0.6]">
         <ScoreWidget
           round={view.round}
           totalRounds={view.total_rounds}
@@ -146,7 +146,7 @@ export function PlayingTable() {
   return (
     <TableShell testId="playing-table" playable={playable} onCardClick={onCardClick} lastTrick={view.last_trick} extras={extras} shakeCard={shake}>
       <div ref={potRef} className="absolute max-sm:flex max-sm:flex-col" style={{ left: '50%', top: '50%', transform: `translate(-50%, calc(-50% + ${potShift}px))` }}>
-        <div data-testid="pot" className="grid grid-cols-3 grid-rows-3 gap-1 place-items-center w-max mx-auto">
+        <div data-testid="pot" className="grid grid-cols-3 grid-rows-3 gap-1 place-items-center w-max mx-auto [@media(max-height:560px)]:scale-[0.5]">
           {[0, 1, 2, 3].map((rel) => {
             const seat = (mySeat + rel) % 4
             const played = potCards.find((p) => p.seat === seat)

@@ -34,6 +34,8 @@ export interface LocalPacing {
   afterTrick: number
   dealPreview: number
   nextRound: number
+  /** Bot pause per seat during Dash Call (#45); falls back to botMove. */
+  dashMove?: number
 }
 
 /** Production pacing. */
@@ -42,6 +44,7 @@ export const DEFAULT_PACING: LocalPacing = {
   afterTrick: 2000,
   dealPreview: 10000,
   nextRound: 5000,
+  dashMove: 1600,
 }
 
 /** Fast pacing for end-to-end runs. */
@@ -226,7 +229,9 @@ export class LocalHost {
     let pause = 0
     if (afterTrick) pause += p.afterTrick
     if (first) pause += p.dealPreview
-    this.timer = this.o.clock.setTimeout(() => this.botTurn(), Math.max(pause, p.botMove))
+    const inDash = this.o.engine.view(HUMAN_SEAT).phase.type === 'Dash'
+    const move = inDash ? (p.dashMove ?? p.botMove) : p.botMove
+    this.timer = this.o.clock.setTimeout(() => this.botTurn(), Math.max(pause, move))
   }
 
   private botTurn(): void {

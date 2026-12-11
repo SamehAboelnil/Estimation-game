@@ -136,30 +136,6 @@ it('Sign Out button calls logout() then navigates to /auth', async () => {
   });
 });
 
-// ── 4. Delete Account control is present in Manage Account ──────────────────
-
-it('Manage Account shows a Delete Account button', async () => {
-  renderProfile();
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: /manage account/i })); });
-  expect(screen.getByRole('button', { name: /delete account/i })).toBeDefined();
-});
-
-// ── 5. Delete Account does nothing when confirm is cancelled ──────────────────
-
-it('Delete Account does not call deleteAccount when confirm is cancelled', async () => {
-  vi.stubGlobal('confirm', vi.fn().mockReturnValue(false));
-  renderProfile();
-
-  await act(async () => {
-    fireEvent.click(screen.getByText(/manage account/i));
-  });
-
-  const deleteBtn = screen.getByText(/delete account/i);
-  await act(async () => { fireEvent.click(deleteBtn); });
-
-  expect(mockStore.deleteAccount).not.toHaveBeenCalled();
-  vi.unstubAllGlobals();
-});
 
 // ── Provider linking is disabled until the real OAuth link flow exists (AD16) ──
 
@@ -191,4 +167,12 @@ it('shows the real level in the rank mark and draws no dead controls (#17)', () 
   expect(screen.queryByText(/Not Subscribed/)).toBeNull();
   expect(screen.queryByRole('button', { name: 'Online' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Offline' })).toBeNull();
+});
+
+it('Manage Account has no dead buttons (#17)', async () => {
+  renderProfile();
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: /manage account/i })); });
+  for (const t of [/set password/i, /change username/i, /subscribe/i, /delete account/i, /booster/i]) {
+    expect(screen.queryByText(t)).toBeNull();
+  }
 });

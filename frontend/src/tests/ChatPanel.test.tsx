@@ -86,12 +86,12 @@ describe('ChatPanel placement (#10)', () => {
     expect(screen.getByTestId('phrase-picker').className).not.toMatch(/\btop-3\b/)
   })
 
-  it('opens in the free left column below the left seat, never from the top corner (#15; geometry is checked in e2e/layout.spec.ts)', () => {
+  it('opens centred under the across seat, clear of the Leave button and every seat (#15; geometry is checked in e2e/layout.spec.ts)', () => {
     render(<ChatPanel />)
     fireEvent.click(screen.getByTitle('Open phrases'))
     const cls = screen.getByTestId('phrase-picker').className
-    expect(cls).toContain('sm:left-3')
-    expect(cls).toContain('sm:top-[54%]')
+    expect(cls).toContain('sm:left-1/2')
+    expect(cls).toContain('sm:top-[43%]')
     expect(cls).not.toMatch(/(^|\s)top-3(\s|$)/)
   })
 })

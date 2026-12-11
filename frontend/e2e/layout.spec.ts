@@ -74,6 +74,8 @@ async function checkPicker(page: Page): Promise<void> {
   for (const id of handIds) expect(intersects(picker, await box(page, id)), `phrase picker overlaps ${id}`).toBe(false)
   // Opening the phrases hides nobody (#15).
   for (let s = 0; s < 4; s++) expect(intersects(picker, await box(page, `seat-${s}`)), `phrase picker covers seat-${s}`).toBe(false)
+  const leave = await boxOf(page, '[data-testid="offline-leave"]')
+  if (leave) expect(intersects(picker, leave), 'phrase picker covers Leave').toBe(false)
   await page.getByRole('button', { name: 'Close phrases' }).click()
 }
 
@@ -181,7 +183,7 @@ async function checkDealt(page: Page): Promise<void> {
   await checkCorner(page, false)
 }
 
-for (const vp of [{ width: 375, height: 667 }, { width: 768, height: 800 }, { width: 1127, height: 659 }, { width: 1280, height: 650 }, { width: 1280, height: 800 }]) {
+for (const vp of [{ width: 375, height: 667 }, { width: 768, height: 800 }, { width: 1127, height: 509 }, { width: 1127, height: 659 }, { width: 1280, height: 650 }, { width: 1280, height: 800 }]) {
   test(`table layout at ${vp.width}x${vp.height}`, async ({ page }) => {
     await page.setViewportSize(vp)
     await page.goto('/offline')
@@ -251,7 +253,7 @@ for (const vp of [{ width: 375, height: 667 }, { width: 768, height: 800 }, { wi
 const PREVIEW_URL = `http://localhost:${Number(process.env.E2E_VITE_PORT ?? 5199) + 1}`
 
 /** The deal preview: the countdown and the review line sit clear of every seat (#22). */
-for (const vp of [{ width: 375, height: 667 }, { width: 1127, height: 659 }, { width: 1280, height: 800 }]) {
+for (const vp of [{ width: 375, height: 667 }, { width: 1127, height: 509 }, { width: 1127, height: 659 }, { width: 1280, height: 800 }]) {
   test(`deal preview clears the seats at ${vp.width}x${vp.height}`, async ({ page }) => {
     await page.setViewportSize(vp)
     await page.goto(`${PREVIEW_URL}/offline`)

@@ -61,14 +61,14 @@ export function BiddingTable({ overlay }: { overlay?: React.ReactNode }) {
         </div>
       )}
       {mine && (
-        <div className="rounded-xl p-2 sm:p-5 md:p-6 max-sm:w-[calc(100%-168px)] sm:min-w-[360px]" style={{ background: 'rgba(26,26,26,0.95)', border: '1px solid #333', boxShadow: '0 20px 60px rgba(0,0,0,0.7)' }}>
+        <div className="rounded-xl p-2 sm:p-5 md:p-6 [@media(max-height:560px)]:!p-2 max-sm:w-[calc(100%-168px)] sm:min-w-[360px]" style={{ background: 'rgba(26,26,26,0.95)', border: '1px solid #333', boxShadow: '0 20px 60px rgba(0,0,0,0.7)' }}>
           <p data-testid="bid-heading" className="text-xs sm:text-sm text-center mb-2" style={{ color: '#e4e4e7' }}>{BID_TEXT.heading}</p>
-          <div className="grid grid-cols-5 sm:grid-cols-7 gap-1 sm:gap-1.5 md:gap-2 mb-2 justify-items-center">
+          <div className="grid grid-cols-5 sm:grid-cols-7 gap-1 sm:gap-1.5 md:gap-2 mb-2 [@media(max-height:560px)]:!gap-0.5 [@media(max-height:560px)]:!mb-1 justify-items-center">
             {Array.from({ length: 14 }, (_, n) => {
               const enabled = SUITS.some((s) => grid.has(`${n}:${s.key}`))
               return (
                 <button key={n} data-testid={`bid-num-${n}`} onClick={() => enabled && setNum(n)} disabled={!enabled}
-                  className="w-8 h-8 sm:w-9 sm:h-9 md:w-11 md:h-11 lg:w-12 lg:h-12 rounded-md md:rounded-lg flex items-center justify-center transition-all"
+                  className="w-8 h-8 sm:w-9 sm:h-9 md:w-11 md:h-11 lg:w-12 lg:h-12 [@media(max-height:560px)]:!w-7 [@media(max-height:560px)]:!h-7 rounded-md md:rounded-lg flex items-center justify-center transition-all"
                   style={{
                     fontSize: 'clamp(12px, 1.2vw, 18px)', fontFamily: "'Cinzel', serif",
                     background: !enabled ? '#1a1a1a' : num === n ? '#fff' : '#333',
@@ -88,7 +88,7 @@ export function BiddingTable({ overlay }: { overlay?: React.ReactNode }) {
                 ? Array.from(grid.keys()).some((k) => k.endsWith(`:${s.key}`))
                 : grid.has(`${num}:${s.key}`)
               return (
-                <button key={s.key} data-testid={`bid-suit-${s.key}`} disabled={!enabled} onClick={() => setTrump(s.key)} className="w-9 h-9 sm:w-10 sm:h-10 md:w-12 md:h-12 lg:w-14 lg:h-14 rounded-lg flex items-center justify-center transition-all" style={{
+                <button key={s.key} data-testid={`bid-suit-${s.key}`} disabled={!enabled} onClick={() => setTrump(s.key)} className="w-9 h-9 sm:w-10 sm:h-10 md:w-12 md:h-12 lg:w-14 lg:h-14 [@media(max-height:560px)]:!w-8 [@media(max-height:560px)]:!h-8 rounded-lg flex items-center justify-center transition-all" style={{
                   fontSize: 'clamp(16px, 1.5vw, 26px)', background: trump === s.key ? '#2a2a2a' : '#222', color: enabled ? s.color : '#444',
                   border: trump === s.key ? `2px solid ${s.color}` : '1px solid #444',
                   opacity: enabled ? 1 : 0.4,
@@ -101,8 +101,8 @@ export function BiddingTable({ overlay }: { overlay?: React.ReactNode }) {
           </div>
           <p data-testid="bid-suit-help" className="text-[11px] sm:text-xs text-center mb-1" style={{ color: '#a1a1aa' }}>{BID_TEXT.suitHelp}</p>
           <div className="flex gap-2 sm:gap-3">
-            <button onClick={() => pass && act(pass)} data-testid="bid-pass" disabled={pass === undefined} className="flex-1 py-2 sm:py-2.5 md:py-3 rounded-lg min-h-[44px]" style={{ ...(pass ? PASS_STYLE.enabled : PASS_STYLE.disabled), fontSize: 'clamp(14px, 1.3vw, 20px)', fontFamily: "'Cinzel', serif" }}>{BID_TEXT.pass}</button>
-            <button onClick={() => callAction && act(callAction)} data-testid="bid-call" disabled={callAction === undefined} className="flex-1 py-2 sm:py-2.5 md:py-3 rounded-lg min-h-[44px]" style={{ background: callAction ? 'linear-gradient(135deg, #ef4444, #dc2626)' : '#1a1a1a', color: callAction ? '#fff' : '#444', fontSize: 'clamp(14px, 1.3vw, 20px)', fontFamily: "'Cinzel', serif", border: 'none', cursor: callAction ? 'pointer' : 'not-allowed' }}>{BID_TEXT.bid}</button>
+            <button onClick={() => pass && act(pass)} data-testid="bid-pass" disabled={pass === undefined} className="flex-1 py-2 sm:py-2.5 md:py-3 [@media(max-height:560px)]:!py-1 rounded-lg min-h-[44px]" style={{ ...(pass ? PASS_STYLE.enabled : PASS_STYLE.disabled), fontSize: 'clamp(14px, 1.3vw, 20px)', fontFamily: "'Cinzel', serif" }}>{BID_TEXT.pass}</button>
+            <button onClick={() => callAction && act(callAction)} data-testid="bid-call" disabled={callAction === undefined} className="flex-1 py-2 sm:py-2.5 md:py-3 [@media(max-height:560px)]:!py-1 rounded-lg min-h-[44px]" style={{ background: callAction ? 'linear-gradient(135deg, #ef4444, #dc2626)' : '#1a1a1a', color: callAction ? '#fff' : '#444', fontSize: 'clamp(14px, 1.3vw, 20px)', fontFamily: "'Cinzel', serif", border: 'none', cursor: callAction ? 'pointer' : 'not-allowed' }}>{BID_TEXT.bid}</button>
           </div>
         </div>
       )}

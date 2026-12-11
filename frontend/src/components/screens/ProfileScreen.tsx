@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { Pencil, Settings, Crown, X, Edit, LogOut, Trash2, Lock, Zap, Check, Link as LinkIcon } from "lucide-react";
+import { Pencil, Settings, Crown, X, LogOut, Check, Link as LinkIcon } from "lucide-react";
 import { useAuthStore } from "../../store/authStore";
 import { api } from "../../lib/api";
 import { AVATAR_TEXT } from "../../config/avatarText";
@@ -168,40 +168,15 @@ export function ProfileScreen() {
                       </div>
                     );
                   })}
-                  <button className="w-full rounded-lg px-3 py-2 flex items-center justify-center gap-2" style={{ background: "#222", color: "#eab308", fontSize: 13 }}>
-                    <Lock className="w-4 h-4" /> Set Password
-                  </button>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3 mb-6">
-                <button className="py-3 rounded-lg flex items-center justify-center gap-2" style={{ background: "#222", color: "#e4e4e7", fontSize: 13 }}>
-                  <Edit className="w-4 h-4" /> Change Username
-                </button>
+              <div className="grid grid-cols-1 gap-3 mb-6">
                 <button onClick={() => void handleLogout()} className="py-3 rounded-lg flex items-center justify-center gap-2" style={{ background: "rgba(239,68,68,0.1)", color: "#ef4444", fontSize: 13, border: "1px solid rgba(239,68,68,0.3)", cursor: "pointer" }}>
                   <LogOut className="w-4 h-4" /> Sign Out
                 </button>
               </div>
-              <div className="rounded-xl p-4 mb-4" style={{ background: "linear-gradient(135deg, rgba(234,179,8,0.08), rgba(202,138,4,0.04))", border: "1px solid rgba(234,179,8,0.2)" }}>
-                <div className="space-y-2 mb-4">
-                  {[
-                    { icon: <X className="w-4 h-4" />, bg: "rgba(239,68,68,0.2)", text: "Remove Ads" },
-                    { icon: <span>🪙</span>, bg: "rgba(234,179,8,0.2)", text: "Extra Coins" },
-                    { icon: <Zap className="w-4 h-4" />, bg: "rgba(59,130,246,0.2)", text: "Extra XP" },
-                    { icon: <span>⚡</span>, bg: "rgba(168,85,247,0.2)", text: "RP x2 Boosters" },
-                  ].map((b) => (
-                    <div key={b.text} className="flex items-center gap-2" style={{ fontSize: 13 }}>
-                      <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{ background: b.bg }}>{b.icon}</div>
-                      <span>{b.text}</span>
-                    </div>
-                  ))}
-                </div>
-                <button className="w-full py-3 rounded-lg" style={{ background: "linear-gradient(135deg, #eab308, #ca8a04)", color: "#000", fontSize: 16, fontFamily: "'Cinzel', serif" }}>
-                  SUBSCRIBE
-                </button>
-              </div>
               <div className="flex items-center justify-between pt-4" style={{ borderTop: "1px solid #2a2a2a" }}>
                 <button onClick={() => setShowManageAccount(false)} className="flex items-center gap-2" style={{ color: "#eab308", fontSize: 14 }}>← Back</button>
-                <button className="flex items-center gap-2" style={{ color: "#ef4444", fontSize: 14 }}>Delete Account <Trash2 className="w-4 h-4" /></button>
               </div>
             </div>
           </div>

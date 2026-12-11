@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import ClubsScreen from '../components/clubs/ClubsScreen'
@@ -84,7 +84,8 @@ describe('ClubsScreen', () => {
   })
 
   it.each([
-    ['TOO_MANY_CLUBS', 409, 'You are in the most clubs you can be in (5).'],
+    ['TOO_MANY_CLUBS', 409, 'You are already in 5 clubs, the most you can join. Leave one first.'],
+    ['TOO_MANY_OWNED', 409, 'You already own 2 clubs, the most you can own. Hand one over or delete one first.'],
     ['CLUB_FULL', 409, 'This club is full.'],
     ['RATE_LIMITED', 429, 'Too many tries. Wait a little.'],
     ['NOT_FOUND', 404, 'Club not found.'],
@@ -93,7 +94,31 @@ describe('ClubsScreen', () => {
     vi.spyOn(clubsApi, 'join').mockRejectedValue(new ApiError(code, code, status))
     renderScreen()
     fireEvent.click(await screen.findByRole('button', { name: 'Join' }))
-    expect((await screen.findByTestId('clubs-notice')).textContent).toBe(text)
+    expect((await screen.findByTestId('find-row-error')).textContent).toBe(text)
+  })
+
+  it('the error sits on the tapped row, not the other one', async () => {
+    vi.spyOn(clubsApi, 'list').mockResolvedValue({ mine: [], public: [card({ id: 'p1' }), card({ id: 'p2', name_a: 1 })] })
+    vi.spyOn(clubsApi, 'join').mockRejectedValue(new ApiError('x', 'CLUB_FULL', 409))
+    renderScreen()
+    const rows = await screen.findAllByTestId('find-club-row')
+    fireEvent.click(within(rows[1]).getByRole('button', { name: 'Join' }))
+    const err = await screen.findByTestId('find-row-error')
+    expect(err.textContent).toBe('This club is full.')
+    expect(rows[1].parentElement?.contains(err)).toBe(true)
+    expect(rows[0].parentElement?.contains(err)).toBe(false)
+  })
+
+  it('a filter box narrows open clubs by name words', async () => {
+    vi.spyOn(clubsApi, 'list').mockResolvedValue({ mine: [], public: [card({ id: 'p1', name_a: 0, name_b: 0 }), card({ id: 'p2', name_a: 1, name_b: 2 })] })
+    renderScreen()
+    await screen.findAllByTestId('find-club-row')
+    fireEvent.change(screen.getByTestId('club-search'), { target: { value: 'silver lio' } })
+    expect(screen.getAllByTestId('find-club-row')).toHaveLength(1)
+    expect(screen.getByTestId('find-club-row').textContent).toContain('Silver Lions')
+    fireEvent.change(screen.getByTestId('club-search'), { target: { value: 'zzz' } })
+    expect(screen.queryAllByTestId('find-club-row')).toHaveLength(0)
+    expect(screen.getByTestId('search-none')).toBeTruthy()
   })
 
   it('Asked row offers Withdraw, which calls the server and reloads', async () => {
@@ -178,6 +203,6 @@ describe('ClubsScreen', () => {
     renderScreen()
     fireEvent.click(await screen.findByTestId('create-club'))
     fireEvent.click(await screen.findByTestId('club-settings-submit'))
-    await waitFor(() => expect(screen.getAllByRole('alert').some((e) => e.textContent === 'You are in the most clubs you can be in (5).')).toBe(true))
+    await waitFor(() => expect(screen.getAllByRole('alert').some((e) => e.textContent?.startsWith('You are already in 5 clubs'))).toBe(true))
   })
 })

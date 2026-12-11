@@ -43,6 +43,11 @@ export function endsInAmount(endsAtIso: string, now: Date = new Date()): string 
   return `${min} min`
 }
 
+/** Rank as shown: a shared rank is "T-3", an unshared one "3" (docs/product/tournaments.md). */
+export function rankLabel(rank: number, tied: boolean): string {
+  return tied ? `T-${rank}` : String(rank)
+}
+
 /** Points as shown: whole numbers plain, ties with one decimal. */
 export function formatPoints(points: number): string {
   return Number.isInteger(points) ? String(points) : points.toFixed(1)

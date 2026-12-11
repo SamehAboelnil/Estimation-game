@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CLUB_TEXT, CODE_NOT_FOUND } from '../../config/clubText'
+import { CLUB_TEXT, CODE_NOT_FOUND, clubName } from '../../config/clubText'
 import { clubsApi } from '../../lib/clubsApi'
 import { clubKeys, useKeyUserId } from './clubKeys'
 import { normalizeClubCode } from '../../lib/clubCode'
@@ -25,9 +25,10 @@ function MyClubRow({ card, onOpen }: { card: ClubCard; onOpen: () => void }) {
   )
 }
 
-function FindRow({ card, busy, onJoin, onWithdraw }: { card: ClubCard; busy: boolean; onJoin: () => void; onWithdraw: () => void }) {
+function FindRow({ card, busy, error, onJoin, onWithdraw }: { card: ClubCard; busy: boolean; error: string | null; onJoin: () => void; onWithdraw: () => void }) {
   const asked = card.mine === 'Asked'
   return (
+    <div className="flex flex-col gap-1">
     <div
       data-testid="find-club-row"
       className="flex items-center justify-between gap-3 rounded-xl px-3"
@@ -51,6 +52,8 @@ function FindRow({ card, busy, onJoin, onWithdraw }: { card: ClubCard; busy: boo
         </button>
       )}
     </div>
+    {error && <p role="alert" data-testid="find-row-error" className="px-1" style={{ color: '#f87171', fontSize: 13 }}>{error}</p>}
+    </div>
   )
 }
 
@@ -64,6 +67,8 @@ export default function ClubsScreen() {
   const [code, setCode] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
   const [askedOnce, setAskedOnce] = useState(false)
+  const [rowError, setRowError] = useState<{ id: string; text: string } | null>(null)
+  const [search, setSearch] = useState('')
 
   const list = useQuery({ queryKey: listKey, queryFn: clubsApi.list, retry: 1, retryDelay: 250 })
 
@@ -74,13 +79,13 @@ export default function ClubsScreen() {
       if (reply.status === 'Joined') navigate(`/clubs/${card.id}`)
       else setAskedOnce(true)
     },
-    onError: (e) => setNotice(errorSentence(e)),
+    onError: (e, card) => setRowError({ id: card.id, text: errorSentence(e) }),
   })
 
   const withdraw = useMutation({
     mutationFn: (card: ClubCard) => clubsApi.withdraw(card.id),
     onSuccess: () => { setAskedOnce(false); void qc.invalidateQueries({ queryKey: listKey }) },
-    onError: (e) => setNotice(errorSentence(e)),
+    onError: (e, card) => setRowError({ id: card.id, text: errorSentence(e) }),
   })
 
   const create = async (settings: ClubSettings) => {
@@ -96,6 +101,8 @@ export default function ClubsScreen() {
   }
 
   const data = list.data
+  const words = search.toLowerCase().split(/\s+/).filter((w) => w !== '')
+  const shown = (data?.public ?? []).filter((c) => words.every((w) => clubName(c).toLowerCase().includes(w)))
   const empty = data !== undefined && data.mine.length === 0 && data.public.length === 0
 
   return (
@@ -116,14 +123,24 @@ export default function ClubsScreen() {
             {!empty && (
               <h2 className="mt-2" style={{ fontSize: 12, color: '#888', letterSpacing: 2 }}>{CLUB_TEXT.findClub}</h2>
             )}
+            {data.public.length > 0 && (
+              <input
+                data-testid="club-search" value={search} onChange={(e) => setSearch(e.target.value)} aria-label={CLUB_TEXT.searchPlaceholder}
+                placeholder={CLUB_TEXT.searchPlaceholder} autoComplete="off" className="rounded-lg px-3"
+                style={{ minHeight: 44, background: '#1a1a1a', border: '1px solid #333', color: '#e4e4e7' }}
+              />
+            )}
+            {data.public.length > 0 && shown.length === 0 && (
+              <p data-testid="search-none" style={{ color: '#a1a1aa', fontSize: 14 }}>{CLUB_TEXT.searchNone}</p>
+            )}
             {!empty && data.public.length === 0 && (
               <p data-testid="find-empty" style={{ color: '#a1a1aa', fontSize: 14 }}>{CLUB_TEXT.findEmpty}</p>
             )}
-            {data.public.map((c) => (
+            {shown.map((c) => (
               <FindRow
-                key={c.id} card={c} busy={join.isPending || withdraw.isPending}
-                onJoin={() => { setNotice(null); join.mutate(c) }}
-                onWithdraw={() => { setNotice(null); withdraw.mutate(c) }}
+                key={c.id} card={c} busy={join.isPending || withdraw.isPending} error={rowError?.id === c.id ? rowError.text : null}
+                onJoin={() => { setNotice(null); setRowError(null); join.mutate(c) }}
+                onWithdraw={() => { setNotice(null); setRowError(null); withdraw.mutate(c) }}
               />
             ))}
             {askedOnce && <p style={{ fontSize: 12, color: '#a1a1aa' }}>{CLUB_TEXT.askHint}</p>}

@@ -430,7 +430,10 @@ async fn create(
     if !q::lock_user(&mut tx, me).await? {
         return Err(AppError::Unauthorized);
     }
-    if q::owned_count(&mut tx, me).await? >= MAX_OWNED || q::joined_count(&mut tx, me).await? >= MAX_CLUBS {
+    if q::owned_count(&mut tx, me).await? >= MAX_OWNED {
+        return Err(AppError::Conflict("TOO_MANY_OWNED".into()));
+    }
+    if q::joined_count(&mut tx, me).await? >= MAX_CLUBS {
         return Err(AppError::Conflict("TOO_MANY_CLUBS".into()));
     }
     let mut id = None;
@@ -744,7 +747,9 @@ fn game_of(id: Uuid, at: chrono::DateTime<chrono::Utc>, seats: &Value, scores: &
         .enumerate()
         .map(|(i, s)| {
             let score = scores.get(i).copied().unwrap_or(0);
-            let place = 1 + scores.iter().filter(|&&o| o > score).count();
+            // D27: an early leaver is 4th, the same placing the Rank tab uses (results::placings).
+            let left_early = s.get("left_early").and_then(Value::as_bool).unwrap_or(false);
+            let place = if left_early { 4 } else { 1 + scores.iter().filter(|&&o| o > score).count() };
             ClubGameSeat {
                 name: s.get("username").and_then(Value::as_str).unwrap_or("").to_string(),
                 score,
@@ -890,7 +895,7 @@ async fn member_action(
                 return Err(AppError::NotFound);
             }
             if q::owned_count(&mut tx, target).await? >= MAX_OWNED {
-                return Err(AppError::Conflict("TOO_MANY_CLUBS".into()));
+                return Err(AppError::Conflict("TOO_MANY_OWNED".into()));
             }
             q::demote_owners(&mut tx, club).await?;
             q::set_status(&mut tx, club, target, "owner").await?;
@@ -935,6 +940,14 @@ mod tests {
         let places: Vec<_> = g.seats.iter().map(|s| s.place).collect();
         assert_eq!(places, vec![2, 2, 4, 1]);
         assert!(g.ranked);
+    }
+
+    #[test]
+    fn history_puts_an_early_leaver_last() {
+        let seats = json!([{"user_id": "a", "username": "A", "left_early": true}, {"user_id": "b", "username": "B", "left_early": false}, {"user_id": null, "username": "C"}, {"user_id": null, "username": "D"}]);
+        let g = game_of(Uuid::new_v4(), chrono::Utc::now(), &seats, &json!([90, 50, 10, 70]));
+        let places: Vec<_> = g.seats.iter().map(|s| s.place).collect();
+        assert_eq!(places, vec![4, 3, 4, 2]); // others keep their place, as in results::placings
     }
 
     #[test]

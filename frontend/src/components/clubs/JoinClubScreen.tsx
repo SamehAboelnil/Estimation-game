@@ -59,11 +59,14 @@ export default function JoinClubScreen() {
       <div className="flex flex-col items-center gap-6 p-6 w-full max-w-xl mx-auto">
         <ClubIdentity card={c} detail={`${CLUB_TEXT.byOwner(c.owner_name)} · ${CLUB_TEXT.members(c.members)}`} />
         {join.isError && <p role="alert" data-testid="join-error" style={{ color: '#f87171', fontSize: 13 }}>{errorSentence(join.error)}</p>}
+        {withdraw.isError && <p role="alert" data-testid="withdraw-error" style={{ color: '#f87171', fontSize: 13 }}>{errorSentence(withdraw.error)}</p>}
         <div className="w-full max-w-sm">
-          <PrimaryButton testId="join-club" onClick={() => join.mutate()} disabled={join.isPending}>{CLUB_TEXT.joinClub}</PrimaryButton>
+          {mine !== 'Asked' && (
+            <PrimaryButton testId="join-club" onClick={() => join.mutate()} disabled={join.isPending}>{CLUB_TEXT.joinClub}</PrimaryButton>
+          )}
           {mine === 'Asked' && (
-            <div className="mt-3 flex items-center justify-center gap-3" style={{ color: '#a1a1aa' }}>
-              <span>{CLUB_TEXT.asked}</span>
+            <div className="flex flex-col items-center gap-1" style={{ color: '#a1a1aa' }}>
+              <span data-testid="asked-line">{CLUB_TEXT.asked} - {CLUB_TEXT.askedHint}</span>
               <button data-testid="withdraw" onClick={() => withdraw.mutate()} disabled={withdraw.isPending} className="px-3 underline" style={{ minHeight: 44, fontSize: 13 }}>
                 {CLUB_TEXT.withdraw}
               </button>

@@ -6,6 +6,7 @@ import ClubScreen, { formatWhen } from '../components/clubs/ClubScreen'
 import { ApiError } from '../lib/api'
 import { clubsApi } from '../lib/clubsApi'
 import { page } from './fixtures/clubs'
+import { CLUB_TEXT } from '../config/clubText'
 
 const mockNavigate = vi.fn()
 vi.mock('react-router-dom', async () => {
@@ -186,7 +187,7 @@ describe('ClubScreen', () => {
     renderScreen()
     fireEvent.pointerDown(await screen.findByTestId('club-menu'), { button: 0, ctrlKey: false })
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Leave club' }))
-    expect((await screen.findByTestId('confirm-text')).textContent).toBe('Leave Golden Falcons 7? You can come back with the code.')
+    expect((await screen.findByTestId('confirm-text')).textContent).toBe('Leave Golden Falcons 7? You can join again from the list.')
     expect(leave).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Leave' }))
     await waitFor(() => expect(leave).toHaveBeenCalledWith('c1'))
@@ -263,11 +264,76 @@ describe('ClubScreen', () => {
     await waitFor(() => expect(get.mock.calls.length).toBeGreaterThan(before))
   })
 
+  it('cancelling the share sheet copies nothing and the code button stays Copy', async () => {
+    const write = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: write }, configurable: true })
+    Object.defineProperty(navigator, 'share', { value: vi.fn().mockRejectedValue(new DOMException('x', 'AbortError')), configurable: true })
+    try {
+      vi.spyOn(clubsApi, 'page').mockResolvedValue(page())
+      renderScreen()
+      fireEvent.click(await screen.findByTestId('members-button'))
+      fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
+      await waitFor(() => expect((navigator.share as unknown as ReturnType<typeof vi.fn>).mock.calls.length).toBe(1))
+      expect(write).not.toHaveBeenCalled()
+      expect(screen.getByTestId('copy-code').textContent).toBe('Copy')
+    } finally {
+      Reflect.deleteProperty(navigator, 'share')
+    }
+  })
+
   it('without navigator.share the invite link can be copied', async () => {
     vi.spyOn(clubsApi, 'page').mockResolvedValue(page())
     renderScreen()
     fireEvent.click(await screen.findByTestId('members-button'))
     expect(await screen.findByTestId('copy-link')).toBeTruthy()
+  })
+
+  it('the leave line fits the club: a public club needs no code', () => {
+    expect(CLUB_TEXT.confirmLeave('X', 'Public')).toBe('Leave X? You can join again from the list.')
+    expect(CLUB_TEXT.confirmLeave('X', 'Request')).toContain('ask to join again')
+    expect(CLUB_TEXT.confirmLeave('X', 'Private')).toContain('with the code')
+  })
+
+  it('Rank columns run games, points, wins; a shared rank reads T-1; the note covers 4th and ties', async () => {
+    vi.spyOn(clubsApi, 'page').mockResolvedValue(page({ rank: [
+      { rank: 1, user_id: 'u2', username: 'Bo', games: 2, wins: 1, points: 5, score: 80 },
+      { rank: 1, user_id: 'me', username: 'Ann', games: 2, wins: 0, points: 5, score: 80 },
+      { rank: 3, user_id: 'u3', username: 'Cy', games: 2, wins: 0, points: 1, score: 10 },
+    ] }))
+    renderScreen()
+    await screen.findByTestId('start-table')
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Rank' }), { button: 0 })
+    const heads = (await screen.findAllByRole('columnheader')).map((h) => h.textContent)
+    expect(heads).toEqual(['#', 'Name', 'Games', 'Points', 'Wins'])
+    const rows = screen.getAllByTestId('rank-row')
+    expect(Array.from(rows[0].querySelectorAll('td')).map((c) => c.textContent)).toEqual(['T-1', 'Bo', '2', '5', '1'])
+    expect(rows[1].querySelector('td')?.textContent).toBe('T-1')
+    expect(rows[2].querySelector('td')?.textContent).toBe('3')
+    expect(document.body.textContent).toContain('0 for 4th')
+    expect(document.body.textContent).toContain('2.5 each')
+  })
+
+  it('Join on a table is disabled while the first request runs', async () => {
+    vi.spyOn(clubsApi, 'page').mockResolvedValue(page({ tables: [{ room_id: 'r1', status: 'Waiting', players: ['Bo'], open_seats: 3, mine: false }] }))
+    entry.joinTable.mockReturnValue(new Promise(() => undefined))
+    renderScreen()
+    const btn = await screen.findByRole('button', { name: 'Join' })
+    fireEvent.click(btn)
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Join' }) as HTMLButtonElement).disabled).toBe(true))
+    fireEvent.click(screen.getByRole('button', { name: 'Join' }))
+    expect(entry.joinTable).toHaveBeenCalledTimes(1)
+  })
+
+  it('a history row opens the final scores of that game', async () => {
+    vi.spyOn(clubsApi, 'page').mockResolvedValue(page({ history: [{ id: 'g1', finished_at: new Date().toISOString(), ranked: true, seats: [
+      { name: 'Ann', score: 10, place: 3 }, { name: 'Bo', score: 90, place: 1 }, { name: 'Cy', score: 50, place: 2 }, { name: 'Di', score: 5, place: 4 },
+    ] }] }))
+    renderScreen()
+    await screen.findByTestId('start-table')
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'History' }), { button: 0 })
+    fireEvent.click(await screen.findByTestId('history-row'))
+    const rows = await screen.findAllByTestId('game-score-row')
+    expect(rows.map((r) => r.textContent)).toEqual(['1. Bo90', '2. Cy50', '3. Ann10', '4. Di5'])
   })
 
   it('start-table error shows a plain sentence', async () => {

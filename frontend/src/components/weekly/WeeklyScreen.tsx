@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { WEEKLY_TEXT, endsInAmount, formatPoints } from '../../config/weeklyText'
+import { WEEKLY_TEXT, endsInAmount, formatPoints, rankLabel } from '../../config/weeklyText'
 import { ApiError } from '../../lib/api'
 import { weeklyApi } from '../../lib/weeklyApi'
 import { useAuthStore } from '../../store/authStore'
@@ -16,10 +16,10 @@ export const weeklyKey = (userId: string) => ['weekly', userId] as const
 
 const TOP_SHOWN = 20
 
-function Row({ row, mine }: { row: BoardRow; mine: boolean }) {
+function Row({ row, mine, tied }: { row: BoardRow; mine: boolean; tied: boolean }) {
   return (
     <tr data-testid="weekly-row" data-me={mine} style={{ background: mine ? 'rgba(34,197,94,0.15)' : undefined }}>
-      <td className="py-3 pl-2" style={{ width: 40 }}>{row.rank}</td>
+      <td className="py-3 pl-2" style={{ width: 40 }}>{rankLabel(row.rank, tied)}</td>
       <td className="truncate" style={{ maxWidth: 160, fontWeight: mine ? 700 : 400 }}>{mine ? WEEKLY_TEXT.you : row.username}</td>
       <td className="text-right pr-2">{formatPoints(row.points)}</td>
     </tr>
@@ -56,6 +56,8 @@ export default function WeeklyScreen() {
   const me = page?.me ?? null
   const meInTop = me !== null && (page?.top.some((r) => r.user_id === me.user_id) ?? false)
   const top = page?.top.slice(0, TOP_SHOWN) ?? []
+  // Rows that share a rank (the server gives equal rank to equal players) are shown as T-n; `me` may sit below the list.
+  const isTied = (r: BoardRow) => (page?.top ?? []).concat(me && !meInTop ? [me] : []).filter((o) => o.rank === r.rank).length > 1
   const playError = play.error instanceof ApiError
     ? (WEEKLY_TEXT.errors[play.error.code] ?? WEEKLY_TEXT.playError)
     : play.error ? WEEKLY_TEXT.playError : null
@@ -91,11 +93,11 @@ export default function WeeklyScreen() {
             ) : (
               <table className="w-full" style={{ fontSize: 14 }}>
                 <tbody>
-                  {top.map((r) => <Row key={r.user_id} row={r} mine={r.user_id === meId} />)}
+                  {top.map((r) => <Row key={r.user_id} row={r} mine={r.user_id === meId} tied={isTied(r)} />)}
                   {me && !meInTop && (
                     <>
                       <tr data-testid="weekly-gap"><td colSpan={3} className="py-1 pl-2" style={{ color: '#71717a' }}>{WEEKLY_TEXT.gap}</td></tr>
-                      <Row row={me} mine />
+                      <Row row={me} mine tied={isTied(me)} />
                     </>
                   )}
                 </tbody>

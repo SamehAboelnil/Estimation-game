@@ -1,4 +1,7 @@
 import { useState } from 'react'
+import { rankLabel } from '../../config/weeklyText'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog'
+import { publicUrl } from '../../config/server'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CLUB_ERRORS, CLUB_TEXT, clubName } from '../../config/clubText'
@@ -25,7 +28,7 @@ export const CLUB_REFETCH_MS = 10_000
 
 const muted = { fontSize: 13, color: '#a1a1aa' } as const
 
-function TablesTab({ tables, onJoin, onOpen }: { tables: ClubTable[]; onJoin: (t: ClubTable) => void; onOpen: (t: ClubTable) => void }) {
+function TablesTab({ tables, joining, onJoin, onOpen }: { tables: ClubTable[]; joining: boolean; onJoin: (t: ClubTable) => void; onOpen: (t: ClubTable) => void }) {
   if (tables.length === 0) return <p data-testid="tables-empty" className="p-4" style={muted}>{CLUB_TEXT.noTables}</p>
   return (
     <div className="flex flex-col gap-2 p-1">
@@ -38,7 +41,7 @@ function TablesTab({ tables, onJoin, onOpen }: { tables: ClubTable[]; onJoin: (t
           {t.mine ? (
             <button onClick={() => onOpen(t)} className="px-4 rounded-lg" style={{ minHeight: 44, background: '#222', border: '1px solid #333' }}>{CLUB_TEXT.openTable}</button>
           ) : t.status === 'Waiting' && t.open_seats > 0 ? (
-            <button onClick={() => onJoin(t)} className="px-4 rounded-lg" style={{ minHeight: 44, background: '#22c55e', color: '#fff', fontWeight: 600 }}>{CLUB_TEXT.join}</button>
+            <button onClick={() => onJoin(t)} disabled={joining} className="px-4 rounded-lg" style={{ minHeight: 44, background: '#22c55e', color: '#fff', fontWeight: 600, opacity: joining ? 0.5 : 1 }}>{CLUB_TEXT.join}</button>
           ) : null}
         </div>
       ))}
@@ -54,14 +57,14 @@ function RankTab({ page, meId }: { page: ClubPage; meId: string | undefined }) {
         <table className="w-full" style={{ fontSize: 14 }}>
           <thead>
             <tr style={{ color: '#888', fontSize: 12, textAlign: 'left' }}>
-              <th className="py-2">{H.rank}</th><th>{H.name}</th><th>{H.games}</th><th>{H.wins}</th><th>{H.points}</th>
+              <th className="py-2">{H.rank}</th><th>{H.name}</th><th>{H.games}</th><th>{H.points}</th><th>{H.wins}</th>
             </tr>
           </thead>
           <tbody>
             {page.rank.map((r) => (
               <tr key={r.user_id} data-testid="rank-row" data-me={r.user_id === meId} style={{ minHeight: 44, background: r.user_id === meId ? 'rgba(34,197,94,0.15)' : undefined }}>
-                <td className="py-3 pl-1">{r.rank}</td><td className="truncate max-w-[120px]">{r.username}</td>
-                <td>{r.games}</td><td>{r.wins}</td><td>{r.points}</td>
+                <td className="py-3 pl-1">{rankLabel(r.rank, r.games > 0 && page.rank.filter((o) => o.games > 0 && o.rank === r.rank).length > 1)}</td><td className="truncate max-w-[120px]">{r.username}</td>
+                <td>{r.games}</td><td>{r.points}</td><td>{r.wins}</td>
               </tr>
             ))}
           </tbody>
@@ -83,24 +86,38 @@ export function formatWhen(iso: string, now = new Date()): string {
 }
 
 function HistoryTab({ games }: { games: ClubGame[] }) {
+  const [open, setOpen] = useState<ClubGame | null>(null)
   if (games.length === 0) return <p data-testid="history-empty" className="p-4" style={muted}>{CLUB_TEXT.historyEmpty}</p>
   return (
     <div className="flex flex-col gap-2 p-1">
       {games.map((g) => (
-        <div key={g.id} data-testid="history-row" className="rounded-xl px-3 py-2" style={{ background: '#1a1a1a', border: '1px solid #2a2a2a', minHeight: 56 }}>
-          <div className="flex justify-between" style={muted}>
+        <button key={g.id} data-testid="history-row" onClick={() => setOpen(g)} className="rounded-xl px-3 py-2 text-left" style={{ background: '#1a1a1a', border: '1px solid #2a2a2a', minHeight: 56 }}>
+          <span className="flex justify-between" style={muted}>
             <span>{formatWhen(g.finished_at)}</span>
             {!g.ranked && <span>{CLUB_TEXT.vsBots}</span>}
-          </div>
-          <p style={{ fontSize: 14 }}>
+          </span>
+          <span className="block" style={{ fontSize: 14 }}>
             {[...g.seats].sort((a, b) => a.place - b.place).map((s, i) => (
               <span key={i} style={{ fontWeight: s.place === 1 ? 700 : 400 }}>
                 {i > 0 ? ', ' : ''}{s.name} {s.score}
               </span>
             ))}
-          </p>
-        </div>
+          </span>
+        </button>
       ))}
+      <Dialog open={open !== null} onOpenChange={(o) => { if (!o) setOpen(null) }}>
+        <DialogContent data-testid="game-scores" style={{ background: '#141414', color: '#e4e4e7', border: '1px solid #333' }}>
+          <DialogTitle>{CLUB_TEXT.gameTitle}</DialogTitle>
+          <DialogDescription>{open ? formatWhen(open.finished_at) : ''}</DialogDescription>
+          <ol className="flex flex-col gap-1">
+            {open && [...open.seats].sort((a, b) => a.place - b.place).map((s, i) => (
+              <li key={i} data-testid="game-score-row" className="flex justify-between" style={{ minHeight: 36, fontWeight: s.place === 1 ? 700 : 400 }}>
+                <span>{s.place}. {s.name}</span><span>{s.score}</span>
+              </li>
+            ))}
+          </ol>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
@@ -213,7 +230,7 @@ export default function ClubScreen() {
     if (isOwner) {
       setConfirm({ text: CLUB_TEXT.confirmLeaveAlone, safe: CLUB_TEXT.stay, danger: CLUB_TEXT.deleteClub, run: () => leave.mutate() })
     } else {
-      setConfirm({ text: CLUB_TEXT.confirmLeave(name), safe: CLUB_TEXT.stay, danger: CLUB_TEXT.leave, run: () => leave.mutate() })
+      setConfirm({ text: CLUB_TEXT.confirmLeave(name, page.card.join_mode), safe: CLUB_TEXT.stay, danger: CLUB_TEXT.leave, run: () => leave.mutate() })
     }
   }
   const mine = page.tables.find((t) => t.mine)
@@ -263,14 +280,14 @@ export default function ClubScreen() {
               </TabsTrigger>
             ))}
           </TabsList>
-          <TabsContent value="tables"><TablesTab tables={page.tables} onJoin={(t) => joinTable.mutate(t)} onOpen={(t) => room.openTable(t.room_id)} /></TabsContent>
+          <TabsContent value="tables"><TablesTab tables={page.tables} joining={joinTable.isPending} onJoin={(t) => joinTable.mutate(t)} onOpen={(t) => room.openTable(t.room_id)} /></TabsContent>
           <TabsContent value="rank"><RankTab page={page} meId={meId} /></TabsContent>
           <TabsContent value="history"><HistoryTab games={page.history} /></TabsContent>
         </Tabs>
       </div>
       <MembersSheet
         open={membersOpen} onOpenChange={(o) => { setMembersOpen(o); if (!o) setMemberNotice(null) }} page={page} meId={meId}
-        onAction={askPerson} error={memberNotice} inviteLink={`${window.location.origin}/club/join/${page.code}`}
+        onAction={askPerson} error={memberNotice} inviteLink={publicUrl(`/club/join/${page.code}`)}
       />
       {isOwner && (
         <ClubSettingsSheet

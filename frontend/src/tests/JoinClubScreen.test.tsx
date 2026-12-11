@@ -73,14 +73,23 @@ describe('JoinClubScreen', () => {
     await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/clubs/c7', { replace: true }))
   })
 
-  it('a pending ask still shows Join (a code holder gets in at once) and a Withdraw link', async () => {
+  it('a pending ask leads with Asked and Withdraw, with no Join button', async () => {
     vi.spyOn(clubsApi, 'cardByCode').mockResolvedValue(card({ mine: 'Asked' }))
     renderAt('K7X92MQ4')
-    await screen.findByText('Asked')
-    expect(screen.getByTestId('join-club')).toBeTruthy()
+    await screen.findByTestId('asked-line')
+    expect(screen.queryByTestId('join-club')).toBeNull()
+    expect(screen.getByTestId('asked-line').textContent).toContain('waiting for the owner')
     const withdraw = vi.spyOn(clubsApi, 'withdraw').mockResolvedValue({ withdrawn: true })
     fireEvent.click(screen.getByTestId('withdraw'))
     await waitFor(() => expect(withdraw).toHaveBeenCalledWith('c1'))
+  })
+
+  it('a failed Withdraw shows the error', async () => {
+    vi.spyOn(clubsApi, 'cardByCode').mockResolvedValue(card({ mine: 'Asked' }))
+    vi.spyOn(clubsApi, 'withdraw').mockRejectedValue(new ApiError('x', 'RATE_LIMITED', 429))
+    renderAt('K7X92MQ4')
+    fireEvent.click(await screen.findByTestId('withdraw'))
+    expect((await screen.findByTestId('withdraw-error')).textContent).toBe('Too many tries. Wait a little.')
   })
 
   it('does not refetch on window focus', async () => {

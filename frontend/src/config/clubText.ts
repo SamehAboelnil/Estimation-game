@@ -37,7 +37,8 @@ export const EMBLEMS: readonly { name: string; Icon: LucideIcon }[] = [
 
 /** Plain sentence for each error code the club endpoints can return. */
 export const CLUB_ERRORS: Readonly<Record<string, string>> = {
-  TOO_MANY_CLUBS: 'You are in the most clubs you can be in (5).',
+  TOO_MANY_CLUBS: 'You are already in 5 clubs, the most you can join. Leave one first.',
+  TOO_MANY_OWNED: 'You already own 2 clubs, the most you can own. Hand one over or delete one first.',
   TOO_MANY_REQUESTS: 'You have too many open requests. Wait for an answer first.',
   CLUB_FULL: 'This club is full.',
   RATE_LIMITED: 'Too many tries. Wait a little.',
@@ -78,6 +79,8 @@ export const CLUB_TEXT = {
   clubsEmpty: 'Clubs are small groups of friends with their own tables and ranking. Start one, even alone.',
   findEmpty: 'No open clubs right now.',
   clubsLoadError: 'Could not load clubs.',
+  searchPlaceholder: 'Search open clubs',
+  searchNone: 'No open club matches that.',
   haveCode: 'Have a club code?',
   codePlaceholder: 'K7X92MQ4',
   open: 'Open',
@@ -114,9 +117,9 @@ export const CLUB_TEXT = {
   seatsFree: (n: number) => (n === 1 ? '1 seat free' : `${n} seats free`),
   yourTable: 'Your table',
   noTables: 'No tables yet. Start one - bots fill empty seats.',
-  rankHeader: { rank: '#', name: 'Name', games: 'Games', wins: 'Wins', points: 'Points' },
+  rankHeader: { rank: '#', name: 'Name', games: 'Games', points: 'Points', wins: 'Wins' },
   rankAlone: 'Play with a friend to get ranked. Games with only you and bots do not count.',
-  rankRule: '3 points for 1st, 2 for 2nd, 1 for 3rd. Needs two people at the table.',
+  rankRule: '3 points for 1st, 2 for 2nd, 1 for 3rd, 0 for 4th. A tie splits the points (two tied for 1st get 2.5 each). Needs two people at the table.',
   historyEmpty: 'No games yet.',
   vsBots: 'vs bots',
   // Members sheet
@@ -150,13 +153,20 @@ export const CLUB_TEXT = {
   cancel: 'Cancel',
   leave: 'Leave',
   remove: 'Remove',
-  confirmLeave: (club: string) => `Leave ${club}? You can come back with the code.`,
+  confirmLeave: (club: string, mode: 'Public' | 'Request' | 'Private' = 'Private') =>
+    mode === 'Public' ? `Leave ${club}? You can join again from the list.`
+      : mode === 'Request' ? `Leave ${club}? You will have to ask to join again.`
+      : `Leave ${club}? You can come back with the code.`,
   confirmLeaveAlone: 'You are the only member. Leaving deletes the club.',
   confirmRemove: (name: string) => `Remove ${name}? They cannot come back.`,
   confirmMakeOwner: (name: string) => `Make ${name} the owner? You become a member.`,
   confirmDelete: (club: string) => `Delete ${club} for everyone? History and ranking are lost.`,
   confirmNewCode: 'Make a new code? The old code stops working.',
+  // History
+  gameTitle: 'Final scores',
+  close: 'Close',
   // Join page
+  askedHint: 'Your request is waiting for the owner.',
   joinClub: 'Join club',
   lookingForClub: 'Looking for the club…',
   // Misc

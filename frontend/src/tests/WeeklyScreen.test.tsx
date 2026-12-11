@@ -98,6 +98,13 @@ describe('WeeklyScreen', () => {
     expect(screen.getByTestId('weekly-you').textContent).toBe('You: #27 - 5 points - 1 game')
   })
 
+  it('players who share a rank are shown as T-n', async () => {
+    vi.spyOn(weeklyApi, 'get').mockResolvedValue(page({ top: [row(1, 'u2', 'Noor', 6), row(1, 'u3', 'Karim', 6), row(3, 'u4', 'Lea', 3)] }))
+    renderScreen()
+    const rows = await screen.findAllByTestId('weekly-row')
+    expect(rows.map((r) => r.querySelector('td')?.textContent)).toEqual(['T-1', 'T-1', '3'])
+  })
+
   it('champions: one or several', async () => {
     vi.spyOn(weeklyApi, 'get').mockResolvedValue(page({ champions: ['Noor'] }))
     const { unmount } = renderScreen()

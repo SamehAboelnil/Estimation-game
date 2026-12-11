@@ -18,7 +18,7 @@ export function errorSentence(err: unknown): string {
 export function memberErrorSentence(err: unknown): string {
   if (err instanceof ApiError) {
     if (err.status === 404 && err.code !== 'NETWORK') return CLUB_TEXT.personGone
-    if (err.code === 'TOO_MANY_CLUBS') return CLUB_TEXT.personTooMany
+    if (err.code === 'TOO_MANY_CLUBS' || err.code === 'TOO_MANY_OWNED') return CLUB_TEXT.personTooMany
   }
   return errorSentence(err)
 }

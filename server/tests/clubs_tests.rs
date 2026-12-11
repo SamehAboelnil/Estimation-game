@@ -157,7 +157,7 @@ async fn create_validates_and_limits() {
     create(&app, &a, "Public").await;
     create(&app, &a, "Private").await;
     let (s, v) = call(&app, &a, post(), "", Some(settings("Public"))).await;
-    assert_eq!((s, code_of(&v).as_str()), (409, "TOO_MANY_CLUBS"));
+    assert_eq!((s, code_of(&v).as_str()), (409, "TOO_MANY_OWNED"));
     let (s, v) = call(&app, &a, post(), "", Some(settings("Public"))).await;
     assert_eq!((s, code_of(&v).as_str()), (429, "RATE_LIMITED"));
     cleanup(&app).await;

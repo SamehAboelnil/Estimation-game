@@ -36,8 +36,11 @@ export function MembersSheet({ open, onOpenChange, page, meId, onAction, inviteL
     try {
       await navigator.share({ text: CLUB_TEXT.shareText(inviteLink), url: inviteLink })
       setShared(true)
-    } catch {
-      await copy(inviteLink)
+    } catch (e) {
+      // The player closed the sheet: nothing to copy and nothing to flash.
+      if (e instanceof DOMException && e.name === 'AbortError') return
+      await copyLink(inviteLink)
+      setShared(true)
     }
   }
 

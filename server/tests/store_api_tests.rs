@@ -230,3 +230,29 @@ async fn purchase_already_owned_item_returns_400() {
         "purchasing an already-owned item should return 400"
     );
 }
+
+// ── Avatar items are not for sale (PLAY2 P2.2) ───────────────────────────────
+
+#[tokio::test]
+async fn avatar_items_are_hidden_from_the_list_and_refused_as_not_found() {
+    let app = TestApp::spawn().await;
+    let name = format!("avatar_item_{}", &Uuid::new_v4().to_string()[..8]);
+    let id: Uuid = sqlx::query_scalar("INSERT INTO store_items (name, type, price_coins, metadata) VALUES ($1, 'avatar_item', 10, '{}') RETURNING id")
+        .bind(&name)
+        .fetch_one(&app.db)
+        .await
+        .unwrap();
+    let (_, token) = register_user(&app, "avatar_buyer").await;
+    let list: Value = app.http.get(format!("{}/api/store/items", app.address)).send().await.unwrap().json().await.unwrap();
+    assert!(list["data"].as_array().unwrap().iter().all(|i| i["name"] != name.as_str()));
+    let res = app
+        .http
+        .post(format!("{}/api/store/purchase", app.address))
+        .header("Authorization", format!("Bearer {}", token))
+        .json(&json!({ "item_id": id }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status().as_u16(), 404);
+    sqlx::query("DELETE FROM store_items WHERE id = $1").bind(id).execute(&app.db).await.unwrap();
+}

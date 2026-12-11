@@ -9,6 +9,7 @@ pub mod metrics;
 pub mod notifications;
 pub mod ratelimit;
 pub mod results;
+pub mod social;
 pub mod room;
 pub mod state;
 pub mod ws;

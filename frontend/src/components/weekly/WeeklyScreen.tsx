@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { WEEKLY_TEXT, endsInAmount, formatPoints, rankLabel } from '../../config/weeklyText'
 import { ApiError } from '../../lib/api'
+import { avatarUrl } from '../../lib/avatars'
 import { weeklyApi } from '../../lib/weeklyApi'
 import { useAuthStore } from '../../store/authStore'
 import { useRoomStore, waitForPendingLeave } from '../../store/roomStore'
@@ -20,7 +21,10 @@ function Row({ row, mine, tied }: { row: BoardRow; mine: boolean; tied: boolean 
   return (
     <tr data-testid="weekly-row" data-me={mine} style={{ background: mine ? 'rgba(34,197,94,0.15)' : undefined }}>
       <td className="py-3 pl-2" style={{ width: 40 }}>{rankLabel(row.rank, tied)}</td>
-      <td className="truncate" style={{ maxWidth: 160, fontWeight: mine ? 700 : 400 }}>{mine ? WEEKLY_TEXT.you : row.username}</td>
+      <td className="truncate" style={{ maxWidth: 160, fontWeight: mine ? 700 : 400 }}>
+        <img data-testid="weekly-avatar" src={avatarUrl(row.avatar)} alt="" width={28} height={28} className="inline-block rounded-md align-middle mr-2" style={{ width: 28, height: 28 }} />
+        {mine ? WEEKLY_TEXT.you : row.username}
+      </td>
       <td className="text-right pr-2">{formatPoints(row.points)}</td>
     </tr>
   )
@@ -46,7 +50,7 @@ export default function WeeklyScreen() {
     mutationFn: async () => { await waitForPendingLeave(); return weeklyApi.play() },
     onSuccess: ({ room_id }) => {
       void qc.invalidateQueries({ queryKey: key })
-      useRoomStore.getState().enterRoom(room_id, { canStart: false, weekly: true })
+      useRoomStore.getState().enterRoom(room_id, { weekly: true })
       navigate('/game')
     },
   })

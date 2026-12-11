@@ -1,7 +1,8 @@
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import path, { dirname } from 'path'
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'fs'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'fs'
+import { createHash } from 'crypto'
 
 /** Server the dev proxy forwards to (AD46); default is the usual local server. */
 const API = process.env.VITE_PROXY_TARGET ?? 'http://localhost:8080'
@@ -90,8 +91,47 @@ function samehHistory(): Plugin {
   }
 }
 
+/**
+ * Build only: writes `sw.js` next to index.html from `sw/sw.template.js`, with the list of built files
+ * (everything in the output folder except sw.js and source maps) and a version that is the hash of their contents.
+ */
+function serviceWorker(): Plugin {
+  let outDir = ''
+  return {
+    name: 'service-worker',
+    apply: 'build',
+    configResolved(c) {
+      outDir = path.resolve(c.root, c.build.outDir)
+    },
+    closeBundle: {
+      order: 'post',
+      handler() {
+        const files: string[] = []
+        const walk = (dir: string): void => {
+          for (const e of readdirSync(dir, { withFileTypes: true })) {
+            const p = path.join(dir, e.name)
+            if (e.isDirectory()) walk(p)
+            else files.push(path.relative(outDir, p).split(path.sep).join('/'))
+          }
+        }
+        walk(outDir)
+        const keep = files.filter((f) => f !== 'sw.js' && !f.endsWith('.map')).sort()
+        const hash = createHash('sha256')
+        for (const f of keep) hash.update(f).update(readFileSync(path.join(outDir, f)))
+        const version = hash.digest('hex').slice(0, 16)
+        const template = readFileSync(path.resolve(__dirname, 'sw/sw.template.js'), 'utf8')
+        const urls = keep.map((f) => '/' + f)
+        writeFileSync(
+          path.join(outDir, 'sw.js'),
+          template.replace('__VERSION__', version).replace('__PRECACHE__', JSON.stringify(urls)),
+        )
+      },
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), ...(process.env.VITEST || process.env.VITE_LOCAL_PACE === 'fast' ? [] : [samehHistory()])],
+  plugins: [react(), serviceWorker(), ...(process.env.VITEST || process.env.VITE_LOCAL_PACE === 'fast' ? [] : [samehHistory()])],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),

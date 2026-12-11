@@ -27,7 +27,9 @@ pub async fn get_user(
             "xp":           row.xp,
             "level":        row.level,
             "coins":        row.coins,
-            "avatar_config": row.avatar_config,
+            "avatar":      crate::avatar::of(&row.avatar_config, row.id),
+            // Same object under the old key, so clients that still read it keep working.
+            "avatar_config": crate::avatar::of(&row.avatar_config, row.id),
         },
         "error": null
     })))
@@ -43,6 +45,19 @@ pub async fn update_user(
 ) -> Result<Json<Value>, AppError> {
     if auth.0 != id {
         return Err(AppError::Unauthorized);
+    }
+
+    if let Some(cfg) = body.avatar_config.as_ref() {
+        if crate::avatar::parse(cfg).is_none() {
+            return Err(AppError::BadRequestCode("BAD_AVATAR"));
+        }
+    }
+    // Only a name change is checked: an existing "Bot2" may still change its avatar.
+    if let Some(name) = body.username.as_deref().filter(|n| crate::auth::is_reserved_username(n)) {
+        let current = users::get_by_id(&state.pool, id).await?.ok_or(AppError::NotFound)?;
+        if current.username != name {
+            return Err(AppError::BadRequestCode("RESERVED_NAME"));
+        }
     }
 
     let updated = users::update_user(
@@ -67,7 +82,8 @@ pub async fn update_user(
             "xp":           updated.xp,
             "level":        updated.level,
             "coins":        updated.coins,
-            "avatar_config": updated.avatar_config,
+            "avatar":      crate::avatar::of(&updated.avatar_config, updated.id),
+            "avatar_config": crate::avatar::of(&updated.avatar_config, updated.id),
         },
         "error": null
     })))

@@ -10,6 +10,7 @@ const JOIN_ERRORS: Record<string, string> = {
   'not found': 'No game with that code.',
   GAME_STARTED: 'That game has already started.',
   ROOM_FULL: 'That game is full.',
+  LEFT_GAME: 'You left that game. You cannot be seated again.',
 }
 
 /** Friendly sentence for a failed join-by-code (server code or network failure). */

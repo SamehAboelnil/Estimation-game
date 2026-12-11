@@ -1,7 +1,9 @@
 // Typed fetch wrappers for all REST endpoints.
 // Components must never call fetch() directly — use these instead.
 
-const BASE = import.meta.env.VITE_SERVER_URL ?? ''
+import { apiBase } from '../config/server'
+
+const BASE = apiBase()
 
 /** A failed REST call: same message as before, plus the server's error `code` and the HTTP `status`. */
 export class ApiError extends Error {

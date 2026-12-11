@@ -18,8 +18,12 @@ vi.mock('../transport/LocalTransport', () => ({
 }))
 vi.mock('../components/ChatPanel', () => ({ ChatPanel: () => null }))
 
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import App from '../App'
 import { useTableStore } from '../store/tableStore'
+
+// main.tsx provides the QueryClient (the friends banner uses it)
+const renderApp = () => render(<QueryClientProvider client={new QueryClient()}><App /></QueryClientProvider>)
 
 describe('/offline route', () => {
   beforeEach(() => {
@@ -30,7 +34,7 @@ describe('/offline route', () => {
   })
 
   it('is not protected: starts a LocalTransport without an account', () => {
-    render(<App />)
+    renderApp()
     expect(created).toHaveLength(1)
     expect(opened).toHaveBeenCalledTimes(1)
     expect(useTableStore.getState().transport?.kind).toBe('local')
@@ -38,7 +42,7 @@ describe('/offline route', () => {
   })
 
   it('Leave closes the transport', () => {
-    render(<App />)
+    renderApp()
     fireEvent.click(screen.getByTestId('offline-leave'))
     expect(closed).toHaveBeenCalled()
     expect(useTableStore.getState().transport).toBeNull()

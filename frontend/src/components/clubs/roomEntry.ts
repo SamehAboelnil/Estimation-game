@@ -4,14 +4,14 @@ import { clubsApi } from '../../lib/clubsApi'
 import { useAuthStore } from '../../store/authStore'
 import { useRoomStore, waitForPendingLeave } from '../../store/roomStore'
 
-/** Connects the room store to an existing room; `canStart` is true only for the person who opened the table. */
-function enterRoom(roomId: string, canStart: boolean): void {
-  useRoomStore.getState().enterRoom(roomId, { canStart })
+/** Connects the room store to an existing room (the server names the host). */
+function enterRoom(roomId: string): void {
+  useRoomStore.getState().enterRoom(roomId)
 }
 
 /** What the club screens can do with a table. Every function rejects with an Error the screen shows. */
 export interface ClubRoomEntry {
-  /** "Start a table": opens (or returns) the club's table and enters it as its starter. */
+  /** "Start a table": opens (or returns) the club's table and enters it. */
   startTable: (clubId: string) => Promise<void>
   /** "Join" at a waiting table: seats me, then enters. */
   joinTable: (roomId: string) => Promise<void>
@@ -26,7 +26,7 @@ export function useClubRoomEntry(): ClubRoomEntry {
     startTable: async (clubId) => {
       await waitForPendingLeave()
       const { room_id } = await clubsApi.startTable(clubId)
-      enterRoom(room_id, true)
+      enterRoom(room_id)
       navigate('/game')
     },
     joinTable: async (roomId) => {
@@ -34,11 +34,11 @@ export function useClubRoomEntry(): ClubRoomEntry {
       const token = (await useAuthStore.getState().getFreshAccessToken()) ?? undefined
       const username = useAuthStore.getState().user?.username ?? 'Player'
       await api.rooms.joinByRoomId(roomId, { username }, token)
-      enterRoom(roomId, false)
+      enterRoom(roomId)
       navigate('/game')
     },
     openTable: (roomId) => {
-      enterRoom(roomId, false)
+      enterRoom(roomId)
       navigate('/game')
     },
   }

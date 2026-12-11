@@ -8,11 +8,11 @@ function getCtx(): AudioContext {
   return ctx
 }
 
-/** Call once on the first user gesture to unblock the AudioContext. */
+/** Unblocks the AudioContext: call on user gestures and after the app returns (any state but 'running' is resumed). */
 export function resumeAudio(): void {
   try {
     const c = getCtx()
-    if (c.state === 'suspended') c.resume()
+    if (c.state !== 'running') void c.resume().catch(() => undefined)
   } catch {
     // Silently ignore if Web Audio API is unavailable (e.g. SSR).
   }

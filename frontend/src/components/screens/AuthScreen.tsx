@@ -1,7 +1,6 @@
 import { SAMEH_TEXT } from '../../config/samehText'
 import { useEffect, useState } from "react";
-import { ImageWithFallback } from "../game/figma/ImageWithFallback";
-import { Mail, Eye, EyeOff, User, Check } from "lucide-react";
+import { Mail, Eye, EyeOff, User } from "lucide-react";
 import { useNavigate, useLocation } from "react-router";
 import { useAuthStore } from "../../store/authStore";
 import { buildGoogleAuthUrl, buildAppleAuthUrl } from "../../lib/oauthProviders";
@@ -9,21 +8,6 @@ import { safeReturnPath, stashReturnPath } from "../../lib/returnPath";
 import { BRAND_NAME } from "../../config/brand";
 
 type AuthMode = "login" | "signup";
-
-const AVATAR_OPTIONS = [
-  "https://images.unsplash.com/photo-1643732994192-03856731da2d?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&w=200",
-  "https://images.unsplash.com/photo-1586297135537-94bc9ba060aa?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&w=200",
-  "https://images.unsplash.com/photo-1762708590808-c453c0e4fb0f?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&w=200",
-  "https://images.unsplash.com/photo-1706824261799-55343861e08e?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&w=200",
-  "https://images.unsplash.com/photo-1656339907799-bef84de61ef1?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&w=200",
-  "https://images.unsplash.com/photo-1758599543111-36ce5c34fceb?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&w=200",
-  "https://images.unsplash.com/photo-1762833656874-771c87d26c39?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&w=200",
-  "https://images.unsplash.com/photo-1695485121912-25c7ea05119c?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&w=200",
-  "https://images.unsplash.com/photo-1563775338924-c4b96058fd90?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&w=200",
-  "https://images.unsplash.com/photo-1492633397843-92adffad3d1c?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&w=200",
-  "https://images.unsplash.com/photo-1758518727888-ffa196002e59?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&w=200",
-  "https://images.unsplash.com/photo-1771766691105-455a273c6ca6?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&w=200",
-];
 
 export function AuthScreen() {
   const navigate = useNavigate();
@@ -47,14 +31,13 @@ export function AuthScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [nickname, setNickname] = useState("");
-  const [selectedAvatar, setSelectedAvatar] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (mode === "signup" && (!nickname.trim() || !selectedAvatar)) {
-      setFormError("Please choose a nickname and avatar.");
+    if (mode === "signup" && !nickname.trim()) {
+      setFormError("Please choose a nickname.");
       return;
     }
     setFormError(null);
@@ -62,7 +45,7 @@ export function AuthScreen() {
       if (mode === "login") {
         await login(email, password);
       } else {
-        await register(nickname, email, password, selectedAvatar ?? undefined);
+        await register(nickname, email, password);
       }
       navigate(returnUrl, { replace: true });
     } catch (err) {
@@ -199,31 +182,6 @@ export function AuthScreen() {
                 </div>
               </div>
 
-              {mode === "signup" && (
-                <div>
-                  <label style={{ color: "#a1a1aa", fontSize: 11, letterSpacing: 1, textTransform: "uppercase" as const }}>Choose Your Avatar</label>
-                  <div className="grid grid-cols-6 gap-2 mt-2 max-h-48 overflow-y-auto p-2 rounded-lg" style={{ background: "#111" }}>
-                    {AVATAR_OPTIONS.map((url, i) => (
-                      <button key={i} type="button" onClick={() => setSelectedAvatar(url)}
-                        className="aspect-square rounded-lg overflow-hidden relative transition-all"
-                        style={{
-                          border: selectedAvatar === url ? "3px solid #eab308" : "2px solid #333",
-                          transform: selectedAvatar === url ? "scale(1.05)" : "scale(1)",
-                        }}
-                      >
-                        <ImageWithFallback src={url} alt={`Avatar ${i + 1}`} className="w-full h-full object-cover" />
-                        {selectedAvatar === url && (
-                          <div className="absolute inset-0 flex items-center justify-center" style={{ background: "rgba(234,179,8,0.3)" }}>
-                            <div className="rounded-full p-0.5" style={{ background: "#eab308" }}>
-                              <Check className="w-3 h-3 text-black" />
-                            </div>
-                          </div>
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
 
               {shownError && <p style={{ color: "#ef4444", fontSize: 12, textAlign: "center" }}>{shownError}</p>}
 
@@ -240,16 +198,7 @@ export function AuthScreen() {
               </button>
             </form>
 
-            {mode === "login" && (
-              <div className="mt-3 text-center">
-                <button
-                  onClick={() => navigate('/auth/forgot-password')}
-                  style={{ color: "#22c55e", fontSize: 13, background: "none", border: "none", cursor: "pointer" }}
-                >
-                  Forgot Password?
-                </button>
-              </div>
-            )}
+            {/* No Forgot Password entry: there is no email service yet, so it could not do what it says (#39). */}
           </div>
         </div>
 

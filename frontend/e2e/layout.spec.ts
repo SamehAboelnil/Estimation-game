@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { assertHittable, playRoundToScoreboard } from './helpers'
+import { mockServer, seedStorage } from './mockServer'
 
 const SUIT_ORDER = ['Spades', 'Hearts', 'Clubs', 'Diamonds']
 const RANK_ORDER = ['Ace', 'King', 'Queen', 'Jack', 'Ten', 'Nine', 'Eight', 'Seven', 'Six', 'Five', 'Four', 'Three', 'Two']
@@ -71,6 +72,8 @@ async function checkPicker(page: Page): Promise<void> {
     (els) => els.map((e) => (e as HTMLElement).dataset.testid ?? ''),
   )
   for (const id of handIds) expect(intersects(picker, await box(page, id)), `phrase picker overlaps ${id}`).toBe(false)
+  // Opening the phrases hides nobody (#15).
+  for (let s = 0; s < 4; s++) expect(intersects(picker, await box(page, `seat-${s}`)), `phrase picker covers seat-${s}`).toBe(false)
   await page.getByRole('button', { name: 'Close phrases' }).click()
 }
 
@@ -81,6 +84,24 @@ async function checkLastTrickBox(page: Page): Promise<void> {
   const lt = await box(page, 'last-trick-box')
   expect(intersects(lt, await box(page, 'seat-2')), 'last trick overlaps seat-2').toBe(false)
   expect(intersects(lt, await box(page, 'round-pill')), 'last trick overlaps the round pill').toBe(false)
+}
+
+/** Played cards sit in four fixed slots no seat covers (#16); the trump badge clears LAST TRICK, seats and the score widget (#19). */
+async function checkPlayOverlaps(page: Page): Promise<void> {
+  const seats: [string, Box][] = []
+  for (let s = 0; s < 4; s++) seats.push([`seat-${s}`, await box(page, `seat-${s}`)])
+  for (let r = 0; r < 4; r++) {
+    const slot = await box(page, `pot-slot-${r}`)
+    for (const [name, b] of seats) expect(intersects(slot, b), `pot slot ${r} overlaps ${name}`).toBe(false)
+  }
+  const trump = await boxOf(page, '[data-testid="trump-indicator"]')
+  if (!trump) return
+  const vp = page.viewportSize()
+  expect(trump.x + trump.width, 'trump badge inside the window').toBeLessThanOrEqual(vp?.width ?? 0)
+  const last = await boxOf(page, '[data-testid="last-trick-box"]')
+  if (last) expect(intersects(trump, last), 'trump badge overlaps LAST TRICK').toBe(false)
+  expect(intersects(trump, await box(page, 'score-widget')), 'trump badge overlaps the score widget').toBe(false)
+  for (const [name, b] of seats) expect(intersects(trump, b), `trump badge overlaps ${name}`).toBe(false)
 }
 
 /** The local name is on screen, unobscured, and no hand card sits on it (#11). */
@@ -160,7 +181,7 @@ async function checkDealt(page: Page): Promise<void> {
   await checkCorner(page, false)
 }
 
-for (const vp of [{ width: 375, height: 667 }, { width: 768, height: 800 }, { width: 1280, height: 650 }, { width: 1280, height: 800 }]) {
+for (const vp of [{ width: 375, height: 667 }, { width: 768, height: 800 }, { width: 1127, height: 659 }, { width: 1280, height: 650 }, { width: 1280, height: 800 }]) {
   test(`table layout at ${vp.width}x${vp.height}`, async ({ page }) => {
     await page.setViewportSize(vp)
     await page.goto('/offline')
@@ -199,6 +220,7 @@ for (const vp of [{ width: 375, height: 667 }, { width: 768, height: 800 }, { wi
         await checkCorner(p, true)
         await checkOwnName(p)
         await checkLastTrickBox(p)
+        await checkPlayOverlaps(p)
         if (!done.picker) {
           done.picker = true
           await checkPicker(p)
@@ -222,5 +244,47 @@ for (const vp of [{ width: 375, height: 667 }, { width: 768, height: 800 }, { wi
     expect(done.sawEmpty, 'no LAST TRICK box before the first trick').toBe(true)
     expect(done.playing, `a played round within ${MAX_ROUNDS} rounds`).toBe(true)
     expect(done.sawFour, 'a won trick shows four face-up cards').toBe(true)
+  })
+}
+
+/** Base URL of the second dev server, which has a 3 s deal preview (playwright.config.ts). */
+const PREVIEW_URL = `http://localhost:${Number(process.env.E2E_VITE_PORT ?? 5199) + 1}`
+
+/** The deal preview: the countdown and the review line sit clear of every seat (#22). */
+for (const vp of [{ width: 375, height: 667 }, { width: 1127, height: 659 }, { width: 1280, height: 800 }]) {
+  test(`deal preview clears the seats at ${vp.width}x${vp.height}`, async ({ page }) => {
+    await page.setViewportSize(vp)
+    await page.goto(`${PREVIEW_URL}/offline`)
+    await page.getByTestId('dealing-screen').waitFor({ state: 'visible' })
+    const res = await page.evaluate(() => {
+      const d = document.querySelector<HTMLElement>('[data-testid="dealing-screen"]')
+      const r = d?.firstElementChild?.getBoundingClientRect()
+      if (!r) return ['no dealing block']
+      const bad: string[] = []
+      for (let s = 0; s < 4; s++) {
+        const b = document.querySelector<HTMLElement>(`[data-testid="seat-${s}"]`)?.getBoundingClientRect()
+        if (b && b.left < r.right && r.left < b.right && b.top < r.bottom && r.top < b.bottom) bad.push(`seat-${s} ${[r.left, r.top, r.right, r.bottom, b.left, b.top, b.right, b.bottom].map(Math.round)}`)
+      }
+      return bad
+    })
+    expect(res, 'the preview block covers a seat').toEqual([])
+  })
+}
+
+/** New Game: the time-per-turn control is on screen above Start Game and Start Game does not cover it (#20). */
+for (const vp of [{ width: 375, height: 667 }, { width: 1127, height: 659 }, { width: 1280, height: 800 }]) {
+  test(`create game keeps the turn time above Start Game at ${vp.width}x${vp.height}`, async ({ page }) => {
+    await page.setViewportSize(vp)
+    await mockServer(page, { validRefreshTokens: ['rt-0'], seats: [] })
+    await seedStorage(page, 'rt-0', null)
+    await page.goto('/')
+    await page.getByText('New Game', { exact: true }).click()
+    const start = await box(page, 'start-game')
+    for (const id of ['time-decrease', 'time-value', 'time-increase', 'time-unit']) {
+      const b = await box(page, id)
+      expect(b.y + b.height, `${id} inside the window`).toBeLessThanOrEqual(vp.height)
+      expect(intersects(b, start), `start game covers ${id}`).toBe(false)
+      await assertHittable(page, id)
+    }
   })
 }

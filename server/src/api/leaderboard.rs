@@ -28,7 +28,8 @@ pub async fn get_leaderboard_handler(
             "username":     r.username,
             "xp":           r.xp,
             "level":        r.level,
-            "avatar_config": r.avatar_config,
+            "avatar":     crate::avatar::of(&r.avatar_config, r.id),
+            "avatar_config": crate::avatar::of(&r.avatar_config, r.id),
         }))
         .collect();
     Ok(Json(json!({ "data": entries, "error": null })))

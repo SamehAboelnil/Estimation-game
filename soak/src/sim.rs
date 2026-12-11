@@ -744,6 +744,13 @@ pub async fn run_sim_game(o: &SimOpts, pool: &AccountPool, index: u64, mode: &Mo
             Err(e) => rep.failures.push(Failure::new(Check::Setup, format!("{e:#}"))),
         }
     }
+    // D62: a private table never fills with bots early, so the host simbot starts it with bots now.
+    // With four humans it already started and the call is refused, which is fine.
+    if let (Mode::Host, Some(f), Some((t, _))) = (mode, first.as_ref(), tokens.first()) {
+        if handles.len() < 4 {
+            let _ = post(o, t, &format!("/api/rooms/{}/start", f.room), json!({}), "start with bots").await;
+        }
+    }
     rep.room_id = rooms.first().copied();
     let seated = handles.len();
     let joined = futures_util::future::join_all(handles.into_iter().map(|(room, h)| async move { (room, h.await) }));

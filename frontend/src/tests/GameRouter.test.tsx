@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, within, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { GameRouter } from '../components/GameRouter'
+import { useAuthStore } from '../store/authStore'
 import { useRoomStore } from '../store/roomStore'
 import { useTableStore } from '../store/tableStore'
 import { makeRoom, makeView, seedTable } from './fixtures/views'
@@ -18,7 +19,7 @@ const est = (num: number, super_trump: 'Hearts' | null = null): Action => ({ typ
 const btn = (id: string) => screen.getByTestId(id) as HTMLButtonElement
 
 beforeEach(() => {
-  useRoomStore.setState({ phase: 'joined', isHost: false, canStart: false, inviteCode: null })
+  useRoomStore.setState({ phase: 'joined', inviteCode: null })
   useTableStore.getState().disconnect()
 })
 
@@ -80,7 +81,8 @@ describe('GameRouter replaced socket (another tab)', () => {
 })
 
 describe('GameRouter (switch on uiPhaseOf)', () => {
-  it('connecting before any RoomState', async () => {
+  it('connecting before any RoomState without a room shows the plain connecting screen; Home forgets the room', async () => {
+    useRoomStore.setState({ phase: 'idle' })
     await seedTable(null, null)
     render(<MemoryRouter><GameRouter /></MemoryRouter>)
     expect(screen.getByTestId('connecting')).toBeTruthy()
@@ -89,31 +91,30 @@ describe('GameRouter (switch on uiPhaseOf)', () => {
     expect(useRoomStore.getState().roomId).toBeNull()
   })
 
-  it('Waiting -> WaitingTable; host sees the InviteTable first', async () => {
-    await seedTable(null, makeRoom('Waiting'))
-    const { unmount } = render(<GameRouter />)
+  it('joined but no snapshot yet: I am seated at once (my name), the other seats are open', async () => {
+    useAuthStore.setState({ user: { id: 'me', username: 'Ann' } as never })
+    useRoomStore.setState({ phase: 'joined', roomId: 'r9', mySlot: 2 })
+    await seedTable(null, null)
+    render(<MemoryRouter><GameRouter /></MemoryRouter>)
     expect(screen.getByTestId('waiting-table')).toBeTruthy()
-    unmount()
-    useRoomStore.setState({ isHost: true })
-    render(<GameRouter />)
+    expect(screen.getByTestId('connecting-note').textContent).toBe('Connecting…')
+    expect(within(screen.getByTestId('seat-2')).getByText('Ann')).toBeTruthy()
+    for (const s of [0, 1, 3]) expect(within(screen.getByTestId(`seat-${s}`)).getByText('WAITING')).toBeTruthy()
+  })
+
+  it('a resumed room without a snapshot is the plain connecting screen, not a fake waiting room', async () => {
+    useRoomStore.setState({ phase: 'joined', roomId: 'r9', mySlot: null })
+    await seedTable(null, null)
+    render(<MemoryRouter><GameRouter /></MemoryRouter>)
+    expect(screen.getByTestId('connecting')).toBeTruthy()
     expect(screen.queryByTestId('waiting-table')).toBeNull()
   })
 
-  it('after a refresh (isHost lost, canStart kept) the starter still gets the invite table', async () => {
-    useRoomStore.setState({ isHost: false, canStart: true })
-    await seedTable(null, { ...makeRoom('Waiting'), private: true, invite_code: 'K7X-92M' })
-    const first = render(<GameRouter />)
-    expect(screen.getByTestId('invite-table')).toBeTruthy()
-    expect(screen.getByTestId('invite-code').textContent).toBe('K7X-92M')
-    first.unmount()
-    await seedTable(null, { ...makeRoom('Waiting'), private: false, invite_code: null })
-    const second = render(<GameRouter />)
-    expect(screen.getByTestId('invite-table')).toBeTruthy()
-    expect(screen.queryByTestId('invite-code-row')).toBeNull()
-    second.unmount()
-    await seedTable(null, { ...makeRoom('Waiting'), private: true, invite_code: null })
+  it('Waiting -> the one WaitingTable (no separate invite table)', async () => {
+    await seedTable(null, makeRoom('Waiting'))
     render(<GameRouter />)
     expect(screen.getByTestId('waiting-table')).toBeTruthy()
+    expect(screen.queryByTestId('invite-table')).toBeNull()
   })
 
   it('Starting -> WaitingTable with the countdown overlay', async () => {

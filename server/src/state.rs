@@ -20,6 +20,8 @@ pub struct AppState {
     /// Action log writer handed to every spawned room.
     pub log: LogSender,
     pub cfg: Config,
+    /// Presence and game invites (FRIENDS1).
+    pub social: std::sync::Arc<crate::social::Social>,
     /// Prometheus handle; `None` when no recorder is installed.
     pub metrics: Option<metrics_exporter_prometheus::PrometheusHandle>,
 }
@@ -47,6 +49,7 @@ impl AppState {
             sameh_history: None,
             log,
             cfg,
+            social: Default::default(),
             metrics: None,
         }
     }

@@ -1,7 +1,9 @@
 import { SAMEH_TEXT } from '../config/samehText'
 import { useEffect, useState, type ReactNode } from 'react'
-import { useRoomStore, useRoomPhase } from '../store/roomStore'
+import { useRoomStore } from '../store/roomStore'
 import { useTableStore } from '../store/tableStore'
+import { useAuthStore } from '../store/authStore'
+import type { RoomStateMsg } from '../types/generated/RoomStateMsg'
 import { startOfflineGame } from '../lib/offline'
 import { useNavigate } from 'react-router-dom'
 import { uiPhaseOf, seatNames } from '../lib/viewSelectors'
@@ -12,7 +14,6 @@ import { WaitingTable } from './WaitingTable'
 import { BiddingTable } from './BiddingTable'
 import { DashCallTable } from './DashCallTable'
 import { PlayingTable } from './PlayingTable'
-import { InviteTable } from './InviteTable'
 import { TableShell } from './TableShell'
 import { CountdownOverlay } from './game/CountdownOverlay'
 import { DealingScreen } from './game/DealingScreen'
@@ -85,6 +86,13 @@ function GameEndView({ onVerify }: { onVerify: (round: number) => void }) {
   )
 }
 
+/** A stand-in lobby snapshot before the server's first one: only the viewer is seated, the rest are Empty. */
+function provisionalRoom(roomId: string | null, mySlot: number | null, me: { id: string; username: string; avatar?: { face: number; color: number } | null } | null): RoomStateMsg {
+  const seats: RoomStateMsg['seats'] = ['Empty', 'Empty', 'Empty', 'Empty']
+  seats[mySlot ?? 0] = { Human: { user_id: me?.id ?? '', username: me?.username ?? 'You', connected: true, avatar: me?.avatar ?? { face: 0, color: 0 } } }
+  return { room_id: roomId ?? '', status: 'Waiting', private: false, invite_code: null, turn_seconds: 10, starts_in_ms: null, host: null, bots_in_ms: null, start_in_ms: null, seats }
+}
+
 /** Shown until the first room snapshot; Home forgets the remembered room and leaves (the socket may never connect). */
 function ConnectingScreen() {
   const navigate = useNavigate()
@@ -123,9 +131,11 @@ export function GameRouter() {
   const error = useTableStore((s) => s.error)
   const status = useTableStore((s) => s.status)
   const act = useTableStore((s) => s.act)
-  const isCreator = useRoomStore((s) => s.isHost)
-  const canStart = useRoomStore((s) => s.canStart)
-  const roomPhase = useRoomPhase()
+  // Only a fresh join knows its seat; a resumed or re-entered room has none and shows the plain connecting screen.
+  const joined = useRoomStore((s) => s.phase === 'joined' && s.mySlot !== null)
+  const roomId = useRoomStore((s) => s.roomId)
+  const mySlot = useRoomStore((s) => s.mySlot)
+  const me = useAuthStore((s) => s.user)
   const voided = useTableStore((s) => s.voided)
   const history = useTableStore((s) => s.history)
   const offline = useTableStore((s) => s.transport?.kind === 'local')
@@ -133,14 +143,6 @@ export function GameRouter() {
   useGameSounds()
   const now = useNow(previewUntil)
   const phase = uiPhaseOf(room, view, previewUntil, now)
-
-  // The creator, or (after a refresh, which forgets isHost) someone who may start a table that can be shared:
-  // public, or private with a code. A club table (private, no code) keeps the plain waiting table.
-  const isHost = isCreator || (canStart && room !== null && (!room.private || room.invite_code !== null))
-  const [showInvite, setShowInvite] = useState(() => isHost)
-  useEffect(() => {
-    if (isHost) setShowInvite(true)
-  }, [isHost])
 
   const [toast, setToast] = useState<string | null>(null)
   useEffect(() => {
@@ -191,11 +193,12 @@ export function GameRouter() {
 
   switch (phase) {
     case 'connecting':
+      // Joined but no snapshot yet: the player already sits at the table (own seat, others Empty).
+      if (joined) return withChrome(<WaitingTable provisional={provisionalRoom(roomId, mySlot, me)} />)
       return withChrome(<ConnectingScreen />)
 
     case 'waiting':
-      if (showInvite && roomPhase === 'waiting') return withChrome(<InviteTable />)
-      return withChrome(<WaitingTable onInvite={isHost ? () => setShowInvite(true) : undefined} />)
+      return withChrome(<WaitingTable />)
 
     case 'starting':
       return withChrome(<StartingTable startsInMs={room?.starts_in_ms ?? null} />)
@@ -203,7 +206,9 @@ export function GameRouter() {
     case 'preview': {
       const left = Math.max(1, Math.ceil(((previewUntil ?? now) - now) / 1000))
       return withChrome(
-        <TableShell testId="preview-table" overlay={<DealingScreen key={view?.round} secondsRemaining={left} onComplete={() => {}} />} />,
+        <TableShell testId="preview-table" popup>
+          <DealingScreen key={view?.round} secondsRemaining={left} onComplete={() => {}} />
+        </TableShell>,
       )
     }
 

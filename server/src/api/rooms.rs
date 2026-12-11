@@ -95,6 +95,8 @@ fn conflict(e: JoinError) -> AppError {
     match e {
         JoinError::Full => AppError::Conflict("ROOM_FULL".into()),
         JoinError::Started => AppError::Conflict("GAME_STARTED".into()),
+        JoinError::Left => AppError::Conflict("LEFT_GAME".into()),
+        JoinError::TooEarly => AppError::Conflict("TOO_EARLY".into()),
         JoinError::NotInRoom | JoinError::Closed => AppError::NotFound,
     }
 }
@@ -103,6 +105,8 @@ fn bad_request(e: JoinError) -> AppError {
     match e {
         JoinError::Full => AppError::BadRequest("ROOM_FULL".into()),
         JoinError::Started => AppError::BadRequest("GAME_STARTED".into()),
+        JoinError::Left => AppError::Conflict("LEFT_GAME".into()),
+        JoinError::TooEarly => AppError::Conflict("TOO_EARLY".into()),
         JoinError::NotInRoom | JoinError::Closed => AppError::NotFound,
     }
 }
@@ -171,6 +175,7 @@ pub async fn create_room(
         turn_seconds: body.turn_seconds,
         creator,
         tag: GameTag::None,
+        quick: false,
     };
     let room_id = cfg.id;
     spawn_room(cfg, deps(&state)).await;
@@ -226,6 +231,7 @@ pub async fn quick_join(
         turn_seconds: default_turn_seconds(),
         creator: user,
         tag: GameTag::None,
+        quick: true,
     };
     let room_id = cfg.id;
     spawn_room(cfg, deps(&state)).await;
@@ -343,7 +349,9 @@ pub async fn start_now(
         Ok(()) => Ok(Json(json!({ "data": { "started": true }, "error": null }))),
         Err(JoinError::NotInRoom) => Err(AppError::Forbidden("NOT_HOST")),
         Err(JoinError::Started) => Err(AppError::Conflict("GAME_STARTED".into())),
+        Err(JoinError::Left) => Err(AppError::Conflict("LEFT_GAME".into())),
         Err(JoinError::Full) => Err(AppError::Conflict("ROOM_FULL".into())),
+        Err(JoinError::TooEarly) => Err(AppError::Conflict("TOO_EARLY".into())),
         Err(JoinError::Closed) => Err(AppError::NotFound),
     }
 }

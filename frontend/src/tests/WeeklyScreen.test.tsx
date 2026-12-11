@@ -1,3 +1,4 @@
+import { avatarUrl } from '../lib/avatars'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -25,7 +26,7 @@ vi.mock('../store/authStore', async () => {
 })
 
 const row = (rank: number, id: string, name: string, points: number, games = 3) =>
-  ({ rank, user_id: id, username: name, games, wins: 0, points, score: 0 })
+  ({ rank, user_id: id, username: name, games, wins: 0, points, score: 0, avatar: { face: rank, color: 1 } })
 const inDays = (d: number) => new Date(Date.now() + d * 86_400_000 + 60_000).toISOString()
 const page = (over: Partial<WeeklyPage> = {}): WeeklyPage => ({
   ends_at: inDays(3), top: [row(1, 'u2', 'Noor', 30), row(2, 'u3', 'Karim', 24)], me: null, champions: [], running: false, ...over,
@@ -128,7 +129,7 @@ describe('WeeklyScreen', () => {
     useRoomStore.setState({ enterRoom: enter })
     renderScreen()
     fireEvent.click(await screen.findByTestId('weekly-play'))
-    await waitFor(() => expect(enter).toHaveBeenCalledWith('w1', { canStart: false, weekly: true }))
+    await waitFor(() => expect(enter).toHaveBeenCalledWith('w1', { weekly: true }))
     expect(mockNavigate).toHaveBeenCalledWith('/game')
   })
 
@@ -177,5 +178,14 @@ describe('weekly helpers and the Leave dialog', () => {
     render(<ExitConfirmModal />)
     expect(screen.getByTestId('weekly-leave-note').textContent).toBe('Leaving counts this game as 4th place (1 point). You cannot come back to it.')
     expect(document.body.textContent).not.toContain('A bot will take your place')
+  })
+})
+
+describe('WeeklyScreen avatars (PLAY2 P3.3)', () => {
+  it('each row shows the picture of its avatar', async () => {
+    vi.spyOn(weeklyApi, 'get').mockResolvedValue(page())
+    renderScreen()
+    const imgs = await screen.findAllByTestId('weekly-avatar')
+    expect(imgs.map((i) => i.getAttribute('src'))).toEqual([avatarUrl({ face: 1, color: 1 }), avatarUrl({ face: 2, color: 1 })])
   })
 })

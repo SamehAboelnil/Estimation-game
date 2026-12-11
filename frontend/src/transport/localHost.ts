@@ -1,3 +1,4 @@
+import type { Avatar } from '../types/generated/Avatar'
 import type { Action } from '../types/generated/Action'
 import type { ClientMsg } from '../types/generated/ClientMsg'
 import type { Event } from '../types/generated/Event'
@@ -55,6 +56,8 @@ const LOCAL_ID = 'local'
 export interface LocalHostOptions {
   engine: Engine
   username: string
+  /** The human's picture (a worker has no localStorage, so the page sends it). */
+  avatar?: Avatar
   clock: Clock
   pacing: LocalPacing
   newSeedHex: () => string
@@ -86,9 +89,18 @@ export class LocalHost {
   private phraseCooling = false
   private phraseTimer: unknown = null
   private stopped = false
+  private roomStatus: RoomStatus = 'InProgress'
+  private avatar: Avatar
 
   constructor(o: LocalHostOptions) {
     this.o = o
+    this.avatar = o.avatar ?? { face: 0, color: 0 }
+  }
+
+  /** The player picked another picture: tell the table (the same room again, with the new avatar). */
+  setAvatar(a: Avatar): void {
+    this.avatar = a
+    if (!this.stopped) this.room(this.roomStatus)
   }
 
   /** Announces the room and the first view, then schedules the first decision. */
@@ -135,13 +147,14 @@ export class LocalHost {
   }
 
   private room(status: RoomStatus): void {
+    this.roomStatus = status
     this.o.emit({
       type: 'RoomState',
       payload: {
         room_id: LOCAL_ID,
         status,
         seats: [
-          { Human: { user_id: LOCAL_ID, username: this.o.username, connected: true, avatar: { face: 0, color: 0 } } },
+          { Human: { user_id: LOCAL_ID, username: this.o.username, connected: true, avatar: this.avatar } },
           ...[1, 2, 3].map((s): SeatOccupant => (s === this.o.engine.samehSeat() ? 'SamehTheBot' : 'Bot')),
         ],
         private: true,

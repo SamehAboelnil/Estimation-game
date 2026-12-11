@@ -199,3 +199,21 @@ test('reloading /game after game over shows "This game has ended" and Home', asy
   await page.goto('/game')
   await expect(page.getByText('New Game', { exact: true })).toBeVisible({ timeout: 10_000 })
 })
+
+// ── 5. Back online reconnects at once (MOBILE1 P2) ───────────────────────────
+test('back online after 25 s: the same seat is back within 4 s, not after the 10 s retry wait', async ({ browser }) => {
+  test.setTimeout(200_000)
+  const ctx = await browser.newContext()
+  const page = await ctx.newPage()
+  const net = await installNet(ctx)
+  await startGame(page)
+  const room = await page.evaluate(() => sessionStorage.getItem('active_room_id'))
+  await setOffline(ctx, net, true)
+  await expect(page.getByTestId('reconnecting')).toBeVisible({ timeout: 5_000 })
+  await page.waitForTimeout(25_000) // the retry delay has reached its 10 s ceiling
+  await setOffline(ctx, net, false)
+  await expect(page.getByTestId('reconnecting')).toHaveCount(0, { timeout: 4_000 })
+  expect(await page.evaluate(() => sessionStorage.getItem('active_room_id'))).toBe(room)
+  await expect(page.getByTestId('my-hand')).toBeVisible()
+  await ctx.close()
+})

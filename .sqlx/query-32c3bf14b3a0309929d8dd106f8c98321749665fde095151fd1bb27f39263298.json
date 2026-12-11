@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, name, type AS item_type, price_coins, price_usd::TEXT as price_usd,\n                  metadata\n           FROM store_items\n           ORDER BY price_coins ASC NULLS LAST, name",
+  "query": "SELECT id, name, type AS item_type, price_coins, price_usd::TEXT as price_usd,\n                  metadata\n           FROM store_items\n           WHERE type <> 'avatar_item'\n           ORDER BY price_coins ASC NULLS LAST, name",
   "describe": {
     "columns": [
       {
@@ -46,5 +46,5 @@
       false
     ]
   },
-  "hash": "315707f5fae998c82b74233911688390780ae376cc5d4c92b50b7bfa87b2a24b"
+  "hash": "32c3bf14b3a0309929d8dd106f8c98321749665fde095151fd1bb27f39263298"
 }

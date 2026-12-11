@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, username, email, avatar_url, tier, online_status,\n                  xp, level, coins, games_played, games_won, best_streak\n           FROM users WHERE id = $1 AND deleted_at IS NULL",
+  "query": "SELECT id, username, email, avatar_url, avatar_config, tier, online_status,\n                  xp, level, coins, games_played, games_won, best_streak\n           FROM users WHERE id = $1 AND deleted_at IS NULL",
   "describe": {
     "columns": [
       {
@@ -25,41 +25,46 @@
       },
       {
         "ordinal": 4,
+        "name": "avatar_config",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 5,
         "name": "tier",
         "type_info": "Text"
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "online_status",
         "type_info": "Text"
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "xp",
         "type_info": "Int4"
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "level",
         "type_info": "Int4"
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "coins",
         "type_info": "Int4"
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "games_played",
         "type_info": "Int4"
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "games_won",
         "type_info": "Int4"
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "best_streak",
         "type_info": "Int4"
       }
@@ -81,8 +86,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "7ccb453492a8a7a0427979cb0702ea2de7cebb65592834e303fabbda2b24364e"
+  "hash": "071676ab5e9b586385c13af174001944b758c99feffc5a89ca86fd328810116c"
 }

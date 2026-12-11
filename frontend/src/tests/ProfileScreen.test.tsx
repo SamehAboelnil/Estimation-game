@@ -38,8 +38,17 @@ const mockStore = {
   unlinkProvider: vi.fn(),
 };
 
+const mockUpdate = vi.fn();
+vi.mock('../lib/api', () => ({ api: { users: { update: (...a: unknown[]) => mockUpdate(...a) } } }));
+
 vi.mock('../store/authStore', () => ({
-  useAuthStore: (sel?: (s: typeof mockStore) => unknown) => selectorMock(mockStore)(sel),
+  useAuthStore: Object.assign(
+    (sel?: (s: typeof mockStore) => unknown) => selectorMock(mockStore)(sel),
+    {
+      getState: () => ({ getFreshAccessToken: async () => 'tok' }),
+      setState: (patch: { user: AuthUser }) => { mockStore.user = patch.user; },
+    },
+  ),
 }));
 
 const mockNavigate = vi.fn();
@@ -75,11 +84,36 @@ it('displays username from store user', () => {
   expect(screen.getByText('TestPlayer')).toBeDefined();
 });
 
-it('shows the same letter avatar as Home, not a stock photo, when there is no picture', () => {
+it('shows a drawn avatar (never a letter, never a Google photo), the default from the account id', () => {
+  mockStore.user = { ...mockUser, avatar_url: 'https://example.com/google.jpg' };
   renderProfile();
-  const av = screen.getByTestId('profile-avatar');
-  expect(av.textContent).toBe('T');
-  expect(av.querySelector('img')).toBeNull();
+  const img = screen.getByTestId('profile-avatar').querySelector('img');
+  expect(img?.getAttribute('src')).toMatch(/^data:image\/svg\+xml/);
+  expect(screen.getByTestId('profile-avatar').textContent).toBe('');
+});
+
+it('tapping the avatar opens the sheet; Save sends only {face,color} and shows "Avatar saved"', async () => {
+  mockUpdate.mockResolvedValue({});
+  mockStore.user = { ...mockUser, avatar: { face: 1, color: 1 } };
+  renderProfile();
+  fireEvent.click(screen.getByTestId('profile-avatar-edit'));
+  fireEvent.click(screen.getByTestId('avatar-face-5'));
+  fireEvent.click(screen.getByTestId('avatar-color-3'));
+  fireEvent.click(screen.getByTestId('avatar-save'));
+  await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
+  expect(mockUpdate).toHaveBeenCalledWith('user-123', { avatar_config: { face: 5, color: 3 } }, 'tok');
+  await waitFor(() => expect(screen.queryByTestId('avatar-sheet')).toBeNull());
+  expect(screen.getByTestId('avatar-saved').textContent).toBe('Avatar saved');
+});
+
+it('a failed Save keeps the sheet open with the error', async () => {
+  mockUpdate.mockRejectedValue(new Error('boom'));
+  renderProfile();
+  fireEvent.click(screen.getByTestId('profile-avatar-edit'));
+  fireEvent.click(screen.getByTestId('avatar-face-7'));
+  fireEvent.click(screen.getByTestId('avatar-save'));
+  await waitFor(() => expect(screen.getByTestId('avatar-error').textContent).toContain('Could not save'));
+  expect(screen.getByTestId('avatar-sheet')).toBeDefined();
 });
 
 // ── 2. Displays stats from store ─────────────────────────────────────────────
@@ -148,4 +182,13 @@ it('a linked provider can still be unlinked', async () => {
   await waitFor(() => {
     expect(mockStore.unlinkProvider).toHaveBeenCalledWith('google');
   });
+});
+
+it('shows the real level in the rank mark and draws no dead controls (#17)', () => {
+  render(<MemoryRouter><ProfileScreen /></MemoryRouter>);
+  expect(screen.getByTestId('profile-level-mark').textContent).toBe('3');
+  expect(screen.queryByText('II')).toBeNull();
+  expect(screen.queryByText(/Not Subscribed/)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Online' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Offline' })).toBeNull();
 });

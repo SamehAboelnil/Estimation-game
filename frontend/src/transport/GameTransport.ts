@@ -7,5 +7,7 @@ export interface GameTransport {
   send(msg: ClientMsg): void
   onMessage(h: (msg: ServerMsg) => void): () => void
   onStatus(h: (s: TransportStatus) => void): () => void
+  /** The app came back to the foreground after `hiddenMs` hidden (or the network returned): reconnect now if needed. */
+  resume?(hiddenMs: number): void
   close(): void
 }

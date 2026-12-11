@@ -55,3 +55,28 @@ impl FromRequestParts<AppState> for AuthUser {
         Ok(AuthUser(claims.sub))
     }
 }
+
+/// True for names nobody may register: `samehthebot` and `bot` plus digits only (PLAY2, D55).
+/// Case, spaces and underscores are ignored, so `Bot 2` and `bot_2` are refused and `Botros` is not.
+pub fn is_reserved_username(name: &str) -> bool {
+    let n: String = name.chars().filter(|c| *c != ' ' && *c != '_').flat_map(char::to_lowercase).collect();
+    if n == "samehthebot" {
+        return true;
+    }
+    n.strip_prefix("bot").is_some_and(|rest| !rest.is_empty() && rest.chars().all(|c| c.is_ascii_digit()))
+}
+
+#[cfg(test)]
+mod reserved_tests {
+    use super::is_reserved_username;
+
+    #[test]
+    fn reserved_names() {
+        for n in ["samehthebot", "SamehTheBot", "Sameh The Bot", "sameh_the_bot", "Bot 2", "bot_2", "BOT12"] {
+            assert!(is_reserved_username(n), "{n}");
+        }
+        for n in ["Botros", "bot", "Sameh", "robot2", "bot2x", ""] {
+            assert!(!is_reserved_username(n), "{n}");
+        }
+    }
+}

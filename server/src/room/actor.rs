@@ -85,6 +85,10 @@ pub(super) struct Actor {
     bot_rngs: Vec<ChaCha20Rng>,
     seeds: Seeds,
     timer: Option<(Instant, Wake)>,
+    /// When the room was opened; the Quick Join host wait counts from here (D56).
+    created: Instant,
+    /// When empty seats fill with bots: set once at creation, never moved by joins or leaves (D62).
+    fill_at: Instant,
     /// End of the UI pause (deal preview / trick sweep) before the pending turn (D28, AD33).
     turn_ready: Instant,
     started_at: Option<DateTime<Utc>>,
@@ -117,6 +121,10 @@ impl Drop for Actor {
     }
 }
 
+fn millis(d: std::time::Duration) -> u32 {
+    u32::try_from(d.as_millis()).unwrap_or(u32::MAX)
+}
+
 fn protocol_error(code: &str, message: &str) -> ServerMsg {
     ServerMsg::Error(ErrorMsg { code: code.to_string(), message: message.to_string() })
 }
@@ -134,7 +142,10 @@ impl Actor {
             Occupant::Empty,
         ];
         let seeds = Seeds::new(deps.seeds);
-        let timer = Some((Instant::now() + deps.timings.bot_fill, Wake::BotFill));
+        let created = Instant::now();
+        let wait = if cfg.private { deps.timings.private_cap } else { deps.timings.bot_fill };
+        let fill_at = created + wait;
+        let timer = Some((fill_at, Wake::BotFill));
         let initial = summarize(&cfg, &seats, RoomStatus::Waiting, &[false; 4]);
         let (summary_tx, summary_rx) = watch::channel(initial);
         let actor = Actor {
@@ -150,6 +161,8 @@ impl Actor {
             bot_rngs: Vec::new(),
             seeds,
             timer,
+            created,
+            fill_at,
             turn_ready: Instant::now(),
             started_at: None,
             last_phrase: [None; 4],
@@ -290,13 +303,35 @@ impl Actor {
         self.lobby_changed();
     }
 
-    /// "Start now": only the creator, still seated, while the room is `Waiting`; the same as the bot-fill timer.
+    /// The host is the lowest connected human seat, else the lowest human seat; computed, never stored
+    /// (D57, AD60d). A host whose phone locked must not block everyone.
+    fn host(&self) -> Option<usize> {
+        let human = |o: &Occupant| matches!(o, Occupant::Human(_));
+        self.seats
+            .iter()
+            .position(|o| matches!(o, Occupant::Human(u) if self.conns.contains_key(&u.user_id)))
+            .or_else(|| self.seats.iter().position(human))
+    }
+
+    /// Time until a Quick Join host may start with bots; `None` = now (D56, D63).
+    fn host_wait_left(&self) -> Option<std::time::Duration> {
+        if !self.cfg.quick {
+            return None;
+        }
+        let left = (self.created + self.deps.timings.host_wait).saturating_duration_since(Instant::now());
+        (!left.is_zero()).then_some(left)
+    }
+
+    /// "Start now": only the host, while the room is `Waiting`; a Quick Join room makes the host wait 20 s first.
     fn start_now(&mut self, user_id: Uuid) -> Result<(), JoinError> {
-        if user_id != self.cfg.creator.user_id || self.seat_of(user_id).is_none() {
+        if self.seat_of(user_id).is_none() || self.seat_of(user_id) != self.host() {
             return Err(JoinError::NotInRoom);
         }
         if self.status != RoomStatus::Waiting {
             return Err(JoinError::Started);
+        }
+        if self.host_wait_left().is_some() {
+            return Err(JoinError::TooEarly);
         }
         self.fill_with_bots();
         Ok(())
@@ -305,7 +340,7 @@ impl Actor {
     fn join(&mut self, user: SeatUser) -> Result<Seat, JoinError> {
         if let Some(i) = self.seat_of(user.user_id) {
             if self.left[i] {
-                return Err(JoinError::NotInRoom);
+                return Err(JoinError::Left);
             }
             return seat(i);
         }
@@ -681,6 +716,14 @@ impl Actor {
                 if self.status != RoomStatus::Waiting {
                     return;
                 }
+                // D62: a private or club table nobody is connected to any more closes instead of filling.
+                if self.cfg.private && self.conns.is_empty() {
+                    for s in self.seats.iter_mut() {
+                        *s = Occupant::Empty;
+                    }
+                    self.announce();
+                    return;
+                }
                 self.fill_with_bots();
             }
             Wake::Start => {
@@ -714,7 +757,8 @@ impl Actor {
             _ => {}
         }
         if self.status == RoomStatus::Waiting && self.timer.is_none() {
-            self.timer = Some((Instant::now() + self.deps.timings.bot_fill, Wake::BotFill));
+            // Back from Starting: the original fill time, or now if it already passed (D62).
+            self.timer = Some((self.fill_at.max(Instant::now()), Wake::BotFill));
         }
         self.announce();
     }
@@ -794,9 +838,12 @@ impl Actor {
             invite_code: self.cfg.invite_code.clone(),
             turn_seconds: self.cfg.turn_seconds,
             starts_in_ms,
-            host: None,
-            bots_in_ms: None,
-            start_in_ms: None,
+            host: match self.status {
+                RoomStatus::Waiting | RoomStatus::Starting => self.host().and_then(|i| u8::try_from(i).ok()),
+                _ => None,
+            },
+            bots_in_ms: (self.status == RoomStatus::Waiting).then(|| millis(self.fill_at.saturating_duration_since(Instant::now()))),
+            start_in_ms: if self.status == RoomStatus::Waiting { self.host_wait_left().map(millis) } else { None },
         }
     }
 
@@ -870,6 +917,7 @@ mod tests {
     fn timings() -> RoomTimings {
         RoomTimings {
             bot_fill: Duration::from_secs(60),
+            host_wait: Duration::from_secs(20),
             start_countdown: Duration::from_secs(3),
             ..RoomTimings::instant()
         }
@@ -907,6 +955,18 @@ mod tests {
         seed: [u8; 32],
         sameh_history: Option<mpsc::UnboundedSender<GameRecord>>,
     ) -> (Fixture, UnboundedReceiver<FinishedGame>) {
+        room_kind(creator, t, seed, sameh_history, false, false).await
+    }
+
+    /// A room of a given kind: `private` (D62 cap) and `quick` (D63 host wait).
+    async fn room_kind(
+        creator: &SeatUser,
+        t: RoomTimings,
+        seed: [u8; 32],
+        sameh_history: Option<mpsc::UnboundedSender<GameRecord>>,
+        private: bool,
+        quick: bool,
+    ) -> (Fixture, UnboundedReceiver<FinishedGame>) {
         let registry: Registry = Default::default();
         let (rec, rec_rx) = mpsc::unbounded_channel();
         let (log_tx, log_rx) = mpsc::unbounded_channel();
@@ -914,11 +974,12 @@ mod tests {
         let cfg = RoomConfig {
             id,
             name: "t".into(),
-            private: false,
+            private,
             invite_code: None,
             turn_seconds: 10,
             creator: creator.clone(),
             tag: crate::results::GameTag::None,
+            quick,
         };
         let deps = RoomDeps {
             registry: registry.clone(),
@@ -1598,12 +1659,8 @@ mod tests {
         settle().await;
         let msgs = drain(&mut rx);
         let rs = last_room_state(&msgs).expect("rs");
-        assert_eq!(rs.status, RoomStatus::Waiting);
-        assert_eq!(rs.seats[1], SeatOccupant::Empty);
-        assert_eq!(sameh_count(rs), 1);
-        tokio::time::sleep(Duration::from_secs(61)).await;
-        let msgs = drain(&mut rx);
-        let rs = last_room_state(&msgs).expect("rs");
+        // The fill time has long passed (D62): the seat is refilled at once, not after another wait.
+        assert_eq!(rs.status, RoomStatus::Starting);
         assert_eq!(sameh_count(rs), 1, "the refill must not add a second one");
         assert_eq!(rs.seats[1], SeatOccupant::Bot);
     }
@@ -2071,7 +2128,7 @@ mod tests {
         let t = table().await;
         leave(&t.f, &t.users[2]).await.expect("leave");
         assert_eq!(connect(&t.f, &t.users[2], 50).await.0, Err(JoinError::NotInRoom));
-        assert_eq!(join(&t.f, &t.users[2]).await, Err(JoinError::NotInRoom));
+        assert_eq!(join(&t.f, &t.users[2]).await, Err(JoinError::Left));
         assert_eq!(controllers(&t.f).await[2], "Bot");
         // A merely disconnected player may come back.
         t.f.handle.tx.send(RoomCmd::Disconnect { user_id: t.users[3].user_id, conn_id: 3 }).await.expect("send");
@@ -2253,17 +2310,127 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn only_the_seated_creator_may_start_now() {
+    async fn only_the_host_may_start_now_and_the_host_passes_on_leave() {
         let (a, b) = (user("a"), user("b"));
         let f = room(&a, timings()).await;
         join(&f, &b).await.expect("join");
-        assert_eq!(start_now(&f, &b).await, Err(JoinError::NotInRoom));
+        let (_, _rxa) = connect(&f, &a, 1).await;
+        let (_, mut rx) = connect(&f, &b, 2).await;
+        settle().await;
+        let msgs = drain(&mut rx);
+        assert_eq!(last_room_state(&msgs).expect("rs").host, Some(0));
+        assert_eq!(start_now(&f, &b).await, Err(JoinError::NotInRoom), "seat 1 is not the host");
         assert_eq!(start_now(&f, &user("stranger")).await, Err(JoinError::NotInRoom));
-        // The creator gave up the seat: nobody may start any more.
+        // The host gives up the seat: the next human is host, the ex-host is nobody.
         leave(&f, &a).await.expect("leave");
+        settle().await;
+        let msgs = drain(&mut rx);
+        assert_eq!(last_room_state(&msgs).expect("rs").host, Some(1));
         assert_eq!(start_now(&f, &a).await, Err(JoinError::NotInRoom));
-        assert_eq!(start_now(&f, &b).await, Err(JoinError::NotInRoom));
-        assert_eq!(f.handle.summary.borrow().status, RoomStatus::Waiting);
+        start_now(&f, &b).await.expect("the new host starts");
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        let msgs = drain(&mut rx);
+        assert_eq!(last_room_state(&msgs).expect("rs").status, RoomStatus::InProgress);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_host_is_the_lowest_connected_human_and_follows_connects() {
+        let (a, b) = (user("a"), user("b"));
+        let f = room(&a, timings()).await;
+        join(&f, &b).await.expect("join");
+        let (_, mut rxb) = connect(&f, &b, 2).await;
+        settle().await;
+        // Seat 0 is not connected, so seat 1 hosts, and only seat 1 may start.
+        assert_eq!(last_room_state(&drain(&mut rxb)).expect("rs").host, Some(1));
+        assert_eq!(start_now(&f, &a).await, Err(JoinError::NotInRoom));
+        // The first player comes back: seat 0 hosts again, announced at once.
+        let (_, _rxa) = connect(&f, &a, 1).await;
+        settle().await;
+        assert_eq!(last_room_state(&drain(&mut rxb)).expect("rs").host, Some(0));
+        // And drops again: back to seat 1.
+        f.handle.tx.send(RoomCmd::Disconnect { user_id: a.user_id, conn_id: 1 }).await.expect("send");
+        settle().await;
+        assert_eq!(last_room_state(&drain(&mut rxb)).expect("rs").host, Some(1));
+        start_now(&f, &b).await.expect("the connected host starts");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn quick_join_host_waits_twenty_seconds_others_do_not() {
+        let a = user("a");
+        let (f, _rec) = room_kind(&a, timings(), [7; 32], None, false, true).await;
+        let (_, mut rx) = connect(&f, &a, 1).await;
+        settle().await;
+        let msgs = drain(&mut rx);
+        let in_ms = last_room_state(&msgs).expect("rs").start_in_ms.expect("a wait is shown");
+        assert!(in_ms > 19_000 && in_ms <= 20_000, "{in_ms}");
+        tokio::time::sleep(Duration::from_secs(19)).await;
+        assert_eq!(start_now(&f, &a).await, Err(JoinError::TooEarly));
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        start_now(&f, &a).await.expect("20 s is enough");
+        // A room that did not come from Quick Join starts at once, private or public.
+        for private in [false, true] {
+            let c = user("c");
+            let (g, _rec) = room_kind(&c, timings(), [7; 32], None, private, false).await;
+            start_now(&g, &c).await.expect("at once");
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_private_room_never_fills_early_and_fills_at_the_cap() {
+        let a = user("a");
+        let t = RoomTimings { private_cap: Duration::from_secs(600), ..timings() };
+        let (f, _rec) = room_kind(&a, t, [7; 32], None, true, false).await;
+        let (_, mut rx) = connect(&f, &a, 1).await;
+        settle().await;
+        let msgs = drain(&mut rx);
+        let ms = last_room_state(&msgs).expect("rs").bots_in_ms.expect("bots_in_ms");
+        assert!(ms > 599_000 && ms <= 600_000, "{ms}");
+        tokio::time::sleep(Duration::from_secs(120)).await;
+        assert_eq!(drain(&mut rx).iter().filter_map(|m| matches!(m, ServerMsg::RoomState(r) if r.status != RoomStatus::Waiting).then_some(())).count(), 0, "not filled at 60 s");
+        tokio::time::sleep(Duration::from_secs(481)).await;
+        let msgs = drain(&mut rx);
+        let rs = last_room_state(&msgs).expect("rs");
+        assert_eq!(rs.status, RoomStatus::Starting);
+        assert_eq!(rs.seats[1..], [SeatOccupant::SamehTheBot, SeatOccupant::Bot, SeatOccupant::Bot]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_private_room_with_nobody_connected_closes_at_the_cap() {
+        let a = user("a");
+        let t = RoomTimings { private_cap: Duration::from_secs(600), ..timings() };
+        let (f, _rec) = room_kind(&a, t, [7; 32], None, true, false).await;
+        tokio::time::sleep(Duration::from_secs(599)).await;
+        assert_eq!(join(&f, &user("b")).await.map(|s| s.index()), Ok(1), "still open");
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let (tx, _rx) = oneshot::channel();
+        assert!(f.handle.tx.send(RoomCmd::Join { user: user("c"), reply: tx }).await.is_err(), "the room closed");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn bots_in_ms_falls_across_joins_and_is_kept_after_a_starting_leave() {
+        let a = user("a");
+        let f = room(&a, timings()).await;
+        let (_, mut rx) = connect(&f, &a, 1).await;
+        tokio::time::sleep(Duration::from_secs(10)).await;
+        let others: Vec<SeatUser> = (1..4).map(|i| user(&format!("u{i}"))).collect();
+        join(&f, &others[0]).await.expect("join");
+        settle().await;
+        let msgs = drain(&mut rx);
+        let ms = last_room_state(&msgs).expect("rs").bots_in_ms.expect("ms");
+        assert!(ms > 49_000 && ms <= 50_000, "a join does not move the fill time: {ms}");
+        join(&f, &others[1]).await.expect("join");
+        join(&f, &others[2]).await.expect("join");
+        settle().await;
+        assert_eq!(last_room_state(&drain(&mut rx)).expect("rs").status, RoomStatus::Starting);
+        // Back to Waiting after 1 s of the 3 s countdown: still the original fill time.
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        leave(&f, &others[2]).await.expect("leave");
+        settle().await;
+        let msgs = drain(&mut rx);
+        let rs = last_room_state(&msgs).expect("rs");
+        assert_eq!(rs.status, RoomStatus::Waiting);
+        let ms = rs.bots_in_ms.expect("ms");
+        assert!(ms > 48_000 && ms <= 49_000, "{ms}");
     }
 
     #[tokio::test(start_paused = true)]

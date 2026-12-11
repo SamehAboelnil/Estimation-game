@@ -1,3 +1,4 @@
+import { avatarUrl } from '../lib/avatars'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -112,8 +113,8 @@ describe('ClubScreen', () => {
   it('rank highlights my row and history marks vs bots', async () => {
     vi.spyOn(clubsApi, 'page').mockResolvedValue(page({
       rank: [
-        { rank: 1, user_id: 'u2', username: 'Bo', games: 2, wins: 2, points: 6, score: 80 },
-        { rank: 2, user_id: 'me', username: 'Ann', games: 2, wins: 0, points: 2, score: 10 },
+        { rank: 1, user_id: 'u2', username: 'Bo', games: 2, wins: 2, points: 6, score: 80, avatar: { face: 0, color: 0 } },
+        { rank: 2, user_id: 'me', username: 'Ann', games: 2, wins: 0, points: 2, score: 10, avatar: { face: 0, color: 0 } },
       ],
       history: [{ id: 'g1', finished_at: new Date().toISOString(), ranked: false, seats: [
         { name: 'Ann', score: 41, place: 1 }, { name: 'Bot 2', score: 3, place: 2 }, { name: 'Bot 3', score: 2, place: 3 }, { name: 'SamehTheBot', score: -8, place: 4 }] }],
@@ -141,7 +142,7 @@ describe('ClubScreen', () => {
   })
 
   it('owner sees requests in the members sheet and can say yes / no', async () => {
-    const p = page({ requests: [{ user_id: 'u9', username: 'Zed', is_owner: false }] })
+    const p = page({ requests: [{ user_id: 'u9', username: 'Zed', is_owner: false, avatar: { face: 0, color: 0 } }] })
     vi.spyOn(clubsApi, 'page').mockResolvedValue(p)
     const member = vi.spyOn(clubsApi, 'member').mockResolvedValue(page())
     renderScreen()
@@ -154,12 +155,22 @@ describe('ClubScreen', () => {
   })
 
   it('a member sees no requests, no per-person menu, and a short club menu', async () => {
-    vi.spyOn(clubsApi, 'page').mockResolvedValue(page({ requests: [{ user_id: 'u9', username: 'Zed', is_owner: false }] }, 'Member'))
+    vi.spyOn(clubsApi, 'page').mockResolvedValue(page({ requests: [{ user_id: 'u9', username: 'Zed', is_owner: false, avatar: { face: 0, color: 0 } }] }, 'Member'))
     renderScreen()
     fireEvent.click(await screen.findByTestId('members-button'))
     await screen.findByTestId('member-list')
     expect(screen.queryByTestId('requests')).toBeNull()
     expect(screen.queryByLabelText(/More for/)).toBeNull()
+  })
+
+  it('members show their avatar picture', async () => {
+    vi.spyOn(clubsApi, 'page').mockResolvedValue(page())
+    renderScreen()
+    fireEvent.click(await screen.findByTestId('members-button'))
+    await screen.findByTestId('member-list')
+    const imgs = screen.getAllByTestId('member-avatar')
+    expect(imgs.length).toBeGreaterThanOrEqual(2)
+    expect(imgs[0]?.getAttribute('src')).toBe(avatarUrl({ face: 0, color: 0 }))
   })
 
   it('owner sees a per-person menu', async () => {
@@ -251,7 +262,7 @@ describe('ClubScreen', () => {
   })
 
   it('a member action error shows inside the members sheet; 404 refetches with a "no longer there" line', async () => {
-    const get = vi.spyOn(clubsApi, 'page').mockResolvedValue(page({ requests: [{ user_id: 'u9', username: 'Zed', is_owner: false }] }))
+    const get = vi.spyOn(clubsApi, 'page').mockResolvedValue(page({ requests: [{ user_id: 'u9', username: 'Zed', is_owner: false, avatar: { face: 0, color: 0 } }] }))
     vi.spyOn(clubsApi, 'member').mockRejectedValueOnce(new ApiError('x', 'TOO_MANY_CLUBS', 409)).mockRejectedValueOnce(new ApiError('not found', 'NOT_FOUND', 404))
     renderScreen()
     fireEvent.click(await screen.findByTestId('members-button'))
@@ -272,20 +283,24 @@ describe('ClubScreen', () => {
       vi.spyOn(clubsApi, 'page').mockResolvedValue(page())
       renderScreen()
       fireEvent.click(await screen.findByTestId('members-button'))
-      fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
+      fireEvent.click(await screen.findByTestId('invite-button'))
       await waitFor(() => expect((navigator.share as unknown as ReturnType<typeof vi.fn>).mock.calls.length).toBe(1))
       expect(write).not.toHaveBeenCalled()
       expect(screen.getByTestId('copy-code').textContent).toBe('Copy')
+      expect(screen.queryByTestId('invite-menu')).toBeNull()
     } finally {
       Reflect.deleteProperty(navigator, 'share')
     }
   })
 
-  it('without navigator.share the invite link can be copied', async () => {
+  it('without navigator.share the Invite button opens WhatsApp, Email and Copy link', async () => {
     vi.spyOn(clubsApi, 'page').mockResolvedValue(page())
     renderScreen()
     fireEvent.click(await screen.findByTestId('members-button'))
-    expect(await screen.findByTestId('copy-link')).toBeTruthy()
+    fireEvent.click(await screen.findByTestId('invite-button'))
+    expect(screen.getByTestId('invite-whatsapp').getAttribute('href')).toContain('https://wa.me/?text=')
+    expect(screen.getByTestId('invite-email').getAttribute('href')).toMatch(/^mailto:/)
+    expect(screen.getByTestId('invite-copy')).toBeTruthy()
   })
 
   it('the leave line fits the club: a public club needs no code', () => {
@@ -296,9 +311,9 @@ describe('ClubScreen', () => {
 
   it('Rank columns run games, points, wins; a shared rank reads T-1; the note covers 4th and ties', async () => {
     vi.spyOn(clubsApi, 'page').mockResolvedValue(page({ rank: [
-      { rank: 1, user_id: 'u2', username: 'Bo', games: 2, wins: 1, points: 5, score: 80 },
-      { rank: 1, user_id: 'me', username: 'Ann', games: 2, wins: 0, points: 5, score: 80 },
-      { rank: 3, user_id: 'u3', username: 'Cy', games: 2, wins: 0, points: 1, score: 10 },
+      { rank: 1, user_id: 'u2', username: 'Bo', games: 2, wins: 1, points: 5, score: 80, avatar: { face: 0, color: 0 } },
+      { rank: 1, user_id: 'me', username: 'Ann', games: 2, wins: 0, points: 5, score: 80, avatar: { face: 0, color: 0 } },
+      { rank: 3, user_id: 'u3', username: 'Cy', games: 2, wins: 0, points: 1, score: 10, avatar: { face: 0, color: 0 } },
     ] }))
     renderScreen()
     await screen.findByTestId('start-table')

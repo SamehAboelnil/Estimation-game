@@ -171,6 +171,8 @@ pub struct ClubPerson {
     pub user_id: Uuid,
     /// Username.
     pub username: String,
+    /// Avatar.
+    pub avatar: crate::avatar::Avatar,
     /// The owner.
     pub is_owner: bool,
 }
@@ -627,6 +629,7 @@ async fn create_table(
         turn_seconds,
         creator,
         tag: GameTag::Club(club),
+        quick: false,
     };
     let room_id = cfg.id;
     let handle = spawn_room(cfg, room_api::deps(&state)).await;
@@ -696,24 +699,31 @@ async fn build_page(state: &AppState, me: Uuid, club: Uuid) -> Result<ClubPage, 
     let owner_id = row.owner_id;
     let card = card_of(me, row)?;
     let (.., code) = q::settings(&mut conn, club).await?.ok_or_else(not_in_club)?;
-    let person = |(user_id, username): (Uuid, String)| ClubPerson { is_owner: user_id == owner_id, user_id, username };
-    let members: Vec<ClubPerson> = q::people(&mut conn, club).await?.into_iter().map(person).collect();
-    let requests: Vec<ClubPerson> = if owner_id == me {
-        q::requests(&mut conn, club).await?.into_iter().map(person).collect()
-    } else {
-        Vec::new()
-    };
+    let members_raw = q::people(&mut conn, club).await?;
+    let requests_raw = if owner_id == me { q::requests(&mut conn, club).await? } else { Vec::new() };
     let rankable = q::rankable_members(&mut conn, club).await?;
     let history = q::history(&mut conn, club, 20).await?;
     drop(conn);
     let rows = results::club_rows(&state.pool, club).await?;
+    let ids: Vec<Uuid> = members_raw.iter().chain(requests_raw.iter()).map(|p| p.0).collect();
+    let avatars = crate::avatar::lookup(&state.pool, &ids).await?;
+    let person = |(user_id, username): (Uuid, String)| ClubPerson {
+        is_owner: user_id == owner_id,
+        avatar: avatars.get(&user_id).copied().unwrap_or_else(|| crate::avatar::of(&Value::Null, user_id)),
+        user_id,
+        username,
+    };
+    let members: Vec<ClubPerson> = members_raw.into_iter().map(person).collect();
+    let requests: Vec<ClubPerson> = requests_raw.into_iter().map(person).collect();
+    let mut rank = full_board(results::rank(&rows, &CLUB_RULE), rankable);
+    results::with_avatars(&state.pool, &mut rank).await?;
     Ok(ClubPage {
         card,
         code,
         members,
         requests,
         tables: club_tables(state, me, club).await?,
-        rank: full_board(results::rank(&rows, &CLUB_RULE), rankable),
+        rank,
         history: history.into_iter().map(|(id, at, seats, scores)| game_of(id, at, &seats, &scores)).collect(),
     })
 }
@@ -726,6 +736,7 @@ fn full_board(mut board: Vec<BoardRow>, members: Vec<(Uuid, String)>) -> Vec<Boa
     let idle_rank = u32::try_from(board.len()).unwrap_or(0) + 1;
     board.extend(idle.into_iter().map(|(user_id, username)| BoardRow {
         rank: idle_rank,
+        avatar: crate::avatar::of(&Value::Null, user_id),
         user_id,
         username,
         games: 0,
@@ -913,7 +924,7 @@ mod tests {
     use super::*;
 
     fn row(name: &str, rank: u32, games: u32, points: f64) -> BoardRow {
-        BoardRow { rank, user_id: Uuid::new_v4(), username: name.into(), games, wins: 0, points, score: 0 }
+        BoardRow { rank, user_id: Uuid::new_v4(), avatar: crate::avatar::Avatar { face: 0, color: 0 }, username: name.into(), games, wins: 0, points, score: 0 }
     }
 
     #[test]

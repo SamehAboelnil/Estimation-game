@@ -37,6 +37,8 @@ export interface WsTransportOptions {
 }
 
 const OPEN = 1
+/** After this long hidden an "open" socket may be dead (phone asleep); it is replaced on return. */
+export const STALE_HIDDEN_MS = 20_000
 
 /** Server transport: `/ws?token&room_id` with exponential-backoff reconnect. */
 export class WsTransport implements GameTransport {
@@ -49,6 +51,7 @@ export class WsTransport implements GameTransport {
   /** Bumped by close(); an attempt whose token arrives after a close is discarded. */
   private generation = 0
   private pending = false
+  private replacedByOther = false
   private readonly msgHandlers = new Set<(m: ServerMsg) => void>()
   private readonly statusHandlers = new Set<(s: TransportStatus) => void>()
 
@@ -60,6 +63,7 @@ export class WsTransport implements GameTransport {
   open(): void {
     if (this.socket !== null || this.pending) return
     this.closedByUser = false
+    this.replacedByOther = false
     this.retries = 0
     if (this.retryTimer !== null) clearTimeout(this.retryTimer)
     this.retryTimer = null
@@ -84,6 +88,34 @@ export class WsTransport implements GameTransport {
   onStatus(h: (s: TransportStatus) => void): () => void {
     this.statusHandlers.add(h)
     return () => this.statusHandlers.delete(h)
+  }
+
+  /**
+   * The app returned after `hiddenMs` hidden, or the network came back. A reconnect that is waiting for its timer
+   * is tried now; after `STALE_HIDDEN_MS` or more the old socket (it may look open but be dead) is dropped and a
+   * new one opened. Does nothing after close(), after the seat was taken by another tab, or while a token is fetched.
+   */
+  resume(hiddenMs: number): void {
+    if (this.closedByUser || this.replacedByOther || this.pending) return
+    if (this.retryTimer !== null) {
+      clearTimeout(this.retryTimer)
+      this.retryTimer = null
+      this.retries = 0
+      void this.attempt()
+      return
+    }
+    if (this.socket !== null && hiddenMs >= STALE_HIDDEN_MS) {
+      const old = this.socket
+      this.socket = null
+      old.onopen = null
+      old.onmessage = null
+      old.onclose = null
+      old.onerror = null
+      old.close()
+      this.retries = 0
+      this.setStatus('reconnecting')
+      void this.attempt()
+    }
   }
 
   /** Closes for good: no further reconnects. */
@@ -168,6 +200,7 @@ export class WsTransport implements GameTransport {
       if (this.closedByUser) return
       // Another tab took the seat: stay down until the user chooses this tab again (open()).
       if (ev.code === CLOSE_REPLACED) {
+        this.replacedByOther = true
         this.setStatus('replaced')
         return
       }

@@ -2,6 +2,7 @@
 //!
 //! A ranking is a set of finished games matching a filter, turned into points by place.
 //! Nothing is stored twice: totals are computed on read by the pure [`rank`].
+use crate::avatar::{self, Avatar};
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use sqlx::PgPool;
@@ -153,6 +154,8 @@ pub struct BoardRow {
     pub user_id: Uuid,
     /// Current username.
     pub username: String,
+    /// Avatar; `rank` fills the computed default, `with_avatars` the real one.
+    pub avatar: Avatar,
     /// All finished games.
     pub games: u32,
     /// Counted games won (place 1, shared or not).
@@ -207,6 +210,7 @@ pub fn rank(rows: &[ResultRow], rule: &Rule) -> Vec<BoardRow> {
             let row = BoardRow {
                 rank: 0,
                 user_id,
+                avatar: avatar::of(&serde_json::Value::Null, user_id),
                 username: acc.username,
                 games: total as u32,
                 wins,
@@ -230,6 +234,18 @@ pub fn rank(rows: &[ResultRow], rule: &Rule) -> Vec<BoardRow> {
             row
         })
         .collect()
+}
+
+/// Replaces the default avatars of a board with the accounts' own.
+pub async fn with_avatars(pool: &PgPool, rows: &mut [BoardRow]) -> sqlx::Result<()> {
+    let ids: Vec<Uuid> = rows.iter().map(|r| r.user_id).collect();
+    let map = avatar::lookup(pool, &ids).await?;
+    for r in rows.iter_mut() {
+        if let Some(a) = map.get(&r.user_id) {
+            r.avatar = *a;
+        }
+    }
+    Ok(())
 }
 
 /// Club games that count: not voided, at least two humans; current live members only.

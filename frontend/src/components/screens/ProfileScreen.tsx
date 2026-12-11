@@ -1,17 +1,24 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { ImageWithFallback } from "../game/figma/ImageWithFallback";
-import { Settings, Trophy, Crown, RefreshCw, MoreHorizontal, X, Edit, LogOut, Trash2, Lock, Zap, Check, Link as LinkIcon } from "lucide-react";
+import { Pencil, Settings, Crown, X, Edit, LogOut, Trash2, Lock, Zap, Check, Link as LinkIcon } from "lucide-react";
 import { useAuthStore } from "../../store/authStore";
+import { api } from "../../lib/api";
+import { AVATAR_TEXT } from "../../config/avatarText";
+import { avatarUrl, defaultAvatarFor } from "../../lib/avatars";
+import type { AvatarChoice } from "../../lib/avatarArt";
+import { AvatarSheet } from "../profile/AvatarSheet";
 
-/** The same avatar as Home: the photo if there is one, else the first letter in a gold ring. */
-function ProfileAvatar({ src, name }: { src: string | null; name: string }) {
+/** The player's own picture; tapping it (or the pencil) opens the avatar sheet. */
+function ProfileAvatar({ avatar, name, onEdit }: { avatar: AvatarChoice; name: string; onEdit?: () => void }) {
+  const picture = <img src={avatarUrl(avatar)} alt={name} className="w-full h-full object-cover" />;
   return (
-    <div data-testid="profile-avatar" className="w-28 h-28 rounded-xl overflow-hidden flex items-center justify-center" style={{ border: "4px solid #333", background: src ? undefined : "#333" }}>
-      {src ? (
-        <ImageWithFallback src={src} alt={name} className="w-full h-full object-cover" />
-      ) : (
-        <span style={{ color: "#eab308", fontSize: 44, fontFamily: "'Cinzel', serif" }}>{(name.trim().charAt(0) || "?").toUpperCase()}</span>
+    <div className="relative w-28 h-28">
+      <div data-testid="profile-avatar" className="w-28 h-28 rounded-xl overflow-hidden" style={{ border: "4px solid #333" }}>{picture}</div>
+      {onEdit && (
+        <button type="button" data-testid="profile-avatar-edit" aria-label={AVATAR_TEXT.edit} onClick={onEdit}
+          className="absolute inset-0 rounded-xl flex items-end justify-end p-1" style={{ background: "transparent" }}>
+          <span className="rounded-full flex items-center justify-center" style={{ width: 30, height: 30, background: "#eab308", color: "#000", border: "2px solid #1a1a1a" }}><Pencil className="w-4 h-4" /></span>
+        </button>
       )}
     </div>
   );
@@ -24,14 +31,24 @@ export function ProfileScreen() {
   const unlinkProvider = useAuthStore((s) => s.unlinkProvider);
 
   const username = user?.username ?? 'Player';
-  const userAvatar = user?.avatar_url ?? null;
+  // A Google photo is never shown (U6): the avatar is the chosen one, else the id-based default.
+  const avatar: AvatarChoice = user?.avatar ?? defaultAvatarFor(user?.id ?? "");
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [savedNote, setSavedNote] = useState(false);
+
+  /** Stores only face and colour, then shows it at once. A failure throws so the sheet stays open. */
+  const saveAvatar = async (choice: AvatarChoice) => {
+    const token = await useAuthStore.getState().getFreshAccessToken();
+    if (!user || !token) throw new Error("not signed in");
+    await api.users.update(user.id, { avatar_config: { face: choice.face, color: choice.color } }, token);
+    useAuthStore.setState({ user: { ...user, avatar: { face: choice.face, color: choice.color } } });
+    setSavedNote(true);
+  };
 
   const [showManageAccount, setShowManageAccount] = useState(false);
-  const [isOnline, setIsOnline] = useState(true);
 
   const stats = {
     level: user?.level ?? 1,
-    trophies: 0,
     totalPoints: user?.xp ?? 0,
     maxPoints: 75000,
     gamesPlayed: user?.games_played ?? 0,
@@ -67,28 +84,14 @@ export function ProfileScreen() {
         <div className="rounded-2xl p-5" style={{ background: "#1a1a1a", border: "1px solid #2a2a2a" }}>
           {/* Avatar + Info */}
           <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 mb-5">
-            <ProfileAvatar src={userAvatar} name={username} />
+            <ProfileAvatar avatar={avatar} name={username} onEdit={() => { setSavedNote(false); setSheetOpen(true); }} />
             <div className="flex-1 text-center sm:text-left space-y-2">
               <h2 style={{ fontSize: 26, fontFamily: "'Cinzel', serif" }}>{username}</h2>
-              {!stats.isSubscribed && (
-                <button className="px-3 py-1 rounded-full" style={{ fontSize: 12, color: "#eab308", border: "1px solid #eab308" }}>+ Not Subscribed</button>
-              )}
-              <div className="flex items-center justify-center sm:justify-start gap-4">
-                <button onClick={() => setIsOnline(true)} className="flex items-center gap-2 px-3 py-1.5 rounded-lg"
-                  style={{ background: isOnline ? "rgba(34,197,94,0.2)" : "#222", color: isOnline ? "#22c55e" : "#666", border: `1px solid ${isOnline ? "#22c55e33" : "#333"}` }}>
-                  <div className="w-2 h-2 rounded-full" style={{ background: isOnline ? "#22c55e" : "#666" }} /><span style={{ fontSize: 13 }}>Online</span>
-                </button>
-                <button onClick={() => setIsOnline(false)} className="flex items-center gap-2 px-3 py-1.5 rounded-lg"
-                  style={{ background: !isOnline ? "rgba(255,255,255,0.1)" : "#222", color: !isOnline ? "#a1a1aa" : "#666", border: `1px solid ${!isOnline ? "#555" : "#333"}` }}>
-                  <div className="w-2 h-2 rounded-full" style={{ background: !isOnline ? "#a1a1aa" : "#666" }} /><span style={{ fontSize: 13 }}>Offline</span>
-                </button>
-              </div>
+              {savedNote && <p role="status" data-testid="avatar-saved" style={{ fontSize: 13, color: "#22c55e" }}>{AVATAR_TEXT.saved}</p>}
+              {stats.isSubscribed && <span data-testid="profile-tier" style={{ fontSize: 12, color: "#eab308" }}>Subscriber</span>}
               <div className="flex items-center justify-center sm:justify-start gap-3">
                 <div className="flex items-center gap-2 px-4 py-2 rounded-lg" style={{ background: "rgba(234,179,8,0.15)", border: "1px solid rgba(234,179,8,0.3)" }}>
                   <Crown className="w-5 h-5" style={{ color: "#eab308" }} /><span style={{ fontSize: 22, color: "#eab308", fontFamily: "'Cinzel', serif" }}>{stats.level}</span>
-                </div>
-                <div className="flex items-center gap-2 px-4 py-2 rounded-lg" style={{ background: "#222", border: "1px solid #333" }}>
-                  <Trophy className="w-5 h-5" style={{ color: "#a1a1aa" }} /><span style={{ fontSize: 22, fontFamily: "'Cinzel', serif" }}>{stats.trophies}</span>
                 </div>
               </div>
             </div>
@@ -99,7 +102,7 @@ export function ProfileScreen() {
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-2">
                 <div className="w-10 h-10 rounded-full flex items-center justify-center" style={{ background: "#222", border: "2px solid #333" }}>
-                  <span style={{ fontSize: 14, fontFamily: "'Cinzel', serif" }}>II</span>
+                  <span data-testid="profile-level-mark" style={{ fontSize: 14, fontFamily: "'Cinzel', serif" }}>{stats.level}</span>
                 </div>
                 <div>
                   <p style={{ fontSize: 20, color: "#eab308", fontFamily: "'Cinzel', serif" }}>{stats.totalPoints.toLocaleString()}</p>
@@ -115,15 +118,14 @@ export function ProfileScreen() {
           {/* Stats */}
           <div className="grid gap-2 mb-4">
             {[
-              { label: "Games Played", value: stats.gamesPlayed, icon: <RefreshCw className="w-4 h-4" style={{ color: "#555" }} /> },
-              { label: "Win/Lose Ratio", value: stats.winLoseRatio.toFixed(2), icon: <MoreHorizontal className="w-4 h-4" style={{ color: "#555" }} /> },
-              { label: "Best Round Win Streak", value: stats.bestStreak, icon: <MoreHorizontal className="w-4 h-4" style={{ color: "#555" }} /> },
+              { label: "Games Played", value: stats.gamesPlayed,},
+              { label: "Win/Lose Ratio", value: stats.winLoseRatio.toFixed(2) },
+              { label: "Best Round Win Streak", value: stats.bestStreak },
             ].map((s) => (
               <div key={s.label} className="rounded-xl p-3 flex items-center justify-between" style={{ background: "#111", border: "1px solid #2a2a2a" }}>
                 <span style={{ fontSize: 13, color: "#a1a1aa" }}>{s.label}</span>
                 <div className="flex items-center gap-2">
                   <span style={{ fontSize: 20, fontFamily: "'Cinzel', serif" }}>{s.value}</span>
-                  <button className="p-1.5 rounded-lg">{s.icon}</button>
                 </div>
               </div>
             ))}
@@ -136,6 +138,8 @@ export function ProfileScreen() {
         </div>
       </div>
 
+      {sheetOpen && <AvatarSheet current={avatar} onSave={saveAvatar} onClose={() => setSheetOpen(false)} />}
+
       {/* Manage Account Modal */}
       {showManageAccount && (
         <div className="fixed inset-0 flex items-center justify-center p-4 z-50" style={{ background: "rgba(0,0,0,0.85)", backdropFilter: "blur(4px)" }}>
@@ -145,7 +149,7 @@ export function ProfileScreen() {
             </div>
             <div className="p-6">
               <div className="flex flex-col sm:flex-row gap-6 mb-6">
-                <div className="flex justify-center"><ProfileAvatar src={userAvatar} name={username} /></div>
+                <div className="flex justify-center"><ProfileAvatar avatar={avatar} name={username} /></div>
                 <div className="flex-1 space-y-2">
                   {(["apple", "google"] as const).map((p) => {
                     const isLinked = linkedProviders.includes(p);

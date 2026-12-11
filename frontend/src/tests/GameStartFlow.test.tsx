@@ -8,7 +8,7 @@
  *   3. Stores the room_id, invite_code, and turn_seconds from the API response.
  *
  * This mirrors what the app does at runtime: once phase becomes 'waiting',
- * App.tsx renders WaitingRoomScreen — i.e., the game room is live.
+ * App.tsx opens the table — i.e., the game room is live.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
@@ -72,7 +72,6 @@ describe('GameStartFlow integration', () => {
 
     const state = useRoomStore.getState()
     expect(state.roomId).toBe('room-abc-123')
-    expect(state.isHost).toBe(true)
     expect(state.inviteCode).toBeNull()
     expect(state.turnSeconds).toBe(10)
   })
@@ -106,7 +105,6 @@ describe('GameStartFlow integration', () => {
     expect(state.roomId).toBe('room-private-456')
     expect(state.inviteCode).toBe('ABC-123')
     expect(state.turnSeconds).toBe(15)
-    expect(state.isHost).toBe(true)
 
     // createRoom must have been called with is_private:true and turn_seconds:15
     expect(mockCreate).toHaveBeenCalledWith(

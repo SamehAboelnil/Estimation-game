@@ -58,6 +58,8 @@ fn generated_types_match_checked_in() {
     server::api::friends::FriendActionBody::export_all_to(&tmp).expect("export FriendActionBody");
     server::api::friends::FriendSettings::export_all_to(&tmp).expect("export FriendSettings");
     server::api::friends::Sent::export_all_to(&tmp).expect("export Sent");
+    server::api::friends::FriendsPulse::export_all_to(&tmp).expect("export FriendsPulse");
+    server::api::friends::InviteBody::export_all_to(&tmp).expect("export InviteBody");
     let fresh = read_dir_map(&tmp);
     let _ = fs::remove_dir_all(&tmp);
     assert!(!fresh.is_empty(), "no TypeScript generated");

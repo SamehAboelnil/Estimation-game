@@ -12,11 +12,14 @@ use crate::{
     db::{friends as q, users},
     error::AppError,
     ratelimit,
+    social::{can_invite, may_invite_from, seating, status_of, still_open},
     state::AppState,
 };
+use crate::room::RoomSummary;
+use std::time::Instant;
 use axum::{
     extract::{rejection::JsonRejection, Path, State},
-    routing::{get, patch, post},
+    routing::{delete, get, patch, post},
     Json, Router,
 };
 use rand::{rngs::OsRng, Rng};
@@ -144,6 +147,9 @@ pub fn router() -> Router<AppState> {
         .route("/", get(page))
         .route("/requests", post(request))
         .route("/settings", patch(settings))
+        .route("/pulse", post(pulse))
+        .route("/invites", post(invite))
+        .route("/invites/:room_id", delete(not_now))
         .route("/:user_id", post(act))
 }
 
@@ -186,11 +192,26 @@ async fn build_page(state: &AppState, me: Uuid) -> Result<FriendsPage, AppError>
     let mut conn = state.pool.acquire().await?;
     let code = ensure_code(&mut conn, me).await?;
     let (_, appear_offline, allow_invites) = q::settings(&mut conn, me).await?;
-    let friends = q::friends(&mut conn, me)
-        .await?
+    let people = q::friends(&mut conn, me).await?;
+    // Status is computed only here, only for my mutual friends, and carried by no other endpoint.
+    let ids: Vec<Uuid> = people.iter().map(|p| p.id).collect();
+    let switches = q::switches_of(&mut conn, &ids).await?;
+    let seats = seating(state.rooms.read().await.values().map(|h| h.summary.borrow().clone()).collect::<Vec<_>>().iter());
+    let now = Instant::now();
+    let mut friends: Vec<Friend> = people
         .into_iter()
-        .map(|p| Friend { person: person(p), status: FriendStatus::Offline, can_invite: false })
+        .map(|p| {
+            let (appear_offline, allow) = switches.get(&p.id).copied().unwrap_or((true, false));
+            let status = status_of(state.social.is_present(p.id, now), appear_offline, seats.playing.contains(&p.id));
+            Friend { can_invite: can_invite(status, allow, seats.seated.contains(&p.id)), status, person: person(p) }
+        })
         .collect();
+    // Online first, then Playing, then Offline; the query already ordered by name.
+    friends.sort_by_key(|f| match f.status {
+        FriendStatus::Online => 0,
+        FriendStatus::Playing => 1,
+        FriendStatus::Offline => 2,
+    });
     let requests = q::requests(&mut conn, me).await?.into_iter().map(person).collect();
     let blocked = q::blocked(&mut conn, me).await?.into_iter().map(person).collect();
     Ok(FriendsPage { friends, requests, blocked, code, appear_offline, allow_invites })
@@ -297,6 +318,38 @@ async fn act(
     Ok(ok(build_page(&state, me).await?))
 }
 
+/// One invite a person may answer.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, TS)]
+pub struct GameInvite {
+    /// The waiting room; joining uses `POST /api/rooms/:id/join`.
+    pub room_id: Uuid,
+    /// Who invites.
+    pub from: FriendPerson,
+    /// Milliseconds the invite stays open.
+    pub expires_in_ms: u32,
+}
+
+/// Reply of `POST /pulse`: the heartbeat and the mailbox in one.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, TS)]
+pub struct FriendsPulse {
+    /// Open friend requests to me.
+    pub requests: u32,
+    /// Invites I may still answer.
+    pub invites: Vec<GameInvite>,
+}
+
+/// Body of `POST /invites`.
+#[derive(Serialize, Deserialize, Clone, Debug, TS)]
+pub struct InviteBody {
+    /// My waiting room.
+    pub room_id: Uuid,
+    /// The friend to invite.
+    pub user_id: Uuid,
+}
+
+/// Invites a person may send per ten minutes.
+pub const INVITES_PER_WINDOW: u32 = 10;
+
 /// One action in one transaction; a person who is gone or unrelated changes nothing.
 async fn apply(state: &AppState, me: Uuid, target: Uuid, action: FriendAction) -> Result<(), AppError> {
     let mut tx = state.pool.begin().await?;
@@ -352,4 +405,81 @@ async fn settings(
     }
     drop(conn);
     Ok(ok(build_page(&state, me).await?))
+}
+
+/// `POST /api/friends/pulse`: I am here; here are my request count and open invites.
+async fn pulse(State(state): State<AppState>, AuthUser(uid): AuthUser) -> Reply {
+    let me = live_user(&state, uid).await?;
+    let now = Instant::now();
+    state.social.pulse(me, now);
+    let mut conn = state.pool.acquire().await?;
+    let requests = u32::try_from(q::requests(&mut conn, me).await?.len()).unwrap_or(u32::MAX);
+    let mut invites = Vec::new();
+    let open = state.social.open_invites(me, now);
+    if !open.is_empty() {
+        let (_, allow) = q::switches_of(&mut conn, &[me]).await?.get(&me).copied().unwrap_or((false, false));
+        // Clone the summaries and drop the registry guard before any database call.
+        let summaries: Vec<RoomSummary> = state.rooms.read().await.values().map(|h| h.summary.borrow().clone()).collect();
+        let seated_somewhere = seating(summaries.iter()).seated.contains(&me);
+        for inv in open {
+            if seated_somewhere {
+                break; // joining would seat me at a second live table
+            }
+            let Some(room) = summaries.iter().find(|r| r.id == inv.room_id) else { continue };
+            // Everything must still hold: I allow invites, we are friends, the room is open with its sender in it.
+            if !allow || !still_open(room, inv.from) || !q::are_friends(&mut conn, me, inv.from).await? {
+                continue;
+            }
+            let Some(from) = users::get_by_id(&state.pool, inv.from).await? else { continue };
+            invites.push(GameInvite {
+                room_id: inv.room_id,
+                from: FriendPerson { user_id: from.id, username: from.username },
+                expires_in_ms: inv.expires_in_ms,
+            });
+        }
+    }
+    Ok(ok(FriendsPulse { requests, invites }))
+}
+
+/// `POST /api/friends/invites`: invite a friend to my waiting room. Answers `{sent:true}` whether or
+/// not anything was stored, so it never says who is around or who is a friend.
+async fn invite(
+    State(state): State<AppState>,
+    AuthUser(uid): AuthUser,
+    body: Result<Json<InviteBody>, JsonRejection>,
+) -> Reply {
+    let me = live_user(&state, uid).await?;
+    let Json(body) = body.map_err(|_| AppError::BadRequest("bad request".into()))?;
+    ratelimit::check(&state.redis, &format!("friends:inv:{me}"), INVITES_PER_WINDOW, 600).await?;
+    let (room, seats) = {
+        let rooms = state.rooms.read().await;
+        let room = rooms.get(&body.room_id).map(|h| h.summary.borrow().clone());
+        let seats = seating(rooms.values().map(|h| h.summary.borrow().clone()).collect::<Vec<_>>().iter());
+        (room, seats)
+    };
+    match room {
+        Some(r) if may_invite_from(&r, me) => {}
+        _ => return Err(AppError::Conflict("CANNOT_INVITE".into())),
+    }
+    if body.user_id == me {
+        return sent();
+    }
+    let mut conn = state.pool.acquire().await?;
+    if !q::are_friends(&mut conn, me, body.user_id).await? {
+        return sent();
+    }
+    let now = Instant::now();
+    let (appear_offline, allow) = q::switches_of(&mut conn, &[body.user_id]).await?.get(&body.user_id).copied().unwrap_or((true, false));
+    let status = status_of(state.social.is_present(body.user_id, now), appear_offline, seats.playing.contains(&body.user_id));
+    if can_invite(status, allow, seats.seated.contains(&body.user_id)) {
+        state.social.invite(body.room_id, body.user_id, me, now);
+    }
+    sent()
+}
+
+/// `DELETE /api/friends/invites/:room_id`: "Not now" (silent).
+async fn not_now(State(state): State<AppState>, AuthUser(uid): AuthUser, Path(room_id): Path<Uuid>) -> Reply {
+    let me = live_user(&state, uid).await?;
+    state.social.dismiss(room_id, me);
+    sent()
 }

@@ -199,15 +199,14 @@ it('sign up form submits to register() with nickname, email, password', async ()
     target: { value: 'Password123!' },
   });
 
-  const avatarLabel = screen.getByText(/choose your avatar/i);
-  const avatarBtn = avatarLabel.parentElement!.querySelector('button');
-  if (avatarBtn) fireEvent.click(avatarBtn);
+  // Sign-up has no avatar step: the server gives every account a face
+  expect(screen.queryByText(/choose your avatar/i)).toBeNull();
 
   fireEvent.submit(document.querySelector('form')!);
 
   await waitFor(() => {
     expect(mockState.register).toHaveBeenCalledWith(
-      'Bob', 'bob@example.com', 'Password123!', expect.anything()
+      'Bob', 'bob@example.com', 'Password123!'
     );
   });
 });
@@ -229,4 +228,9 @@ it('the return path is stashed once, read once, and unsafe values fall back to H
   expect(takeReturnPath()).toBe('/');
   sessionStorage.setItem('estimation.returnPath', '//evil.com');
   expect(takeReturnPath()).toBe('/');
+});
+
+it('has no Forgot Password entry while no email service exists (#39)', () => {
+  renderAuth();
+  expect(screen.queryByText(/forgot password/i)).toBeNull();
 });

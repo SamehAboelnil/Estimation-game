@@ -37,6 +37,8 @@ describe('PlayingTable', () => {
     expect(screen.getByTestId('your-turn').textContent).toContain('play a heart')
     fireEvent.click(screen.getByTestId('hand-card-Spades-Ace').firstElementChild as HTMLElement)
     expect(screen.getByTestId('follow-hint').textContent).toBe('You must follow hearts.')
+    expect(screen.queryByTestId('avoid-badge')).toBeNull()
+    expect(sound).not.toHaveBeenCalled()
     expect(screen.getByTestId('hand-card-Spades-Ace').className).toContain('card-shake')
   })
 
@@ -51,8 +53,8 @@ describe('PlayingTable', () => {
     render(<PlayingTable />)
     fireEvent.click(screen.getByTestId('hand-card-Hearts-Two').firstElementChild as HTMLElement)
     expect(t.sent).toEqual([])
-    expect(within(screen.getByTestId('seat-0')).getByText(/avoid/i)).toBeTruthy()
-    expect(sound).toHaveBeenCalledWith('avoid')
+    expect(screen.queryByTestId('avoid-badge')).toBeNull()
+    expect(sound).not.toHaveBeenCalled()
   })
 
   it('does nothing when it is not my turn', async () => {

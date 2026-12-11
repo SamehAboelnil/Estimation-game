@@ -21,6 +21,7 @@ pub async fn list_items(
         r#"SELECT id, name, type AS item_type, price_coins, price_usd::TEXT as price_usd,
                   metadata
            FROM store_items
+           WHERE type <> 'avatar_item'
            ORDER BY price_coins ASC NULLS LAST, name"#
     )
     .fetch_all(&state.pool)
@@ -52,7 +53,7 @@ pub async fn purchase(
 
     // Fetch the item.
     let item = sqlx::query!(
-        "SELECT id, name, price_coins FROM store_items WHERE id = $1",
+        "SELECT id, name, price_coins FROM store_items WHERE id = $1 AND type <> 'avatar_item'",
         body.item_id,
     )
     .fetch_optional(&state.pool)

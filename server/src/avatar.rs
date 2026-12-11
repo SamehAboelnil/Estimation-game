@@ -34,6 +34,17 @@ pub fn of(config: &Value, id: Uuid) -> Avatar {
     })
 }
 
+/// Avatars of many accounts in one query; an account that is missing gets its computed default.
+pub async fn lookup(pool: &sqlx::PgPool, ids: &[Uuid]) -> sqlx::Result<std::collections::HashMap<Uuid, Avatar>> {
+    let rows = sqlx::query!("SELECT id, avatar_config FROM users WHERE id = ANY($1)", ids).fetch_all(pool).await?;
+    let mut map: std::collections::HashMap<Uuid, Avatar> =
+        rows.into_iter().map(|r| (r.id, of(&r.avatar_config, r.id))).collect();
+    for id in ids {
+        map.entry(*id).or_insert_with(|| of(&Value::Null, *id));
+    }
+    Ok(map)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

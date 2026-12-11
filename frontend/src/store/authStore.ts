@@ -1,6 +1,8 @@
 import { create } from 'zustand';
+import { apiBase } from '../config/server';
+import type { AvatarChoice } from '../lib/avatarArt';
 
-const API = import.meta.env.VITE_API_URL ?? 'http://localhost:8080';
+const API = apiBase();
 const REFRESH_KEY = 'refresh_token';
 
 export interface AuthUser {
@@ -8,6 +10,8 @@ export interface AuthUser {
   username: string;
   email: string;
   avatar_url: string | null;
+  /** Chosen picture (face and colour); absent until the server sends it, then the id-based default is drawn. */
+  avatar?: AvatarChoice | null;
   tier: string;
   online_status: string;
   xp: number;

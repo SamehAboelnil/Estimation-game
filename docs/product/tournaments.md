@@ -76,7 +76,7 @@ Left", "Weekly RP Leaderboard Winner #1 GHORILLA") - static mock data; remove or
 2. "Play event game" button creating a flagged private table; bots fill.
 3. Leaderboard screen (top 20 + you) and the Home card; remove the hardcoded fake panels.
 4. Champion text on the card and a one-line profile history entry.
-5. Admin void of a game by DB; no UI.
+5. Staff void a finished game from the admin portal (D65, `docs/product/admin.md`). Points drop on the next read. XP stays.
 Phase 2: Club night (clubs.md); live Night Cup (scheduled, registration, cancelled if < 8 entrants, only
 when >= 40 players play weekly); outlier flagging; streak badges. Later / not doing (user decision): entry
 fees, tickets, coin or cash prizes, ad-for-entry, sponsor prizes.
@@ -90,7 +90,7 @@ fees, tickets, coin or cash prizes, ad-for-entry, sponsor prizes.
 6. A Quick Join or club game: no event row, board unchanged.
 7. Deleted account (D29): absent from the board; a `sim_*` account: absent.
 8. Two players tie 1st in a game: each 8 points.
-9. Admin voids a game: points disappear after the next read; player sees nothing else.
+9. Staff void a finished game from the portal (D65): Weekly points disappear after the next read; XP is unchanged; the player sees nothing else.
 
 ## Open questions
 - PE: where the week boundary job lives (compute on read vs nightly freeze); "Start now with bots" for

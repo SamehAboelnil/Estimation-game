@@ -1,5 +1,5 @@
 import { ImageWithFallback } from "./figma/ImageWithFallback";
-import { X } from "lucide-react";
+import { ArrowDown, Crown, X } from "lucide-react";
 import { useDeadlineSeconds } from "../../hooks/useDeadline";
 
 type Suit = "hearts" | "diamonds" | "spades" | "clubs" | "notrump";
@@ -21,6 +21,8 @@ interface PlayerAvatarProps {
 
   /** Pulsing red AVOID badge (server `seats[i].avoid`). */
   hasAvoid?: boolean;
+  /** King (highest total) or Kouz (lowest total), D61; shown bottom-right of the picture. */
+  standing?: "King" | "Kouz" | null;
   /** "Away" badge for a disconnected human (D34). */
   away?: boolean;
   /** performance.now()-based deadline; the ring shows only when this is a number (D32). */
@@ -31,7 +33,7 @@ interface PlayerAvatarProps {
   showSeconds?: boolean;
 }
 
-export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, avatarUrl, isWaiting, bidState, bidAmount, bidSuit, hasAvoid, away, deadlineAt, deadlineTotalMs = 10_000, showSeconds }: PlayerAvatarProps) {
+export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, avatarUrl, isWaiting, bidState, bidAmount, bidSuit, hasAvoid, standing, away, deadlineAt, deadlineTotalMs = 10_000, showSeconds }: PlayerAvatarProps) {
   const secondsLeft = useDeadlineSeconds(deadlineAt ?? null, showSeconds === true);
   // Helper function to get suit symbol
   const getSuitSymbol = (suit?: Suit) => {
@@ -223,16 +225,32 @@ export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, av
 
         {/* Score badge - top right */}
         <div
-          className="absolute -top-2 -right-2 sm:-top-3 sm:-right-3 w-7 h-7 sm:w-8 sm:h-8 md:w-10 md:h-10 lg:w-11 lg:h-11 rounded-md md:rounded-lg flex items-center justify-center z-10"
+          data-testid="score-chip"
+          className="absolute -top-2 -right-2 sm:-top-3 sm:-right-3 min-w-7 h-7 sm:min-w-8 sm:h-8 md:min-w-10 md:h-10 lg:min-w-11 lg:h-11 px-1 rounded-md md:rounded-lg flex items-center justify-center z-10"
           style={{
-            background: "linear-gradient(180deg, #16a34a, #14532d)",
+            background: score < 0 ? "linear-gradient(180deg, #dc2626, #7f1d1d)" : "linear-gradient(180deg, #16a34a, #14532d)",
             color: "#fff",
-            border: "2px solid #22c55e",
+            border: score < 0 ? "2px solid #f87171" : "2px solid #22c55e",
             boxShadow: "0 2px 8px rgba(0,0,0,0.5)",
           }}
         >
-          <span className="text-xs sm:text-sm md:text-base lg:text-lg">{score}</span>
+          <span className="text-sm font-bold md:text-base lg:text-lg">{score}</span>
         </div>
+
+        {standing && (
+          <div
+            data-testid={standing === "King" ? "king-mark" : "kouz-mark"}
+            role="img"
+            aria-label={standing === "King" ? `King, leading with ${score} points` : `Kouz, last with ${score} points`}
+            title={standing === "King" ? "King: highest score" : "Kouz: lowest score"}
+            className="absolute -bottom-2 -right-2 w-6 h-6 rounded-full flex items-center justify-center z-10"
+            style={standing === "King"
+              ? { background: "#111", border: "2px solid #eab308", color: "#eab308" }
+              : { background: "#dc2626", border: "2px solid #fff", color: "#fff" }}
+          >
+            {standing === "King" ? <Crown className="w-3.5 h-3.5" /> : <ArrowDown className="w-3.5 h-3.5" />}
+          </div>
+        )}
 
         {deadlineAt !== undefined && deadlineAt !== null && (
           <DeadlineRing deadlineAt={deadlineAt} totalMs={deadlineTotalMs} seconds={showSeconds ? secondsLeft : null} />

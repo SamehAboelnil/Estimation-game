@@ -12,8 +12,8 @@ export function page(over: Partial<ClubPage> = {}, mine: ClubCard['mine'] = 'Own
     card: card({ mine }),
     code: 'K7X92MQ4',
     members: [
-      { user_id: 'me', username: 'Ann', is_owner: mine === 'Owner' },
-      { user_id: 'u2', username: 'Bo', is_owner: false },
+      { user_id: 'me', username: 'Ann', is_owner: mine === 'Owner', avatar: { face: 0, color: 0 } },
+      { user_id: 'u2', username: 'Bo', is_owner: false, avatar: { face: 0, color: 0 } },
     ],
     requests: [],
     tables: [],

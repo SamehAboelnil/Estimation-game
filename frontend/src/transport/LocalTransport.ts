@@ -1,3 +1,4 @@
+import type { Avatar } from '../types/generated/Avatar'
 import type { ClientMsg } from '../types/generated/ClientMsg'
 import type { GameRecord } from '../types/generated/GameRecord'
 import type { ServerMsg } from '../types/generated/ServerMsg'
@@ -15,6 +16,8 @@ export interface WorkerLike {
 /** Constructor options for LocalTransport. */
 export interface LocalTransportOptions {
   username: string
+  /** The human's picture at the table. */
+  avatar?: Avatar
   pacing?: LocalPacing
   /** Receives SamehTheBot's record after every round (D46). */
   onRecord?: (r: GameRecord) => void
@@ -50,8 +53,13 @@ export class LocalTransport implements GameTransport {
     }
     const pacing =
       this.o.pacing ?? (import.meta.env.VITE_LOCAL_PACE === 'fast' ? FAST_PACING : DEFAULT_PACING)
-    w.postMessage({ kind: 'start', username: this.o.username, pacing })
+    w.postMessage({ kind: 'start', username: this.o.username, avatar: this.o.avatar, pacing })
     this.setStatus('open')
+  }
+
+  /** Changes the human's picture while the game runs. */
+  setAvatar(avatar: Avatar): void {
+    this.worker?.postMessage({ kind: 'avatar', avatar })
   }
 
   /** Forwards a client message to the host. */

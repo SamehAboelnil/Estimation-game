@@ -1,6 +1,8 @@
 import type { PlayerView } from '../types/generated/PlayerView'
 import type { RoomStateMsg } from '../types/generated/RoomStateMsg'
 import type { Trump } from '../types/generated/Trump'
+import type { Standing } from '../types/generated/Standing'
+import { avatarUrlFor } from './avatars'
 import { occupantName } from './seatLabels'
 
 export interface TablePlayer {
@@ -22,6 +24,10 @@ export interface SeatPlayer extends TablePlayer {
   seat: number
   away: boolean
   avoid: boolean
+  /** Picture of whoever sits here: the person's avatar, the bot's robot, or the neutral empty seat. */
+  avatarUrl: string
+  /** King or Kouz by the running totals (D61). */
+  standing: Standing | null
   passed: boolean
   bidState: AvatarBidState
   bidSuit: AvatarSuit | undefined
@@ -50,6 +56,8 @@ export function playersFromRoom(room: RoomStateMsg | null): SeatPlayer[] {
       hasJoined: o !== undefined && o !== 'Empty',
       away: typeof o === 'object' && !o.Human.connected,
       avoid: false,
+      avatarUrl: avatarUrlFor(o, seat),
+      standing: null,
       passed: false,
       bidState: 'waiting',
       bidSuit: undefined,
@@ -80,9 +88,22 @@ export function playersFromView(view: PlayerView, room: RoomStateMsg | null): Se
       bid: info.estimate ?? call?.num ?? null,
       hasDash: info.dash === true,
       avoid: info.avoid,
+      standing: info.standing,
       passed: info.passed,
       bidState,
       bidSuit: suit === null ? undefined : TRUMP_TO_SUIT[suit],
     }
   })
+}
+
+/** The seat the signed-in user holds in the lobby snapshot, or null (not seated, or no snapshot). */
+export function seatOfUser(room: RoomStateMsg | null, userId: string | undefined): number | null {
+  if (room === null || userId === undefined) return null
+  const i = room.seats.findIndex((o) => typeof o === 'object' && o.Human.user_id === userId)
+  return i >= 0 ? i : null
+}
+
+/** Number of human seats in the lobby snapshot (bots and empty seats do not count). */
+export function humanCount(room: RoomStateMsg | null): number {
+  return room === null ? 0 : room.seats.filter((o) => typeof o === 'object').length
 }

@@ -63,6 +63,7 @@ async fn main() {
         sameh_history,
         log,
         cfg: cfg.clone(),
+        social: Default::default(),
         metrics,
     };
 

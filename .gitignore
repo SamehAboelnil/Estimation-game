@@ -11,6 +11,7 @@ frontend/.env.local
 # Node
 node_modules/
 dist/
+dist-pwa/
 frontend/node_modules/
 tauri-app/node_modules/
 

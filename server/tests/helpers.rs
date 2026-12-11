@@ -32,10 +32,62 @@ fn load_server_env() {
     dotenvy::from_path(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(".env")).ok();
 }
 
-/// DB URL for tests: process env, then server/.env, then the legacy constant.
-pub fn test_database_url() -> String {
+/// The development DB URL: process env, then server/.env, then the legacy constant.
+fn dev_database_url() -> String {
     load_server_env();
     std::env::var("DATABASE_URL").unwrap_or_else(|_| TEST_DB_URL.to_string())
+}
+
+/// `url` with its database name replaced (query string kept).
+fn with_db_name(url: &str, name: &str) -> String {
+    let (base, query) = url.split_once('?').map_or((url, ""), |(b, q)| (b, q));
+    let cut = base.rfind('/').unwrap_or(base.len());
+    let q = if query.is_empty() { String::new() } else { format!("?{query}") };
+    format!("{}/{}{}", &base[..cut], name, q)
+}
+
+/// Name of the development database (the last path segment of its URL).
+fn dev_db_name(url: &str) -> String {
+    let base = url.split('?').next().unwrap_or(url);
+    base.rsplit('/').next().unwrap_or("estimation").to_string()
+}
+
+/// DB URL for tests. Tests leave users, decks and clubs behind, so they run in their own database,
+/// `<dev name>_test`, never in the one the dev server and its public boards read (QA #18, #40).
+/// `TEST_DATABASE_URL` overrides it exactly; `test_pool` creates the database on first use.
+pub fn test_database_url() -> String {
+    load_server_env();
+    if let Ok(url) = std::env::var("TEST_DATABASE_URL") {
+        return url;
+    }
+    let dev = dev_database_url();
+    let name = dev_db_name(&dev);
+    if name.ends_with("_test") { dev } else { with_db_name(&dev, &format!("{name}_test")) }
+}
+
+/// Creates the test database if it is missing. Parallel creators may race; "already exists" is fine.
+async fn ensure_test_database() {
+    static DONE: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
+    DONE.get_or_init(|| async {
+        let test_url = test_database_url();
+        let dev = dev_database_url();
+        if test_url == dev {
+            return;
+        }
+        let name = dev_db_name(&test_url);
+        if let Ok(admin) = PgPool::connect(&dev).await {
+            let exists: Option<i32> = sqlx::query_scalar("SELECT 1 FROM pg_database WHERE datname = $1")
+                .bind(&name)
+                .fetch_optional(&admin)
+                .await
+                .unwrap_or(None);
+            if exists.is_none() {
+                let _ = sqlx::query(&format!("CREATE DATABASE \"{}\"", name.replace('"', ""))).execute(&admin).await;
+            }
+            admin.close().await;
+        }
+    })
+    .await;
 }
 
 /// Redis URL for tests: process env REDIS_URL, then server/.env, then "redis://127.0.0.1".
@@ -46,6 +98,7 @@ pub fn test_redis_url() -> String {
 
 /// Connects to the test DB and applies `sqlx::migrate!("./migrations")` (idempotent).
 pub async fn test_pool() -> PgPool {
+    ensure_test_database().await;
     let pool = PgPool::connect(&test_database_url())
         .await
         .expect("DB connect failed; check DATABASE_URL (process env or server/.env)");
@@ -126,6 +179,7 @@ impl TestApp {
                 metrics_token,
                 sameh_history_file: None,
             },
+            social: Default::default(),
             metrics,
         };
 

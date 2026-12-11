@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { TableShell } from '../components/TableShell'
-import { DEFAULT_AVATAR_URL } from '../lib/avatars'
+import { SAMEH_AVATAR_URL, avatarUrl, botAvatarUrl } from '../lib/avatars'
 import { useTableStore } from '../store/tableStore'
-import { makeRoom, makeView, seedTable } from './fixtures/views'
+import { makeRoom, makeView, seatInfo, seedTable } from './fixtures/views'
 import type { Card } from '../types/generated/Card'
 import type { CompletedTrick } from '../types/generated/CompletedTrick'
 
@@ -83,14 +83,28 @@ describe('TableShell chrome', () => {
     expect(screen.queryByTestId('last-trick-empty')).toBeNull()
   })
 
-  it('every seat uses the default avatar image', async () => {
+  it('each seat shows its own picture: person, SamehTheBot, one robot per bot seat', async () => {
     await seedTable(makeView(playing), makeRoom('InProgress'))
     render(<TableShell testId="t" />)
-    for (const s of [0, 1, 2, 3]) {
-      const img = screen.getByTestId(`seat-${s}`).querySelector('img')
-      expect(img?.getAttribute('src')).toBe(DEFAULT_AVATAR_URL)
-    }
-    expect(DEFAULT_AVATAR_URL.length).toBeGreaterThan(20)
+    const src = (s: number) => screen.getByTestId(`seat-${s}`).querySelector('img')?.getAttribute('src')
+    expect(src(0)).toBe(avatarUrl({ face: 0, color: 0 }))
+    expect(src(1)).toBe(SAMEH_AVATAR_URL)
+    expect(src(2)).toBe(botAvatarUrl(2))
+    expect(src(3)).toBe(botAvatarUrl(3))
+    expect(new Set([src(0), src(1), src(2), src(3)]).size).toBe(4)
+  })
+
+  it('every seat shows its score as a chip (red with a minus below zero) and King and Kouz marks with their names', async () => {
+    const seats = [0, 1, 2, 3].map((s) => seatInfo(s, s === 0 ? { score: 120, standing: 'King' } : s === 3 ? { score: -15, standing: 'Kouz' } : {}))
+    await seedTable(makeView(playing, [], { seats }), makeRoom('InProgress'))
+    render(<TableShell testId="t" />)
+    expect(within(screen.getByTestId('seat-0')).getByTestId('score-chip').textContent).toBe('120')
+    const kouzChip = within(screen.getByTestId('seat-3')).getByTestId('score-chip')
+    expect(kouzChip.textContent).toBe('-15')
+    expect(kouzChip.style.background).toContain('220, 38, 38')
+    expect(screen.getByRole('img', { name: 'King, leading with 120 points' })).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'Kouz, last with -15 points' })).toBeTruthy()
+    expect(screen.getAllByTestId(/^(king|kouz)-mark$/)).toHaveLength(2)
   })
 
   it('has no gear or info button', async () => {

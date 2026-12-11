@@ -13,7 +13,7 @@ import { ProfileScreen } from './components/screens/ProfileScreen'
 import Leaderboard from './pages/Leaderboard'
 import Store from './pages/Store'
 import CreateGameScreen from './components/screens/CreateGameScreen'
-import WaitingRoomScreen from './components/rooms/WaitingRoomScreen'
+import RoomErrorScreen from './components/rooms/RoomErrorScreen'
 import SearchingScreen from './components/rooms/SearchingScreen'
 import NoRoomsScreen from './components/rooms/NoRoomsScreen'
 import { useRoomStore, useRoomPhase } from './store/roomStore'
@@ -23,11 +23,21 @@ import { RulesScreen } from './components/screens/RulesScreen'
 import { SamehScreen } from './components/screens/SamehScreen'
 import { useTableStore } from './store/tableStore'
 import { startOfflineGame } from './lib/offline'
+import { LocalTransport } from './transport/LocalTransport'
+import { AvatarSheet } from './components/profile/AvatarSheet'
+import { AVATAR_TEXT } from './config/avatarText'
+import { defaultAvatarFor } from './lib/avatars'
+import { loadGuestAvatar, saveGuestAvatar } from './lib/guestAvatar'
+import type { AvatarChoice } from './lib/avatarArt'
 import ClubsScreen from './components/clubs/ClubsScreen'
 import ClubScreen from './components/clubs/ClubScreen'
 import JoinClubScreen from './components/clubs/JoinClubScreen'
+import FriendsScreen from './components/friends/FriendsScreen'
+import FriendLinkScreen from './components/friends/FriendLinkScreen'
+import { InviteBanner } from './components/friends/InviteBanner'
 import WeeklyScreen from './components/weekly/WeeklyScreen'
 import { OnlineLeave } from './components/OnlineLeave'
+import { useAppResume } from './hooks/useAppResume'
 
 // ── Protected route ───────────────────────────────────────────────────────────
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
@@ -78,10 +88,14 @@ function GameRoute() {
 // ── Offline game: no account, never recorded (D30) ───────────────────────────
 function OfflineGame() {
   const navigate = useNavigate()
-  const username = useAuthStore((s) => s.user?.username) ?? 'You'
+  const user = useAuthStore((s) => s.user)
+  const username = user?.username ?? 'You'
+  // An account shows its own picture; a guest the one saved on this device (opened from the button below).
+  const [guestAvatar, setGuestAvatar] = useState<AvatarChoice | null>(() => (user === null ? loadGuestAvatar() : null))
+  const [sheetOpen, setSheetOpen] = useState(false)
 
   useEffect(() => {
-    startOfflineGame(username)
+    startOfflineGame(username, user !== null ? (user.avatar ?? defaultAvatarFor(user.id)) : (guestAvatar ?? undefined))
     return () => useTableStore.getState().disconnect()
     // Start once per visit; a later username change must not restart the game.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -98,6 +112,28 @@ function OfflineGame() {
       >
         Leave
       </button>
+      {user === null && (
+        <button
+          data-testid="offline-avatar"
+          onClick={() => setSheetOpen(true)}
+          className="absolute right-3 top-[calc(58%+52px)] z-30 px-3 py-1 rounded-lg text-xs"
+          style={{ background: 'rgba(26,26,26,0.85)', border: '1px solid #444', color: '#a1a1aa', cursor: 'pointer' }}
+        >
+          {AVATAR_TEXT.edit}
+        </button>
+      )}
+      {sheetOpen && (
+        <AvatarSheet
+          current={guestAvatar ?? { face: 0, color: 0 }}
+          onSave={async (choice) => {
+            saveGuestAvatar(choice)
+            setGuestAvatar(choice)
+            const t = useTableStore.getState().transport
+            if (t instanceof LocalTransport) t.setAvatar(choice)
+          }}
+          onClose={() => setSheetOpen(false)}
+        />
+      )}
     </div>
   )
 }
@@ -157,15 +193,16 @@ function Entry() {
     return <NoRoomsScreen />
   }
 
-  // Error state — WaitingRoomScreen shows the retry/error state
+  // A failed join says so plainly; it never pretends to be a waiting room
   if (roomPhase === 'error') {
-    return <WaitingRoomScreen />
+    return <RoomErrorScreen />
   }
 
   return <HomeScreen />
 }
 
 export default function App() {
+  useAppResume()
   const loadFromStorage = useAuthStore((s) => s.loadFromStorage)
 
   useEffect(() => {
@@ -174,6 +211,7 @@ export default function App() {
 
   return (
     <BrowserRouter>
+      <InviteBanner />
       <Routes>
         <Route path="/"        element={<Entry />} />
         <Route path="/auth"    element={<SessionGate><AuthScreen /></SessionGate>} />
@@ -187,6 +225,8 @@ export default function App() {
         <Route path="/clubs/:id" element={<ProtectedRoute><ClubScreen /></ProtectedRoute>} />
         <Route path="/club/join/:code" element={<ProtectedRoute><JoinClubScreen /></ProtectedRoute>} />
         <Route path="/weekly" element={<ProtectedRoute><WeeklyScreen /></ProtectedRoute>} />
+        <Route path="/friends" element={<ProtectedRoute><FriendsScreen /></ProtectedRoute>} />
+        <Route path="/friend/:code" element={<ProtectedRoute><FriendLinkScreen /></ProtectedRoute>} />
         <Route path="/offline" element={<OfflineGame />} />
         <Route path="/rules"   element={<RulesScreen />} />
         <Route path="/sameh"   element={<SamehScreen />} />

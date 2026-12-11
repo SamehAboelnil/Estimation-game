@@ -189,18 +189,52 @@ describe('session restore on load (#12)', () => {
       return screen.findByTestId('online-leave')
     }
   
-    it('Leave, confirm: Home, REST leave sent, and Home stays Home', async () => {
+    it('Leave in the waiting room has no question: Home at once, seat freed, Home stays Home', async () => {
       const btn = await openTable('Waiting')
-      act(() => { btn.click() })
-      expect(document.body.textContent).toContain('You will be removed from the waiting room.')
-      await act(async () => { screen.getByText('LEAVE').click() })
+      await act(async () => { btn.click() })
+      expect(screen.queryByText('LEAVE GAME?')).toBeNull()
       await waitFor(() => expect(window.location.pathname).toBe('/'))
       expect(leaveCalls).toEqual([]) // the open socket carried the Leave
       expect(sessionStorage.getItem('active_room_id')).toBeNull()
       await new Promise((r) => setTimeout(r, 100))
       expect(window.location.pathname).toBe('/')
     })
+
+    it('Back in the waiting room frees the seat', async () => {
+      window.history.pushState({}, '', '/')
+      await openTable('Waiting')
+      await act(async () => { window.history.back(); await new Promise((r) => setTimeout(r, 100)) })
+      await waitFor(() => expect(sessionStorage.getItem('active_room_id')).toBeNull())
+    })
+
+    it('a table that started before Back keeps the seat, and a resumed game asks before Leave', async () => {
+      window.history.pushState({}, '', '/')
+      const btn = await openTable('Waiting')
+      act(() => { useTableStore.setState({ room: { ...makeRoom('InProgress'), room_id: 'room-7' } }) })
+      await act(async () => { btn.click() })
+      expect(screen.getByText('LEAVE GAME?')).toBeTruthy()
+      expect(sessionStorage.getItem('active_room_id')).toBe('room-7')
+    })
+
+    it('Back in a running game does not leave it (that is the phone Back work, D62)', async () => {
+      window.history.pushState({}, '', '/')
+      await openTable('InProgress')
+      await act(async () => { window.history.back(); await new Promise((r) => setTimeout(r, 100)) })
+      expect(sessionStorage.getItem('active_room_id')).toBe('room-7')
+    })
   
+    it('a resumed room with no snapshot yet has no Leave (a fresh join does)', async () => {
+      freshStores(true)
+      stubServer()
+      sessionStorage.setItem('active_room_id', 'room-7')
+      window.history.pushState({}, '', '/game')
+      renderApp()
+      await waitFor(() => expect(transports).toHaveLength(1))
+      expect(screen.queryByTestId('online-leave')).toBeNull()
+      act(() => { useRoomStore.setState({ phase: 'joined', mySlot: 1 }) })
+      expect(screen.getByTestId('online-leave')).toBeTruthy()
+    })
+
     it('Stay closes the dialog and keeps the table', async () => {
       const btn = await openTable('InProgress')
       act(() => { btn.click() })

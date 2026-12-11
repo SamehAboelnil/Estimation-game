@@ -8,8 +8,12 @@ import { useTableStore } from "../store/tableStore";
  * left opponent's seat. The Offline Leave button in App.tsx sits right under it.
  */
 const CHAT_ANCHOR = "left-3 top-[58%]";
-/** The open picker grows upward from the bottom-35% line, so the hand area always stays visible. */
-const PICKER_ANCHOR = "left-3 bottom-[35%]";
+/**
+ * The open picker takes the place of the button: on sm+ it opens downward from the button's spot (the
+ * free left column under the left seat, clear of the hand); on a phone it is a wide, short strip in the
+ * band between the side seats and the viewer's seat. It never covers a seat or the hand (#15).
+ */
+const PICKER_ANCHOR = "left-2 right-2 top-[40%] sm:left-3 sm:right-auto sm:top-[54%] sm:w-64";
 
 interface ChatPanelProps {
   playerCount?: number;
@@ -42,11 +46,11 @@ export function ChatPanel({
       {isOpen && (
         <div
           data-testid="phrase-picker"
-          className={`absolute ${PICKER_ANCHOR} z-20 w-72 rounded-xl overflow-hidden`}
+          className={`absolute ${PICKER_ANCHOR} z-20 rounded-xl overflow-hidden`}
           style={{ background: "rgba(26,26,26,0.97)", border: "1px solid #333", boxShadow: "0 12px 40px rgba(0,0,0,0.6)", backdropFilter: "blur(8px)" }}
         >
           <div style={{ borderBottom: "1px solid #2a2a2a" }}>
-            <div className="px-3 pt-2 pb-2 flex items-center gap-3 text-xs">
+            <div className="px-3 pt-1 pb-1 flex items-center gap-3 text-xs">
               <div className="flex items-center gap-1.5 px-2 py-1 rounded" style={{ background: "#222" }}>
                 <Users className="w-3.5 h-3.5" style={{ color: "#a1a1aa" }} />
                 <span style={{ color: "#e4e4e7", fontSize: 11 }}>{playerCount}</span>
@@ -67,13 +71,13 @@ export function ChatPanel({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 p-3">
+          <div className="grid grid-cols-3 sm:grid-cols-2 gap-1.5 sm:gap-2 p-1.5 sm:p-2">
             {PHRASES.map((p) => (
               <button
                 key={p.id}
                 data-testid={`phrase-${p.id}`}
                 onClick={() => sayPhrase(p.id)}
-                className="px-3 py-2 rounded-lg text-sm"
+                className="px-1 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm"
                 style={{ background: "#222", border: "1px solid #444", color: "#e4e4e7", cursor: "pointer" }}
               >
                 {p.text}

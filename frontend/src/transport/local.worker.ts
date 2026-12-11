@@ -1,13 +1,15 @@
 import { initWasmBrowser, WasmEngine } from '../wasm/engine'
 import { LocalHost, type Engine, type LocalPacing } from './localHost'
 import { newRecordId } from '../lib/recordId'
+import type { Avatar } from '../types/generated/Avatar'
 import type { ClientMsg } from '../types/generated/ClientMsg'
 import type { ServerMsg } from '../types/generated/ServerMsg'
 import type { GameRecord } from '../types/generated/GameRecord'
 
 /** Main to worker. */
 export type ToWorker =
-  | { kind: 'start'; username: string; pacing: LocalPacing }
+  | { kind: 'start'; username: string; avatar?: Avatar; pacing: LocalPacing }
+  | { kind: 'avatar'; avatar: Avatar }
   | { kind: 'client'; msg: ClientMsg }
   | { kind: 'stop' }
 /** Worker to main. */
@@ -31,6 +33,7 @@ async function handle(m: ToWorker): Promise<void> {
     host = new LocalHost({
       engine,
       username: m.username,
+      avatar: m.avatar,
       clock: self,
       pacing: m.pacing,
       newSeedHex: seedHex,
@@ -41,6 +44,7 @@ async function handle(m: ToWorker): Promise<void> {
     })
     host.start()
   } else if (m.kind === 'client') host?.receive(m.msg)
+  else if (m.kind === 'avatar') host?.setAvatar(m.avatar)
   else host?.stop()
 }
 let chain: Promise<void> = Promise.resolve()

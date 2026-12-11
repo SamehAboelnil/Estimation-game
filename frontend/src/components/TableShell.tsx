@@ -8,12 +8,13 @@ import { serverCardToCardData, serverHandToSorted } from '../lib/cardSort'
 import { cardKey } from '../lib/legal'
 import { HAND_CARD_PX, handAvailablePx, handStepPx } from '../lib/handLayout'
 import { useElementWidth } from '../hooks/useElementWidth'
-import { DEFAULT_AVATAR_URL } from '../lib/avatars'
 import type { Card } from '../types/generated/Card'
 import type { CompletedTrick } from '../types/generated/CompletedTrick'
 import { playersFromView, playersFromRoom, type SeatPlayer } from '../lib/tableHelpers'
 import { turnSeat } from '../lib/viewSelectors'
 import { useTableStore } from '../store/tableStore'
+import { useAuthStore } from '../store/authStore'
+import type { RoomStateMsg } from '../types/generated/RoomStateMsg'
 
 // Absolute slot classes of the three opponents, indexed by position relative to the viewer
 // minus one (right, across, left). The viewer's own seat is not absolute: it sits in the bottom band.
@@ -50,8 +51,6 @@ interface TableShellProps {
   onCardClick?: (card: Card) => void
   /** The most recent finished trick, drawn face up in the LAST TRICK box. */
   lastTrick?: CompletedTrick | null
-  /** Local, display-only Avoid hint on the viewer's own seat. */
-  localAvoid?: boolean
   /** Extra absolutely-positioned widgets (trump indicator, score widget). */
   extras?: ReactNode
   /** Phrase button; false in the waiting room, where nobody has anything to say yet. */
@@ -60,6 +59,8 @@ interface TableShellProps {
   popup?: boolean | 'low'
   /** `cardKey` of a card that was just tapped while illegal: it shakes. */
   shakeCard?: string | null
+  /** A provisional lobby snapshot, used until the server's first one arrives (own seat shown at once). */
+  roomOverride?: RoomStateMsg | null
 }
 
 /**
@@ -67,9 +68,11 @@ interface TableShellProps {
  * (rotated so the viewer is at the bottom), the viewer's hand, chat. Reads tableStore;
  * decides nothing about the game.
  */
-export function TableShell({ testId, children, overlay, showHand = true, roundLabel, playable, onCardClick, lastTrick, localAvoid, extras, chat = true, popup = false, shakeCard = null }: TableShellProps) {
+export function TableShell({ testId, children, overlay, showHand = true, roundLabel, playable, onCardClick, lastTrick, extras, chat = true, popup = false, shakeCard = null, roomOverride = null }: TableShellProps) {
   const view = useTableStore((s) => s.view)
-  const room = useTableStore((s) => s.room)
+  const storeRoom = useTableStore((s) => s.room)
+  const room = storeRoom ?? roomOverride
+  const meId = useAuthStore((s) => s.user?.id)
   const deadlineAt = useTableStore((s) => s.deadlineAt)
   const [gameTime, setGameTime] = useState(0)
 
@@ -82,7 +85,9 @@ export function TableShell({ testId, children, overlay, showHand = true, roundLa
     () => (view ? playersFromView(view, room) : playersFromRoom(room)),
     [view, room],
   )
-  const mySeat = view?.seat ?? 0
+  // Before the game the viewer is wherever the snapshot seats them, not always seat 0.
+  const seated = room?.seats.findIndex((o) => typeof o === 'object' && o.Human.user_id === meId) ?? -1
+  const mySeat = view?.seat ?? (seated >= 0 ? seated : 0)
   const acting = view ? turnSeat(view) : null
   const hand = useMemo(() => serverHandToSorted(view?.hand ?? []), [view])
   const turnMs = (room?.turn_seconds ?? 10) * 1000
@@ -96,7 +101,7 @@ export function TableShell({ testId, children, overlay, showHand = true, roundLa
       <div key={p.seat} data-testid={`seat-${p.seat}`} className={`${className} ${TABLE_LAYER.seats}`}>
         <PhraseBubble seat={p.seat} />
         <PlayerAvatar
-          avatarUrl={DEFAULT_AVATAR_URL}
+          avatarUrl={p.avatarUrl}
           name={p.name || '---'}
           score={p.score}
           tricks={view ? p.tricks : undefined}
@@ -106,7 +111,8 @@ export function TableShell({ testId, children, overlay, showHand = true, roundLa
           bidState={p.bidState}
           bidAmount={p.bid ?? undefined}
           bidSuit={p.bidSuit}
-          hasAvoid={p.avoid || (localAvoid === true && p.seat === mySeat)}
+          hasAvoid={p.avoid}
+          standing={p.standing}
           away={p.away}
           deadlineAt={isActing ? deadlineAt : null}
           deadlineTotalMs={turnMs}

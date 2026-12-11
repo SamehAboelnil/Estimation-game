@@ -1,3 +1,4 @@
+import { avatarUrl } from '../../lib/avatars'
 import { useState } from 'react'
 import { rankLabel } from '../../config/weeklyText'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog'
@@ -63,7 +64,7 @@ function RankTab({ page, meId }: { page: ClubPage; meId: string | undefined }) {
           <tbody>
             {page.rank.map((r) => (
               <tr key={r.user_id} data-testid="rank-row" data-me={r.user_id === meId} style={{ minHeight: 44, background: r.user_id === meId ? 'rgba(34,197,94,0.15)' : undefined }}>
-                <td className="py-3 pl-1">{rankLabel(r.rank, r.games > 0 && page.rank.filter((o) => o.games > 0 && o.rank === r.rank).length > 1)}</td><td className="truncate max-w-[120px]">{r.username}</td>
+                <td className="py-3 pl-1">{rankLabel(r.rank, r.games > 0 && page.rank.filter((o) => o.games > 0 && o.rank === r.rank).length > 1)}</td><td className="truncate max-w-[120px]"><img data-testid="member-avatar" src={avatarUrl(r.avatar)} alt="" width={28} height={28} className="inline-block rounded-md align-middle mr-2" style={{ width: 28, height: 28 }} />{r.username}</td>
                 <td>{r.games}</td><td>{r.points}</td><td>{r.wins}</td>
               </tr>
             ))}

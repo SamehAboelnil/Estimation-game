@@ -47,13 +47,14 @@ class FakeClock implements Clock {
 let seedCounter = 0
 const seed = (): string => (++seedCounter).toString(16).padStart(64, '0')
 
-function make(): { host: LocalHost; clock: FakeClock; out: ServerMsg[]; engine: Engine } {
+function make(avatar?: { face: number; color: number }): { host: LocalHost; clock: FakeClock; out: ServerMsg[]; engine: Engine } {
   const clock = new FakeClock()
   const out: ServerMsg[] = []
   const engine: Engine = new WasmEngine(seed(), seed())
   const host = new LocalHost({
     engine,
     username: 'Me',
+    avatar,
     clock,
     pacing: DEFAULT_PACING,
     newSeedHex: seed,
@@ -64,6 +65,15 @@ function make(): { host: LocalHost; clock: FakeClock; out: ServerMsg[]; engine: 
 
 describe('LocalHost', () => {
   beforeAll(() => initWasmNode())
+
+  it('seats the human with the given avatar and re-announces the room when it changes', () => {
+    const { host, out } = make({ face: 5, color: 7 })
+    host.start()
+    const seat0 = (m: ServerMsg | undefined): unknown => (m?.type === 'RoomState' ? m.payload.seats[0] : undefined)
+    expect(seat0(out[0])).toMatchObject({ Human: { avatar: { face: 5, color: 7 } } })
+    host.setAvatar({ face: 9, color: 2 })
+    expect(seat0(out[out.length - 1])).toMatchObject({ Human: { avatar: { face: 9, color: 2 } } })
+  })
 
   it('plays a full game with the human on safeAction, with AD33 pacing', () => {
     const { host, clock, out, engine } = make()

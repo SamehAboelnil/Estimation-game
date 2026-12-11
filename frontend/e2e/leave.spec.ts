@@ -49,3 +49,29 @@ for (const vp of [{ width: 375, height: 667 }, { width: 1280, height: 800 }]) {
     expect(await page.evaluate(() => sessionStorage.getItem('active_room_id'))).toBeNull()
   })
 }
+
+for (const vp of [{ width: 375, height: 667 }, { width: 1280, height: 800 }]) {
+  test(`waiting room Leave has no question and lands Home (${vp.width})`, async ({ page }) => {
+    await page.setViewportSize(vp)
+    const user = await registerUser(SERVER_URL)
+    await loginViaUi(page, user.email, user.password)
+    await createPublicGame(page)
+    await expect(page.getByTestId('waiting-table')).toBeVisible({ timeout: 20_000 })
+    await page.getByTestId('online-leave').click()
+    await expect(page.getByText('LEAVE GAME?')).toHaveCount(0)
+    await expect(page.getByText('New Game')).toBeVisible({ timeout: 10_000 })
+    expect(new URL(page.url()).pathname).toBe('/')
+    expect(await page.evaluate(() => sessionStorage.getItem('active_room_id'))).toBeNull()
+  })
+
+  test(`browser Back in the waiting room frees the seat (${vp.width})`, async ({ page }) => {
+    await page.setViewportSize(vp)
+    const user = await registerUser(SERVER_URL)
+    await loginViaUi(page, user.email, user.password)
+    await createPublicGame(page)
+    await expect(page.getByTestId('waiting-table')).toBeVisible({ timeout: 20_000 })
+    await page.goBack()
+    await expect.poll(() => page.evaluate(() => sessionStorage.getItem('active_room_id')), { timeout: 10_000 }).toBeNull()
+    await expect(page.getByTestId('waiting-table')).toHaveCount(0)
+  })
+}

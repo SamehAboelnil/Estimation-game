@@ -7,8 +7,10 @@ import '@fontsource/cinzel/400.css'
 import '@fontsource/cinzel/600.css'
 import '@fontsource/cinzel/700.css'
 import './index.css'
+import { registerServiceWorker } from './lib/registerSw'
 
 const queryClient = new QueryClient()
+registerServiceWorker()
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

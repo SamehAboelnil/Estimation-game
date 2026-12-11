@@ -2,23 +2,24 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, type LeaderboardEntry } from '../lib/api'
 import { useAuthStore } from '../store/authStore'
+import { avatarUrl, defaultAvatarFor, isAvatarChoice } from '../lib/avatars'
 
-function Avatar({ config, username, size = 36 }: {
+/** The player's chosen picture, or the id-based default when none was stored (never a Google photo). */
+function Avatar({ config, id, username, size = 36 }: {
   config: Record<string, unknown>
+  id: string
   username: string
   size?: number
 }) {
-  const color = (config.color as string) ?? '#3498db'
+  const choice = isAvatarChoice(config) ? config : defaultAvatarFor(id)
   return (
-    <div
-      style={{
-        width: size, height: size, borderRadius: '50%', background: color,
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        fontSize: size * 0.36, fontWeight: 'bold', color: '#fff', flexShrink: 0,
-      }}
-    >
-      {username.slice(0, 2).toUpperCase()}
-    </div>
+    <img
+      src={avatarUrl(choice)}
+      alt={username}
+      width={size}
+      height={size}
+      style={{ width: size, height: size, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
+    />
   )
 }
 
@@ -64,7 +65,7 @@ export default function Leaderboard() {
               <span className="w-8 text-center text-sm font-bold text-gray-400">
                 {RANK_ICON[e.rank] ?? `#${e.rank}`}
               </span>
-              <Avatar config={e.avatar_config} username={e.username} />
+              <Avatar config={e.avatar_config} id={e.id} username={e.username} />
               <div className="flex-1 min-w-0">
                 <p className="text-white text-sm font-bold truncate">
                   {e.username}

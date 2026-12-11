@@ -58,6 +58,7 @@ describe('JoinByCodeScreen', () => {
     ['not found', /invalid or has expired/i],
     ['GAME_STARTED', /already started/i],
     ['ROOM_FULL', /room is full/i],
+    ['LEFT_GAME', /you left this game/i],
   ])('shows the message for %s', async (code, re) => {
     mockJoin.mockRejectedValue(new Error(code))
     renderWithCode('BAD-CODE')

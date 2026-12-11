@@ -87,6 +87,8 @@ pub struct UserPayload {
     pub username: String,
     pub email: String,
     pub avatar_url: Option<String>,
+    /// The avatar picture ids (stored choice or the computed default).
+    pub avatar: crate::avatar::Avatar,
     pub tier: String,
     pub online_status: String,
     pub xp: i32,
@@ -206,7 +208,7 @@ async fn linked_providers(pool: &sqlx::PgPool, user_id: Uuid) -> Vec<String> {
 /// Builds the UserPayload for a given user row.
 async fn build_user_payload(pool: &sqlx::PgPool, user_id: Uuid) -> Result<UserPayload, AppError> {
     let row = sqlx::query!(
-        r#"SELECT id, username, email, avatar_url, tier, online_status,
+        r#"SELECT id, username, email, avatar_url, avatar_config, tier, online_status,
                   xp, level, coins, games_played, games_won, best_streak
            FROM users WHERE id = $1 AND deleted_at IS NULL"#,
         user_id
@@ -228,6 +230,7 @@ async fn build_user_payload(pool: &sqlx::PgPool, user_id: Uuid) -> Result<UserPa
         username: row.username,
         email: row.email,
         avatar_url: row.avatar_url,
+        avatar: crate::avatar::of(&row.avatar_config, row.id),
         tier: row.tier,
         online_status: row.online_status,
         xp: row.xp,
@@ -247,6 +250,9 @@ pub async fn register(
     State(state): State<AppState>,
     Json(body): Json<RegisterBody>,
 ) -> Result<Json<Value>, AppError> {
+    if super::is_reserved_username(&body.username) {
+        return Err(AppError::BadRequestCode("RESERVED_NAME"));
+    }
     let hash = bcrypt::hash(&body.password, 12)
         .map_err(|e| AppError::Internal(anyhow::anyhow!("bcrypt: {e}")))?;
 
@@ -420,6 +426,15 @@ pub async fn update_profile(
     AuthUser(user_id): AuthUser,
     Json(body): Json<UpdateProfileBody>,
 ) -> Result<Json<Value>, AppError> {
+    if let Some(name) = body.username.as_deref().filter(|n| super::is_reserved_username(n)) {
+        let current: Option<String> = sqlx::query_scalar!("SELECT username FROM users WHERE id = $1", user_id)
+            .fetch_optional(&state.pool)
+            .await
+            .map_err(AppError::Db)?;
+        if current.as_deref() != Some(name) {
+            return Err(AppError::BadRequestCode("RESERVED_NAME"));
+        }
+    }
     sqlx::query!(
         r#"UPDATE users
            SET username      = COALESCE($2, username),
@@ -495,6 +510,7 @@ pub async fn oauth(
             .or(body.nickname.as_deref())
             .unwrap_or("Player");
         // Replace spaces with underscores so the username is a single word.
+        let raw_nickname = if super::is_reserved_username(raw_nickname) { "Player" } else { raw_nickname };
         let base_nickname = raw_nickname.replace(' ', "_");
 
         let nickname = {

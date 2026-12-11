@@ -1,6 +1,8 @@
-import { useState } from 'react'
+import { avatarUrl } from '../../lib/avatars'
 import { CLUB_TEXT } from '../../config/clubText'
 import { useCopy } from '../../lib/clipboard'
+import { INVITE_TEXT } from '../../config/inviteText'
+import { InviteButton } from '../InviteButton'
 import type { ClubPage } from '../../types/generated/ClubPage'
 import type { ClubPerson } from '../../types/generated/ClubPerson'
 import type { MemberAction } from '../../types/generated/MemberAction'
@@ -28,22 +30,6 @@ const quiet = { fontSize: 12, color: '#a1a1aa' } as const
 export function MembersSheet({ open, onOpenChange, page, meId, onAction, inviteLink, error }: Props) {
   const isOwner = page.card.mine === 'Owner'
   const { status, copy } = useCopy()
-  const { status: linkStatus, copy: copyLink } = useCopy()
-  const [shared, setShared] = useState(false)
-  const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function'
-
-  const share = async () => {
-    try {
-      await navigator.share({ text: CLUB_TEXT.shareText(inviteLink), url: inviteLink })
-      setShared(true)
-    } catch (e) {
-      // The player closed the sheet: nothing to copy and nothing to flash.
-      if (e instanceof DOMException && e.name === 'AbortError') return
-      await copyLink(inviteLink)
-      setShared(true)
-    }
-  }
-
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
@@ -64,7 +50,7 @@ export function MembersSheet({ open, onOpenChange, page, meId, onAction, inviteL
             <h3 style={{ fontSize: 12, color: '#888', letterSpacing: 2 }}>{CLUB_TEXT.askingToJoin}</h3>
             {page.requests.map((p) => (
               <div key={p.user_id} className="flex items-center justify-between gap-2" style={{ minHeight: 48 }}>
-                <span className="truncate">{p.username}</span>
+                <span className="truncate"><img data-testid="member-avatar" src={avatarUrl(p.avatar)} alt="" width={28} height={28} className="inline-block rounded-md align-middle mr-2" style={{ width: 28, height: 28 }} />{p.username}</span>
                 <div className="flex gap-2">
                   <button onClick={() => onAction(p, 'approve')} className="px-3 rounded-lg" style={{ minHeight: 44, background: '#22c55e', color: '#fff' }}>
                     {CLUB_TEXT.sayYes}
@@ -82,6 +68,7 @@ export function MembersSheet({ open, onOpenChange, page, meId, onAction, inviteL
           {page.members.map((p) => (
             <li key={p.user_id} className="flex items-center justify-between gap-2" style={{ minHeight: 48, borderBottom: '1px solid #222' }}>
               <span className="truncate">
+                <img data-testid="member-avatar" src={avatarUrl(p.avatar)} alt="" width={28} height={28} className="inline-block rounded-md align-middle mr-2" style={{ width: 28, height: 28 }} />
                 {p.username}{p.user_id === meId ? ` (${CLUB_TEXT.you})` : ''}
               </span>
               <span className="flex items-center gap-1">
@@ -116,17 +103,9 @@ export function MembersSheet({ open, onOpenChange, page, meId, onAction, inviteL
               >
                 {status === 'idle' ? CLUB_TEXT.copy : CLUB_TEXT.copied}
               </button>
-              {canShare ? (
-                <button onClick={() => void share()} className="px-3 rounded-lg" style={{ minHeight: 44, background: '#222', border: '1px solid #333' }}>
-                  {shared ? CLUB_TEXT.copied : CLUB_TEXT.share}
-                </button>
-              ) : (
-                <button data-testid="copy-link" onClick={() => void copyLink(inviteLink)} className="px-3 rounded-lg" style={{ minHeight: 44, background: '#222', border: '1px solid #333' }}>
-                  {linkStatus === 'idle' ? CLUB_TEXT.copyLink : CLUB_TEXT.copied}
-                </button>
-              )}
             </div>
           </div>
+          <InviteButton message={INVITE_TEXT.club} url={inviteLink} />
         </div>
       </SheetContent>
     </Sheet>

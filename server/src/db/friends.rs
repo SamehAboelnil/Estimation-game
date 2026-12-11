@@ -2,7 +2,8 @@
 //! (`deleted_at` and `purged_at` null), so a deleted account vanishes at once (D29). Every
 //! mutation first calls [`lock_pair`]. Nothing here logs names or codes.
 use chrono::{DateTime, Utc};
-use sqlx::PgConnection;
+use sqlx::{PgConnection, Row};
+use std::collections::HashMap;
 use uuid::Uuid;
 
 /// Friends a person may have.
@@ -271,4 +272,17 @@ pub async fn are_friends(conn: &mut PgConnection, a: Uuid, b: Uuid) -> sqlx::Res
     )
     .fetch_one(&mut *conn)
     .await
+}
+
+/// `(appear_offline, allow_invites)` of each live account in `ids`. A runtime query: no `.sqlx` entry.
+pub async fn switches_of(conn: &mut PgConnection, ids: &[Uuid]) -> sqlx::Result<HashMap<Uuid, (bool, bool)>> {
+    let rows = sqlx::query("SELECT id, appear_offline, allow_invites FROM users WHERE id = ANY($1) AND deleted_at IS NULL AND purged_at IS NULL")
+        .bind(ids)
+        .fetch_all(&mut *conn)
+        .await?;
+    let mut out = HashMap::new();
+    for r in rows {
+        out.insert(r.try_get::<Uuid, _>("id")?, (r.try_get::<bool, _>("appear_offline")?, r.try_get::<bool, _>("allow_invites")?));
+    }
+    Ok(out)
 }

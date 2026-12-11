@@ -76,8 +76,12 @@ pub async fn weekly_page(pool: &PgPool, me: Uuid, running: bool, now: DateTime<U
     let end = start + Duration::weeks(1);
     let rows = results::weekly_rows(pool, start, end, end + GRACE).await?;
     let board = results::rank(&rows, &WEEKLY_RULE);
-    let me_row = board.iter().find(|r| r.user_id == me).cloned();
-    let top = board.into_iter().take(TOP).collect();
+    let mut me_row = board.iter().find(|r| r.user_id == me).cloned();
+    let mut top: Vec<BoardRow> = board.into_iter().take(TOP).collect();
+    results::with_avatars(pool, &mut top).await?;
+    if let Some(r) = me_row.as_mut() {
+        results::with_avatars(pool, std::slice::from_mut(r)).await?;
+    }
     // Last week's champion appears one hour after it ended, when nothing can still enter it.
     let champions = if now >= start + GRACE {
         let prev = start - Duration::weeks(1);
@@ -130,6 +134,7 @@ async fn play(State(state): State<AppState>, AuthUser(uid): AuthUser) -> Reply {
         turn_seconds: TURN_SECONDS,
         creator,
         tag: GameTag::Weekly,
+        quick: false,
     };
     let room_id = cfg.id;
     let handle = spawn_room(cfg, room_api::deps(&state)).await;

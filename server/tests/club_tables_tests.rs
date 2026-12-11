@@ -341,7 +341,7 @@ async fn a_join_racing_a_removal_never_leaves_the_removed_member_seated() {
 }
 
 #[tokio::test]
-async fn when_the_creator_leaves_the_table_goes_on_without_a_start_button() {
+async fn when_the_creator_leaves_the_host_passes_to_the_next_member() {
     let app = TestApp::spawn().await;
     let (a, b) = (who(&app).await, who(&app).await);
     let club = new_club(&app, &a).await;
@@ -350,15 +350,16 @@ async fn when_the_creator_leaves_the_table_goes_on_without_a_start_button() {
     join_room(&app, &b, room).await;
     let (s, _) = req(&app, &a, Method::DELETE, format!("/api/rooms/{room}/leave"), None).await;
     assert_eq!(s, 200);
-    for w in [&a, &b] {
-        let (s, v) = req(&app, w, Method::POST, format!("/api/rooms/{room}/start"), None).await;
-        assert_eq!((s, code_of(&v).as_str()), (403, "NOT_HOST"));
-    }
+    // The ex-host may not start (D57); the next member is the host now, and a club table starts at once.
+    let (s, v) = req(&app, &a, Method::POST, format!("/api/rooms/{room}/start"), None).await;
+    assert_eq!((s, code_of(&v).as_str()), (403, "NOT_HOST"));
     let t = tables_of(&app, &b, club).await;
     assert_eq!((t.len(), names(&t[0]).len(), t[0]["mine"].as_bool()), (1, 1, Some(true)));
-    // The creator may come back (still a member) and take another seat.
+    // The creator may come back (still a member), takes the lowest free seat and is host again.
     let (s, _) = join_room(&app, &a, room).await;
     assert_eq!(s, 200);
+    let (s, v) = req(&app, &b, Method::POST, format!("/api/rooms/{room}/start"), None).await;
+    assert_eq!((s, code_of(&v).as_str()), (403, "NOT_HOST"));
     cleanup(&app).await;
 }
 

@@ -9,6 +9,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   ROOM_NOT_FOUND: "This room link is invalid or has expired.",
   GAME_STARTED: "This game has already started.",
   ROOM_FULL: "This room is full.",
+  LEFT_GAME: "You left this game. You cannot be seated again.",
 };
 
 export default function JoinByCodeScreen() {

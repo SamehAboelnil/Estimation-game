@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { PlayingCard } from './game/PlayingCard'
 import { TrumpIndicator } from './game/TrumpIndicator'
 import { ScoreWidget } from './game/ScoreWidget'
@@ -7,7 +7,6 @@ import { useTableStore } from '../store/tableStore'
 import { cardKey, playableKeys } from '../lib/legal'
 import { serverCardToCardData } from '../lib/cardSort'
 import { balance, isMyTurn, seatNames, turnSeat } from '../lib/viewSelectors'
-import { playSound } from '../lib/sounds'
 import type { Card } from '../types/generated/Card'
 import { PLAY_TEXT, SUIT_COLOR, SUIT_GLYPH, SUIT_WORD } from '../config/playText'
 import type { PlayedCard } from '../types/generated/PlayedCard'
@@ -31,6 +30,46 @@ function useSweepActive(until: number | null): boolean {
 }
 
 /**
+ * How far (px) the pot must move (down is positive) so its top slot clears the seat across the table and its bottom slot the viewer's own seat. The seat is
+ * taller than the free space on short windows, so a centred pot would sit under it (#16). Measured,
+ * not guessed: 0 when the pot already clears the seat.
+ */
+function useClearOfAcrossSeat(ref: RefObject<HTMLDivElement>, acrossSeat: number): number {
+  const [shift, setShift] = useState(0)
+  const shiftRef = useRef(0)
+  const measureRef = useRef<() => void>(() => undefined)
+  measureRef.current = (): void => {
+    const el = ref.current
+    const root = el?.closest('[data-testid="playing-table"]')
+    const pot = el?.querySelector('[data-testid="pot"]')?.getBoundingClientRect()
+    const across = root?.querySelector(`[data-testid="seat-${acrossSeat}"]`)?.getBoundingClientRect()
+    const mine = root?.querySelector(`[data-testid="seat-${(acrossSeat + 2) % 4}"]`)?.getBoundingClientRect()
+    if (!pot || !across || across.height === 0) return
+    // Where the pot would sit with no shift.
+    const top = pot.top - shiftRef.current
+    const bottom = pot.bottom - shiftRef.current
+    // Down enough to clear the across seat; up (if there is room above) when the viewer's seat sits under it.
+    const lo = Math.ceil(across.bottom + CLEARANCE_PX - top)
+    const under = mine !== undefined && mine.left < pot.right && pot.left < mine.right
+    const hi = under ? Math.floor(mine.top - CLEARANCE_PX - bottom) : 0
+    const next = Math.max(lo, Math.min(0, hi))
+    if (next !== shiftRef.current) { shiftRef.current = next; setShift(next) }
+  }
+  // After every render (a badge can make the seat taller) and whenever the table is resized.
+  useLayoutEffect(() => { measureRef.current() })
+  useLayoutEffect(() => {
+    const root = ref.current?.closest('[data-testid="playing-table"]')
+    if (!root || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => measureRef.current())
+    ro.observe(root)
+    return () => ro.disconnect()
+  }, [ref])
+  return shift
+}
+/** Gap kept between the across seat and the top pot slot. */
+const CLEARANCE_PX = 6
+
+/**
  * Play phase: hand from `view.hand` (only keys in `playableKeys` are playable), 4 fixed pot
  * slots (the finished trick while the sweep is active, else `current_trick`), last trick,
  * trump indicator and score widget. An illegal click only shows the Avoid hint (D8).
@@ -41,7 +80,8 @@ export function PlayingTable() {
   const sweep = useTableStore((s) => s.sweep)
   const act = useTableStore((s) => s.act)
   const sweeping = useSweepActive(sweep?.until ?? null)
-  const [localAvoid, setLocalAvoid] = useState(false)
+  const potRef = useRef<HTMLDivElement>(null)
+  const potShift = useClearOfAcrossSeat(potRef, ((view?.seat ?? 0) + 2) % 4)
   const [shake, setShake] = useState<string | null>(null)
   const [hint, setHint] = useState(false)
   useEffect(() => {
@@ -52,7 +92,7 @@ export function PlayingTable() {
 
   const playable = useMemo(() => (view ? playableKeys(view) : new Set<string>()), [view])
   // A new decision or trick clears the hint.
-  useEffect(() => { setLocalAvoid(false); setHint(false); setShake(null) }, [view])
+  useEffect(() => { setHint(false); setShake(null) }, [view])
 
   if (view === null) return null
   const mySeat = view.seat
@@ -73,10 +113,8 @@ export function PlayingTable() {
     if (legal) {
       act(legal)
     } else {
-      setLocalAvoid(true)
       setShake(cardKey(card))
       setHint(true)
-      playSound('avoid')
     }
   }
 
@@ -98,7 +136,7 @@ export function PlayingTable() {
         />
       </div>
       {trump !== null && (
-        <div className="absolute top-24 sm:top-28 md:top-32 right-2 sm:right-4 z-20">
+        <div className="absolute top-24 sm:top-32 md:top-36 right-2 sm:right-4 z-20">
           <TrumpIndicator trump={trump} overUnder={bal?.over_under ?? null} n={bal?.n ?? null} />
         </div>
       )}
@@ -106,9 +144,9 @@ export function PlayingTable() {
   )
 
   return (
-    <TableShell testId="playing-table" playable={playable} onCardClick={onCardClick} lastTrick={view.last_trick} localAvoid={localAvoid} extras={extras} shakeCard={shake}>
-      <div className="absolute max-sm:flex max-sm:flex-col" style={{ left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }}>
-        <div data-testid="pot" className="grid grid-cols-3 grid-rows-3 gap-1 place-items-center">
+    <TableShell testId="playing-table" playable={playable} onCardClick={onCardClick} lastTrick={view.last_trick} extras={extras} shakeCard={shake}>
+      <div ref={potRef} className="absolute max-sm:flex max-sm:flex-col" style={{ left: '50%', top: '50%', transform: `translate(-50%, calc(-50% + ${potShift}px))` }}>
+        <div data-testid="pot" className="grid grid-cols-3 grid-rows-3 gap-1 place-items-center w-max mx-auto">
           {[0, 1, 2, 3].map((rel) => {
             const seat = (mySeat + rel) % 4
             const played = potCards.find((p) => p.seat === seat)

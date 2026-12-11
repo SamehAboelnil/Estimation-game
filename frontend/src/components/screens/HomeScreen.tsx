@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { Trophy, Plus, Zap, BookOpen, ShoppingCart, User, Bot } from "lucide-react";
-import { useRoomStore } from "../../store/roomStore";
+import { useRoomStore, rememberedRoomId, adoptRememberedRoom } from "../../store/roomStore";
+import { avatarUrl, defaultAvatarFor } from "../../lib/avatars";
+import { CLUB_TEXT } from "../../config/clubText";
 import { useAuthStore } from "../../store/authStore";
 import { ClubsTile } from "../clubs/ClubsTile";
 import { WeeklyTile } from "../weekly/WeeklyTile";
+import { FriendsTile } from "../friends/FriendsTile";
 import { joinErrorText, normalizeInviteCode, stashJoinError, peekJoinError, clearJoinError } from "../../lib/joinCode";
 
 const PLAY_BUTTON = "flex-1 rounded-xl py-4 flex items-center justify-center gap-3";
@@ -25,6 +28,8 @@ export function HomeScreen() {
   const user = useAuthStore((s) => s.user);
   const username = user?.username ?? 'Player';
   const [code, setCode] = useState("");
+  // A table remembered by this device (the phone may have closed the app): offered, never rejoined by itself.
+  const [rememberedRoom] = useState(() => rememberedRoomId(user?.id));
   const [codeError, setCodeError] = useState<string | null>(peekJoinError);
   const [joining, setJoining] = useState(false);
   const mounted = useRef(true);
@@ -62,9 +67,7 @@ export function HomeScreen() {
       {/* Top Bar: who you are and your coins */}
       <div className="flex items-center justify-between px-4 py-2" style={{ background: "rgba(26,26,26,0.9)", borderBottom: "1px solid #2a2a2a" }}>
         <button className="flex items-center gap-3" onClick={() => navigate("/profile")} style={{ cursor: "pointer" }}>
-          <div className="w-10 h-10 rounded-full flex items-center justify-center" style={{ background: "#333", border: "2px solid #eab308", color: "#eab308", fontSize: 14, fontFamily: "'Cinzel', serif" }}>
-            {username[0]?.toUpperCase() ?? 'P'}
-          </div>
+          <img data-testid="home-avatar" src={avatarUrl(user?.avatar ?? defaultAvatarFor(user?.id ?? ""))} alt={username} className="w-10 h-10 rounded-full object-cover" style={{ border: "2px solid #eab308" }} />
           <span style={{ fontSize: 14, color: "#e4e4e7" }}>{username}</span>
         </button>
         <div data-testid="home-coins" className="flex items-center gap-1 px-3 py-1 rounded-full" style={{ background: "#222", border: "1px solid #333" }}>
@@ -76,6 +79,16 @@ export function HomeScreen() {
       <div className="flex flex-col md:flex-row gap-4 p-4 max-w-4xl mx-auto">
         {/* Main column: play first. More entries (Clubs, Weekly tournament) go under the code field. */}
         <div className="flex-1 flex flex-col gap-4">
+          {rememberedRoom !== null && (
+            <button
+              data-testid="back-to-table"
+              onClick={() => { if (adoptRememberedRoom(user?.id) !== null) navigate("/game"); }}
+              className="rounded-xl py-3 font-semibold"
+              style={{ background: "#166534", color: "#fff", cursor: "pointer" }}
+            >
+              {CLUB_TEXT.backToYourTable}
+            </button>
+          )}
           <div className="flex flex-col md:flex-row gap-3">
             <button onClick={() => navigateToCreateGame()} className={PLAY_BUTTON} style={PLAY_STYLE}>
               <Plus className="w-8 h-8" style={{ color: "#22c55e" }} />
@@ -127,6 +140,7 @@ export function HomeScreen() {
             <ClubsTile onOpen={() => navigate("/clubs")} />
             <WeeklyTile onOpen={() => navigate("/weekly")} />
           </div>
+          <FriendsTile onOpen={() => navigate("/friends")} />
         </div>
 
         {/* Links: a row of four on phones, a column beside the play area on desktop */}

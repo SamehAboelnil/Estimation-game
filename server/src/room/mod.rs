@@ -71,9 +71,9 @@ pub enum RoomCmd {
         /// Reply.
         reply: oneshot::Sender<Result<(), JoinError>>,
     },
-    /// The creator starts the game now; empty seats are filled with bots (SamehTheBot included).
+    /// The host starts the game now; empty seats are filled with bots (SamehTheBot included).
     StartNow {
-        /// The caller; must be the creator and still seated.
+        /// The caller; must be the host (lowest human seat).
         user_id: Uuid,
         /// Reply.
         reply: oneshot::Sender<Result<(), JoinError>>,
@@ -130,9 +130,15 @@ pub enum JoinError {
     /// The user holds no seat here.
     #[error("not in room")]
     NotInRoom,
+    /// The user left this running game on purpose and cannot be seated again (D27).
+    #[error("left this game")]
+    Left,
     /// The room no longer exists.
     #[error("room closed")]
     Closed,
+    /// A Quick Join host asked to start with bots before the 20 s wait ended (D56, D63).
+    #[error("too early to start with bots")]
+    TooEarly,
 }
 
 /// Static room configuration.
@@ -152,6 +158,8 @@ pub struct RoomConfig {
     pub creator: SeatUser,
     /// What this room's games count toward (clubs, weekly).
     pub tag: GameTag,
+    /// Opened by Quick Join: the host waits `timings.host_wait` before starting with bots (D63).
+    pub quick: bool,
 }
 
 /// Everything the actor needs from the outside.
@@ -174,8 +182,12 @@ pub struct RoomDeps {
 /// Actor timings.
 #[derive(Clone, Copy, Debug)]
 pub struct RoomTimings {
-    /// Wait before empty seats are filled with bots.
+    /// Wait before empty seats are filled with bots in a public room.
     pub bot_fill: Duration,
+    /// Private and club tables never fill early: the cap after which bots fill (or the room closes) (D62).
+    pub private_cap: Duration,
+    /// How long a Quick Join host waits before "start with bots" (D56, D63).
+    pub host_wait: Duration,
     /// Countdown once four seats are filled.
     pub start_countdown: Duration,
     /// Pause before a bot moves.
@@ -204,6 +216,8 @@ impl Default for RoomTimings {
     fn default() -> Self {
         RoomTimings {
             bot_fill: Duration::from_secs(60),
+            private_cap: Duration::from_secs(600),
+            host_wait: Duration::from_secs(20),
             start_countdown: Duration::from_secs(3),
             bot_move: Duration::from_millis(900),
             after_trick: Duration::from_secs(2),
@@ -220,6 +234,8 @@ impl RoomTimings {
     pub fn fast() -> Self {
         RoomTimings {
             bot_fill: Duration::from_secs(1),
+            private_cap: Duration::from_secs(10),
+            host_wait: Duration::ZERO,
             start_countdown: Duration::from_millis(500),
             bot_move: Duration::from_millis(20),
             after_trick: Duration::from_millis(100),
@@ -260,6 +276,8 @@ impl RoomTimings {
     pub fn instant() -> Self {
         RoomTimings {
             bot_fill: Duration::from_secs(3600),
+            private_cap: Duration::from_secs(3600),
+            host_wait: Duration::ZERO,
             start_countdown: Duration::ZERO,
             bot_move: Duration::ZERO,
             after_trick: Duration::ZERO,

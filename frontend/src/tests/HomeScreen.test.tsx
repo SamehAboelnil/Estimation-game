@@ -43,6 +43,27 @@ describe('HomeScreen', () => {
     }
   })
 
+  it('shows the player\'s own avatar picture in the top bar, never a letter circle', () => {
+    renderHome()
+    const img = screen.getByTestId('home-avatar')
+    expect(img.getAttribute('src')).toMatch(/^data:image\/svg\+xml/)
+  })
+
+  it('offers Back to your table only for a fresh remembered room of this user, and enters it on tap', () => {
+    sessionStorage.clear()
+    localStorage.clear()
+    const { unmount } = renderHome()
+    expect(screen.queryByTestId('back-to-table')).toBeNull()
+    unmount()
+    localStorage.setItem('remembered_room', JSON.stringify({ roomId: 'r7', userId: 'u1', at: Date.now() }))
+    renderHome()
+    fireEvent.click(screen.getByTestId('back-to-table'))
+    expect(sessionStorage.getItem('active_room_id')).toBe('r7')
+    expect(mockNavigate).toHaveBeenCalledWith('/game')
+    sessionStorage.clear()
+    localStorage.clear()
+  })
+
   it('Clubs tile says Create one with no clubs, N clubs otherwise, and opens /clubs', async () => {
     renderHome()
     expect((await screen.findByTestId('clubs-tile-line')).textContent).toBe('Create one')

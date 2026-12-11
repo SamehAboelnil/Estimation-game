@@ -74,7 +74,7 @@ if [ "$FRONTEND" = 1 ]; then
   VLOG="$LOGS/vite-$VITE_PORT.log"
   (
     cd "$ROOT/frontend" || exit 1
-    export VITE_SERVER_URL="http://$HOST:$PORT" VITE_API_URL="http://$HOST:$PORT" VITE_PROXY_TARGET="http://$HOST:$PORT"
+    export VITE_PROXY_TARGET="http://$HOST:$PORT"
     ARGS=(--port "$VITE_PORT" --strictPort)
     [ "$LAN" = 1 ] && ARGS+=(--host 0.0.0.0)
     nohup node node_modules/vite/bin/vite.js "${ARGS[@]}" >>"$VLOG" 2>&1 &

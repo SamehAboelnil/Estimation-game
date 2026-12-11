@@ -199,6 +199,11 @@ async fn setup(http: &reqwest::Client, o: &Opts) -> anyhow::Result<(Uuid, Vec<St
             .await?;
         data_of(resp, "join room").await?;
     }
+    // D62: a private room never fills with bots early; the host starts it now. With four humans it
+    // has already started and the call is refused, which is fine.
+    if tokens.len() < 4 {
+        let _ = http.post(format!("{}/api/rooms/{room}/start", o.base_url)).bearer_auth(&tokens[0]).send().await;
+    }
     Ok((room, tokens))
 }
 

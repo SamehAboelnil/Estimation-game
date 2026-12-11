@@ -4,6 +4,7 @@ import { useRoomStore } from '../store/roomStore'
 import { useAuthStore } from '../store/authStore'
 import { useTableStore } from '../store/tableStore'
 import ExitConfirmModal from './rooms/ExitConfirmModal'
+import { useBackGuard, releaseBackGuard } from '../hooks/useBackGuard'
 import { TABLE_TEXT } from '../config/tableText'
 
 /**
@@ -35,8 +36,11 @@ export function OnlineLeave() {
       void useRoomStore.getState().leaveRoom(useAuthStore.getState().user?.username)
     }
   }, [])
+  // Phone/browser Back in a running game opens the same confirm as the Leave button (D62); the lobby frees the seat instead.
+  useBackGuard(show && !lobby, () => setShowExitConfirm(true))
   const leaveNow = async () => {
     await useRoomStore.getState().leaveRoom(useAuthStore.getState().user?.username)
+    await releaseBackGuard()
     navigate('/', { replace: true })
   }
   if (!show) return null
@@ -46,11 +50,11 @@ export function OnlineLeave() {
         data-testid="online-leave"
         onClick={() => (lobby ? void leaveNow() : setShowExitConfirm(true))}
         className="fixed z-30 px-3 rounded-lg text-xs"
-        style={{ left: 12, ...(lobby ? { bottom: 12 } : { top: 'calc(58% + 52px)' }), minHeight: 32, background: 'rgba(26,26,26,0.85)', border: '1px solid #444', color: '#a1a1aa', cursor: 'pointer' }}
+        style={{ left: 'calc(12px + env(safe-area-inset-left))', ...(lobby ? { bottom: 'calc(12px + env(safe-area-inset-bottom))' } : { top: 'calc(58% + 52px)' }), minHeight: 32, background: 'rgba(26,26,26,0.85)', border: '1px solid #444', color: '#a1a1aa', cursor: 'pointer' }}
       >
         {TABLE_TEXT.leave}
       </button>
-      {confirming && !lobby && <ExitConfirmModal onLeft={() => navigate('/', { replace: true })} />}
+      {confirming && !lobby && <ExitConfirmModal onLeft={async () => { await releaseBackGuard(); navigate('/', { replace: true }) }} />}
     </>
   )
 }

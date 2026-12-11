@@ -163,7 +163,7 @@ export function TableShell({ testId, children, overlay, showHand = true, roundLa
 
         {players.filter((p) => p.seat !== mySeat).map((p) => renderSeat(p, SLOT_CLASS[((p.seat - mySeat + 4) % 4) - 1]))}
 
-        <div data-testid="table-center" className={`absolute inset-0 ${TABLE_LAYER.center} flex items-center justify-center ${popup === 'low' ? 'max-sm:items-start max-sm:pt-[calc((100vh-160px)*0.45)] sm:pt-14' : popup ? 'max-sm:items-start max-sm:pt-[92px] sm:pt-14' : ''} pointer-events-none [&>*]:pointer-events-auto`}>
+        <div data-testid="table-center" className={`absolute inset-0 ${TABLE_LAYER.center} flex items-center justify-center ${popup === 'low' ? 'max-sm:items-start max-sm:pt-[calc((var(--app-h)-160px)*0.45)] sm:pt-14' : popup ? 'max-sm:items-start max-sm:pt-[92px] sm:pt-14' : ''} pointer-events-none [&>*]:pointer-events-auto`}>
           {children}
         </div>
       </div>

@@ -66,7 +66,7 @@ export default function JoinByCodeScreen() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-green-800 to-green-950 flex items-center justify-center">
+    <div className="min-h-app bg-gradient-to-b from-green-800 to-green-950 flex items-center justify-center">
       {joinState === "joining" ? (
         <div className="flex flex-col items-center gap-4 text-white">
           <div className="w-12 h-12 border-4 border-green-300 border-t-transparent rounded-full animate-spin" />

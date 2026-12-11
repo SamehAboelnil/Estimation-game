@@ -67,7 +67,7 @@ export function InviteBanner() {
     <div
       role="status" data-testid="invite-banner"
       className="fixed left-0 right-0 bottom-0 flex justify-center px-3 pb-2 pointer-events-none"
-      style={{ zIndex: 90 }}
+      style={{ zIndex: 90, paddingBottom: 'calc(8px + env(safe-area-inset-bottom))' }}
     >
       <div
         className="pointer-events-auto w-full flex items-center gap-2 rounded-xl px-3 py-2"

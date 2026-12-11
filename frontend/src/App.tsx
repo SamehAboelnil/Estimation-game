@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom'
 import SplashScreen from './components/screens/SplashScreen'
 import { HomeScreen } from './components/screens/HomeScreen'
@@ -37,6 +37,7 @@ import FriendLinkScreen from './components/friends/FriendLinkScreen'
 import { InviteBanner } from './components/friends/InviteBanner'
 import WeeklyScreen from './components/weekly/WeeklyScreen'
 import { OnlineLeave } from './components/OnlineLeave'
+import { LandscapeNotice } from './components/LandscapeNotice'
 import { useAppResume } from './hooks/useAppResume'
 
 // ── Protected route ───────────────────────────────────────────────────────────
@@ -102,7 +103,7 @@ function OfflineGame() {
   }, [])
 
   return (
-    <div className="w-full h-screen relative">
+    <div className="w-full h-full relative">
       <GameRouter />
       <button
         data-testid="offline-leave"
@@ -148,9 +149,13 @@ function Entry() {
   const sessionReady = useAuthStore((s) => s.sessionReady)
   const sessionUnreachable = useAuthStore((s) => s.sessionUnreachable)
 
+  // A room that is already active when Home mounts means the player came Back here on purpose (a finished game's
+  // scoreboard); only a room joined while Home is showing opens the table.
+  const mountPhase = useRef(roomPhase)
   useEffect(() => {
     // Navigate to game as soon as a room is joined — GameTable handles
     // inviteFriends → dashCall → bidding → playing phases itself.
+    if (mountPhase.current === roomPhase && useTableStore.getState().view?.final_result != null) return
     if (
       roomPhase === 'waiting'  ||
       roomPhase === 'starting' ||
@@ -212,6 +217,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <InviteBanner />
+      <LandscapeNotice />
       <Routes>
         <Route path="/"        element={<Entry />} />
         <Route path="/auth"    element={<SessionGate><AuthScreen /></SessionGate>} />

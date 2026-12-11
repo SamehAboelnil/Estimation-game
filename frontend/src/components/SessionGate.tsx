@@ -18,14 +18,14 @@ export function SessionGate({ children }: { children: ReactNode }) {
 
   if (!sessionReady) {
     return (
-      <div data-testid="session-loading" className="min-h-screen bg-blue-950 flex items-center justify-center">
+      <div data-testid="session-loading" className="min-h-app bg-blue-950 flex items-center justify-center">
         <div className="w-8 h-8 border-4 border-blue-400 border-t-transparent rounded-full animate-spin" />
       </div>
     )
   }
   if (unreachable && user === null) {
     return (
-      <div data-testid="session-unreachable" className="min-h-screen bg-blue-950 flex flex-col items-center justify-center gap-4 text-white text-center px-8">
+      <div data-testid="session-unreachable" className="min-h-app bg-blue-950 flex flex-col items-center justify-center gap-4 text-white text-center px-8">
         <p className="text-xl font-semibold">{SESSION_TEXT.unreachableTitle}</p>
         <p className="text-gray-300">{SESSION_TEXT.unreachableBody}</p>
         <button onClick={() => { void loadFromStorage() }} className="bg-green-600 hover:bg-green-500 text-white px-8 py-3 rounded-xl text-lg">

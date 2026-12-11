@@ -118,7 +118,7 @@ export function SamehScreen() {
 
   const sum = state.s === 'ready' ? summarize(state.games, state.dropped) : null
   return (
-    <div className="min-h-screen bg-blue-950 text-white px-4 py-6 flex flex-col items-center" style={{ fontFamily: "'Cinzel', serif" }}>
+    <div className="min-h-app bg-blue-950 text-white px-4 py-6 flex flex-col items-center" style={{ fontFamily: "'Cinzel', serif" }}>
       <div className="w-full max-w-xl flex flex-col gap-4">
         <div className="flex items-center justify-between">
           <h1 className="text-2xl">{T.title} <span className="text-gray-400 text-base">{T.subtitle}</span></h1>

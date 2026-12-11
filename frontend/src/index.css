@@ -2,10 +2,29 @@
 @tailwind components;
 @tailwind utilities;
 
+:root { --app-h: 100vh; }
+@supports (height: 100dvh) { :root { --app-h: 100dvh; } }
+:root { --safe-y: calc(env(safe-area-inset-top) + env(safe-area-inset-bottom)); }
+.h-app { height: calc(100vh - var(--safe-y)); height: calc(var(--app-h) - var(--safe-y)); }
+.min-h-app { min-height: calc(100vh - var(--safe-y)); min-height: calc(var(--app-h) - var(--safe-y)); }
+
 html, body, #root {
   height: 100%;
   margin: 0;
   padding: 0;
+}
+body { background: #0d0d0d; }
+/* Phone notches and home bars (P3): the app root keeps clear of them. */
+#root {
+  height: var(--app-h);
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+/* Portrait only on phones: a touch screen that is wider than tall and short shows a notice. Mouse desktops never match. */
+.turn-phone { display: none; }
+@media (orientation: landscape) and (pointer: coarse) and (max-height: 500px) {
+  .turn-phone { display: flex; }
 }
 
 @keyframes spin {

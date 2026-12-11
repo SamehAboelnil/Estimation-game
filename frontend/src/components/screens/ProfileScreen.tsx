@@ -1,8 +1,11 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { Pencil, Settings, Crown, X, LogOut, Check, Link as LinkIcon } from "lucide-react";
+import { Pencil, Settings, Crown, X, LogOut, Trash2, Check, Link as LinkIcon } from "lucide-react";
 import { useAuthStore } from "../../store/authStore";
 import { api } from "../../lib/api";
+import { useQueryClient } from "@tanstack/react-query";
+import { endLocalSession } from "../../lib/endSession";
+import { PROFILE_TEXT } from "../../config/profileText";
 import { AVATAR_TEXT } from "../../config/avatarText";
 import { avatarUrl, defaultAvatarFor } from "../../lib/avatars";
 import type { AvatarChoice } from "../../lib/avatarArt";
@@ -29,6 +32,8 @@ export function ProfileScreen() {
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
   const unlinkProvider = useAuthStore((s) => s.unlinkProvider);
+  const queryClient = useQueryClient();
+  const deleteAccount = useAuthStore((s) => s.deleteAccount);
 
   const username = user?.username ?? 'Player';
   // A Google photo is never shown (U6): the avatar is the chosen one, else the id-based default.
@@ -64,8 +69,30 @@ export function ProfileScreen() {
     await unlinkProvider(provider);
   };
 
+  const [deleteStep, setDeleteStep] = useState<"idle" | "confirm" | "busy">("idle");
+  const [deleteError, setDeleteError] = useState(false);
+  const handleDelete = async () => {
+    setDeleteStep("busy");
+    setDeleteError(false);
+    try {
+      await deleteAccount();
+      endLocalSession(queryClient);
+      navigate("/auth");
+    } catch {
+      // The session itself had expired: the store signed us out, so there is no account left to delete here.
+      if (useAuthStore.getState().user === null) {
+        endLocalSession(queryClient);
+        navigate("/auth");
+        return;
+      }
+      setDeleteError(true);
+      setDeleteStep("confirm");
+    }
+  };
+
   const handleLogout = async () => {
     await logout();
+    endLocalSession(queryClient);
     navigate('/auth');
   };
 
@@ -174,6 +201,21 @@ export function ProfileScreen() {
                 <button onClick={() => void handleLogout()} className="py-3 rounded-lg flex items-center justify-center gap-2" style={{ background: "rgba(239,68,68,0.1)", color: "#ef4444", fontSize: 13, border: "1px solid rgba(239,68,68,0.3)", cursor: "pointer" }}>
                   <LogOut className="w-4 h-4" /> Sign Out
                 </button>
+                {deleteStep === "idle" ? (
+                  <button data-testid="delete-account" onClick={() => setDeleteStep("confirm")} className="py-3 rounded-lg flex items-center justify-center gap-2" style={{ background: "transparent", color: "#a1a1aa", fontSize: 13, border: "1px solid #3f3f46" }}>
+                    <Trash2 className="w-4 h-4" /> {PROFILE_TEXT.deleteAccount}
+                  </button>
+                ) : (
+                  <div data-testid="delete-confirm" className="rounded-lg p-4 space-y-3" style={{ background: "rgba(239,68,68,0.08)", border: "1px solid rgba(239,68,68,0.4)" }}>
+                    <p style={{ color: "#fca5a5", fontSize: 14, fontWeight: 700 }}>{PROFILE_TEXT.deleteTitle}</p>
+                    <p style={{ color: "#d4d4d8", fontSize: 13 }}>{PROFILE_TEXT.deleteBody}</p>
+                    {deleteError && <p role="alert" data-testid="delete-error" style={{ color: "#f87171", fontSize: 13 }}>{PROFILE_TEXT.deleteFailed}</p>}
+                    <div className="flex gap-3">
+                      <button data-testid="delete-cancel" disabled={deleteStep === "busy"} onClick={() => { setDeleteStep("idle"); setDeleteError(false); }} className="flex-1 py-2 rounded-lg" style={{ background: "#27272a", color: "#fff", fontSize: 13 }}>{PROFILE_TEXT.deleteCancel}</button>
+                      <button data-testid="delete-confirm-yes" disabled={deleteStep === "busy"} onClick={() => void handleDelete()} className="flex-1 py-2 rounded-lg" style={{ background: "#b91c1c", color: "#fff", fontSize: 13 }}>{deleteStep === "busy" ? PROFILE_TEXT.deleting : PROFILE_TEXT.deleteConfirm}</button>
+                    </div>
+                  </div>
+                )}
               </div>
               <div className="flex items-center justify-between pt-4" style={{ borderTop: "1px solid #2a2a2a" }}>
                 <button onClick={() => setShowManageAccount(false)} className="flex items-center gap-2" style={{ color: "#eab308", fontSize: 14 }}>← Back</button>

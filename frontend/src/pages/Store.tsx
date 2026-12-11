@@ -108,7 +108,7 @@ export default function Store() {
   const coins = user?.coins ?? 0
 
   return (
-    <div className="min-h-screen bg-gray-950 flex flex-col items-center p-4 pt-8">
+    <div className="min-h-app bg-gray-950 flex flex-col items-center p-4 pt-8">
       {/* Header */}
       <div className="w-full max-w-md flex items-center justify-between mb-4">
         <button onClick={() => navigate(-1)} className="text-gray-400 text-sm hover:text-white">←</button>

@@ -52,7 +52,7 @@ export function OAuthCallback() {
 
   if (status === 'error') {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-green-900 via-green-800 to-emerald-900 flex items-center justify-center p-6">
+      <div className="min-h-app bg-gradient-to-br from-green-900 via-green-800 to-emerald-900 flex items-center justify-center p-6">
         <div className="bg-white/95 rounded-2xl shadow-2xl p-8 max-w-md w-full text-center">
           <p className="text-2xl mb-3">⚠️</p>
           <h2 className="text-xl font-bold text-gray-800 mb-2">Sign-in failed</h2>
@@ -69,7 +69,7 @@ export function OAuthCallback() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-green-900 via-green-800 to-emerald-900 flex items-center justify-center">
+    <div className="min-h-app bg-gradient-to-br from-green-900 via-green-800 to-emerald-900 flex items-center justify-center">
       <div className="text-white text-center space-y-4">
         <div className="w-12 h-12 border-4 border-white border-t-transparent rounded-full animate-spin mx-auto" />
         <p className="text-lg font-medium">Completing sign-in…</p>

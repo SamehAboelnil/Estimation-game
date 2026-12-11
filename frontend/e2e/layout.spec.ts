@@ -183,7 +183,7 @@ async function checkDealt(page: Page): Promise<void> {
   await checkCorner(page, false)
 }
 
-for (const vp of [{ width: 375, height: 667 }, { width: 768, height: 800 }, { width: 1127, height: 509 }, { width: 1127, height: 659 }, { width: 1280, height: 650 }, { width: 1280, height: 800 }]) {
+for (const vp of [{ width: 375, height: 667 }, { width: 390, height: 844 }, { width: 768, height: 800 }, { width: 1127, height: 509 }, { width: 1127, height: 659 }, { width: 1280, height: 650 }, { width: 1280, height: 800 }]) {
   test(`table layout at ${vp.width}x${vp.height}`, async ({ page }) => {
     await page.setViewportSize(vp)
     await page.goto('/offline')
@@ -290,3 +290,17 @@ for (const vp of [{ width: 375, height: 667 }, { width: 1127, height: 659 }, { w
     }
   })
 }
+
+/** Portrait only on phones (P3): a sideways touch screen shows the notice; desktop windows, even short ones, never do. */
+test('phone held sideways shows "turn your phone"; a short desktop window does not', async ({ browser }) => {
+  const phone = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true })
+  const p = await phone.newPage()
+  await p.goto('/')
+  await expect(p.getByTestId('turn-phone')).toBeVisible()
+  await phone.close()
+  const desk = await browser.newContext({ viewport: { width: 1127, height: 509 } })
+  const d = await desk.newPage()
+  await d.goto('/')
+  await expect(d.getByTestId('turn-phone')).toBeHidden()
+  await desk.close()
+})

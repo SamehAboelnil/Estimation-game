@@ -7,6 +7,7 @@
 import { it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ProfileScreen } from '../components/screens/ProfileScreen';
 import { selectorMock } from './mockStore';
 import type { AuthUser } from '../store/authStore';
@@ -45,7 +46,7 @@ vi.mock('../store/authStore', () => ({
   useAuthStore: Object.assign(
     (sel?: (s: typeof mockStore) => unknown) => selectorMock(mockStore)(sel),
     {
-      getState: () => ({ getFreshAccessToken: async () => 'tok' }),
+      getState: () => ({ getFreshAccessToken: async () => 'tok', user: mockStore.user }),
       setState: (patch: { user: AuthUser }) => { mockStore.user = patch.user; },
     },
   ),
@@ -61,9 +62,9 @@ vi.mock('react-router', async (importActual) => {
 
 function renderProfile(props = {}) {
   return render(
-    <MemoryRouter>
+    <QueryClientProvider client={new QueryClient()}><MemoryRouter>
       <ProfileScreen {...props} />
-    </MemoryRouter>
+    </MemoryRouter></QueryClientProvider>
   );
 }
 
@@ -161,7 +162,7 @@ it('a linked provider can still be unlinked', async () => {
 });
 
 it('shows the real level in the rank mark and draws no dead controls (#17)', () => {
-  render(<MemoryRouter><ProfileScreen /></MemoryRouter>);
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><ProfileScreen /></MemoryRouter></QueryClientProvider>);
   expect(screen.getByTestId('profile-level-mark').textContent).toBe('3');
   expect(screen.queryByText('II')).toBeNull();
   expect(screen.queryByText(/Not Subscribed/)).toBeNull();
@@ -172,7 +173,50 @@ it('shows the real level in the rank mark and draws no dead controls (#17)', () 
 it('Manage Account has no dead buttons (#17)', async () => {
   renderProfile();
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: /manage account/i })); });
-  for (const t of [/set password/i, /change username/i, /subscribe/i, /delete account/i, /booster/i]) {
+  for (const t of [/set password/i, /change username/i, /subscribe/i, /booster/i]) {
     expect(screen.queryByText(t)).toBeNull();
   }
+});
+
+// ── Delete Account: two steps inside the app, error shown, sign-out after ──
+
+async function openDeleteConfirm() {
+  renderProfile();
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: /manage account/i })); });
+  await act(async () => { fireEvent.click(screen.getByTestId('delete-account')); });
+}
+
+it('Delete Account needs a second confirm: the first tap deletes nothing, Keep cancels', async () => {
+  await openDeleteConfirm();
+  expect(mockStore.deleteAccount).not.toHaveBeenCalled();
+  await act(async () => { fireEvent.click(screen.getByTestId('delete-cancel')); });
+  expect(screen.queryByTestId('delete-confirm')).toBeNull();
+  expect(mockStore.deleteAccount).not.toHaveBeenCalled();
+});
+
+it('confirming deletes the account and goes to /auth', async () => {
+  await openDeleteConfirm();
+  await act(async () => { fireEvent.click(screen.getByTestId('delete-confirm-yes')); });
+  await waitFor(() => {
+    expect(mockStore.deleteAccount).toHaveBeenCalledTimes(1);
+    expect(mockNavigate).toHaveBeenCalledWith('/auth');
+  });
+});
+
+it('a failed delete shows an error, stays signed in and can be retried', async () => {
+  mockStore.deleteAccount.mockRejectedValueOnce(new Error('offline'));
+  await openDeleteConfirm();
+  await act(async () => { fireEvent.click(screen.getByTestId('delete-confirm-yes')); });
+  await waitFor(() => expect(screen.getByTestId('delete-error')).toBeDefined());
+  expect(mockNavigate).not.toHaveBeenCalledWith('/auth');
+  await act(async () => { fireEvent.click(screen.getByTestId('delete-confirm-yes')); });
+  await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/auth'));
+});
+
+it('an expired session on delete goes to /auth without "delete failed"', async () => {
+  mockStore.deleteAccount.mockImplementationOnce(async () => { mockStore.user = null; throw new Error('expired'); });
+  await openDeleteConfirm();
+  await act(async () => { fireEvent.click(screen.getByTestId('delete-confirm-yes')); });
+  await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/auth'));
+  expect(screen.queryByTestId('delete-error')).toBeNull();
 });

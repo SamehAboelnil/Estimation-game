@@ -40,7 +40,7 @@ export default function Leaderboard() {
   }, [])
 
   return (
-    <div className="min-h-screen bg-gray-950 flex flex-col items-center p-4 pt-8">
+    <div className="min-h-app bg-gray-950 flex flex-col items-center p-4 pt-8">
       <div className="w-full max-w-md mb-4 flex items-center gap-3">
         <button onClick={() => navigate(-1)} className="text-gray-400 text-sm hover:text-white">
           ←

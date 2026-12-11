@@ -1,6 +1,6 @@
 # Where we are: the checklist
 
-Updated 2026-12-12 02:00. `[x]` = finished and committed. `[ ]` = not finished.
+Updated 2026-12-12 02:05. `[x]` = finished and committed. `[ ]` = not finished.
 Items are ticked as each one is committed, so this file shows the true state if work stops.
 Credit is limited until Sunday, so "Left" is in priority order.
 
@@ -35,7 +35,7 @@ Play it: http://localhost:5180 (runs commit 3e1fd51). Branch `feat/r0-m0-m4`, no
 - [ ] #10, #22, #15 small windows (1127x509): score panel, card preview, phrases over Leave
 - [ ] #17 Manage Account buttons that do nothing
 - [ ] #39, #41 reported still there; fixed in 3e1fd51, so check for an old cached page
-- [x] Close the fixed issues on GitHub (35 closed)
+- [x] Close the fixed issues on GitHub (36 closed, 13 open)
 - [ ] #18, #40 delete old test data (needs the owner's yes)
 
 ### 4. Update the test server with all of the above

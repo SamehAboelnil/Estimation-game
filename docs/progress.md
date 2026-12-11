@@ -14,21 +14,21 @@ Play it: http://localhost:5180 (runs commit 3e1fd51). Branch `feat/r0-m0-m4`, no
 - [x] Your play feedback: waiting room, Invite, Leave, Avoid, score, King/Kouz (100%)
 - [x] Avatars (100%)
 - [x] GitHub issues #1-#44: all valid ones fixed, except the items under "QA round 2" (95%)
-- [x] Friends: add, link, online status, game invites (80%)
+- [x] Friends: add, link, online status, game invites (100%)
 - [x] Phones: installs from the browser, resumes after sleep (50%)
-- [x] Admin portal: product plan and build design (5%)
+- [x] Admin portal: product plan and build design, sign-in safety (15%)
 
 ## Left, in order
 
-### 1. Interrupted work, saved but NOT committed
-- [ ] Sign-in safety (admin A1): Google check and sign-in limits written; tests not run
-- [ ] Friends F3: invite friends in the waiting room, add friends after a game; half written
+### 1. Interrupted work
+- [x] Sign-in safety (admin A1): Google check and sign-in limits done
+- [x] Friends F3: invite friends in the waiting room, add friends after a game
 
 ### 2. New GitHub issues (#45-#49, all valid)
-- [ ] #46 buying an item you own still takes coins
-- [ ] #47 Google sign-in errors and linking
-- [ ] #48 password checks can stall the server when Redis is down
-- [ ] #49 a player's coins are public
+- [x] #46 buying an item you own still takes coins
+- [x] #47 Google sign-in errors and linking
+- [x] #48 password checks can stall the server when Redis is down
+- [x] #49 a player's coins are public
 - [ ] #45 show whose Dash Call turn it is (the engine order is right)
 
 ### 3. QA round 2 comments

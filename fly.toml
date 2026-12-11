@@ -1,9 +1,7 @@
-# fly.io deployment config for the Estimation game server.
-# Deploy with: fly deploy
-# First-time setup: fly launch --no-deploy
-
+# fly.io config for the game server. Config only: nothing here deploys itself.
+# First time: fly launch --no-deploy, then set the secrets listed in docs/hosting.md.
 app = "estimation-game"
-primary_region = "sin"  # Singapore — close to Middle East + Asia player base
+primary_region = "sin"
 
 [build]
   dockerfile = "Dockerfile"
@@ -12,11 +10,16 @@ primary_region = "sin"  # Singapore — close to Middle East + Asia player base
   PORT = "8080"
   JWT_EXPIRY_SECONDS = "900"
   REFRESH_TOKEN_EXPIRY_DAYS = "30"
+  # Fly's proxy puts the real client address in this header; the server trusts it for rate limits.
+  TRUSTED_IP_HEADER = "Fly-Client-IP"
 
+# One public service only. No staff/admin port: STAFF_PORT must never appear here or in [env]
+# (docs/milestones/ADMIN1.md). Do not add a second [[services]] or [[http_service]] for it.
 [http_service]
   internal_port = 8080
   force_https = true
-  auto_stop_machines = true
+  # Stopping a machine ends live games and drops WebSockets.
+  auto_stop_machines = "off"
   auto_start_machines = true
   min_machines_running = 1
 
@@ -27,11 +30,6 @@ primary_region = "sin"  # Singapore — close to Middle East + Asia player base
 
 [[vm]]
   size = "shared-cpu-1x"
-  memory = "256mb"
+  memory = "512mb"
 
-# Secrets (set via: fly secrets set DATABASE_URL=... REDIS_URL=... JWT_SECRET=...)
-# DATABASE_URL
-# REDIS_URL
-# JWT_SECRET
-# REVENUECAT_API_KEY
-# FCM_SERVER_KEY
+# Secrets are set with `fly secrets set NAME=...`; never put values in this file. Names: docs/hosting.md.

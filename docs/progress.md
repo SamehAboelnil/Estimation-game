@@ -15,7 +15,7 @@ Play it: http://localhost:5180 (page at 8da3664, server at 3281c92). Branch `fea
 - [x] Avatars (100%)
 - [x] GitHub issues #1-#44: all valid ones fixed, except the items under "QA round 2" (95%)
 - [x] Friends: add, link, online status, game invites (100%)
-- [x] Phones: installs from the browser, resumes after sleep, notches and Back button (67%)
+- [x] Phones: installs from the browser, resumes after sleep, notches and Back button, app and hosting files (100% of what this PC can do)
 - [x] Admin portal: product plan and build design, sign-in safety (15%)
 
 ## Left, in order
@@ -44,8 +44,8 @@ Play it: http://localhost:5180 (page at 8da3664, server at 3281c92). Branch `fea
 ### 5. Phones (docs/milestones/MOBILE1.md)
 - [x] P1 address, P2 resume and sound, P4 installable web app
 - [x] P3 notches and Back button
-- [ ] P5 Android and iPhone apps
-- [ ] P6 hosting
+- [x] P5 app shell files, ready for Android and iPhone tools
+- [x] P6 hosting files (not deployed; the server image is not test-built yet)
 - [x] Working Delete Account button in Profile (the app stores require it)
 
 ### 6. Admin portal (docs/milestones/ADMIN1.md)

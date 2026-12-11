@@ -1,0 +1,14 @@
+target/
+**/node_modules/
+frontend/
+tauri-app/**
+!tauri-app/src-tauri/Cargo.toml
+staff-web/
+docs/
+scripts/
+.git/
+.github/
+.env
+.env.*
+**/.env
+*.log

@@ -4,7 +4,7 @@ Updated 2026-12-12 02:45. `[x]` = finished and committed. `[ ]` = not finished.
 Items are ticked as each one is committed, so this file shows the true state if work stops.
 Credit is limited until Sunday, so "Left" is in priority order.
 
-Play it: http://localhost:5180 (runs commit 3281c92). Branch `feat/r0-m0-m4`, nothing pushed.
+Play it: http://localhost:5180 (page at 8da3664, server at 3281c92). Branch `feat/r0-m0-m4`, nothing pushed.
 
 ## Done (by phase)
 
@@ -15,7 +15,7 @@ Play it: http://localhost:5180 (runs commit 3281c92). Branch `feat/r0-m0-m4`, no
 - [x] Avatars (100%)
 - [x] GitHub issues #1-#44: all valid ones fixed, except the items under "QA round 2" (95%)
 - [x] Friends: add, link, online status, game invites (100%)
-- [x] Phones: installs from the browser, resumes after sleep (50%)
+- [x] Phones: installs from the browser, resumes after sleep, notches and Back button (67%)
 - [x] Admin portal: product plan and build design, sign-in safety (15%)
 
 ## Left, in order
@@ -43,10 +43,10 @@ Play it: http://localhost:5180 (runs commit 3281c92). Branch `feat/r0-m0-m4`, no
 
 ### 5. Phones (docs/milestones/MOBILE1.md)
 - [x] P1 address, P2 resume and sound, P4 installable web app
-- [ ] P3 notches and Back button
+- [x] P3 notches and Back button
 - [ ] P5 Android and iPhone apps
 - [ ] P6 hosting
-- [ ] Working Delete Account button in Profile (the app stores require it)
+- [x] Working Delete Account button in Profile (the app stores require it)
 
 ### 6. Admin portal (docs/milestones/ADMIN1.md)
 - [ ] A2 suspension  - [ ] A3 port, sign-in, log  - [ ] A4 API  - [ ] A5 pages

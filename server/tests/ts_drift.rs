@@ -52,6 +52,12 @@ fn generated_types_match_checked_in() {
     server::api::weekly::WeeklyPage::export_all_to(&tmp).expect("export WeeklyPage");
     server::api::weekly::WeeklyPlay::export_all_to(&tmp).expect("export WeeklyPlay");
     server::api::clubs::MemberActionBody::export_all_to(&tmp).expect("export MemberActionBody");
+    // FRIENDS1 S1: friends API types.
+    server::api::friends::FriendsPage::export_all_to(&tmp).expect("export FriendsPage");
+    server::api::friends::FriendRequest::export_all_to(&tmp).expect("export FriendRequest");
+    server::api::friends::FriendActionBody::export_all_to(&tmp).expect("export FriendActionBody");
+    server::api::friends::FriendSettings::export_all_to(&tmp).expect("export FriendSettings");
+    server::api::friends::Sent::export_all_to(&tmp).expect("export Sent");
     let fresh = read_dir_map(&tmp);
     let _ = fs::remove_dir_all(&tmp);
     assert!(!fresh.is_empty(), "no TypeScript generated");

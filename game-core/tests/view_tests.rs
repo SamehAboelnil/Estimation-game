@@ -234,3 +234,16 @@ fn audit_deal_accepts_honest_and_flags_tampering() {
     };
     assert!(!audit_deal(&SEED, &c, s(1), None, &[trick]).plays_ok);
 }
+
+#[test]
+fn an_opponents_view_has_the_avoid_bool_but_no_suit() {
+    // S1 holds only hearts: with suit hands every seat is announced.
+    let g = to_play(suit_hands(), 4, [1, 1, 1]);
+    let v = g.view(s(0));
+    assert!(v.seats[1].avoid);
+    let json = serde_json::to_string(&v.seats[1]).expect("json");
+    assert!(json.contains("\"avoid\":true"));
+    for suit in ["Spades", "Hearts", "Diamonds", "Clubs"] {
+        assert!(!json.contains(suit), "seat info names {suit}");
+    }
+}

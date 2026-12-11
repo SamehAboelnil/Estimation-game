@@ -43,7 +43,7 @@ fn run(g: &mut Game, acts: [Action; 4]) -> Event {
     for (seat, a) in order.into_iter().zip(acts) {
         last = g.apply(s(seat), a).expect("estimate");
     }
-    last.pop().expect("EstimationDone")
+    last.into_iter().find(|e| matches!(e, Event::EstimationDone { .. })).expect("EstimationDone")
 }
 
 #[test]

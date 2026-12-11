@@ -73,7 +73,7 @@ export async function mockServer(page: Page, o: MockOptions): Promise<MockLog> {
     log.wsUrls.push(ws.url())
     ws.send(JSON.stringify({
       type: 'RoomState',
-      payload: { room_id: 'room-1', status: 'Waiting', seats: o.seats, private: false, invite_code: null, turn_seconds: 10, starts_in_ms: null },
+      payload: { room_id: 'room-1', status: 'Waiting', seats: o.seats, private: false, invite_code: null, turn_seconds: 10, starts_in_ms: null, host: null, bots_in_ms: null, start_in_ms: null },
     }))
   })
   return log

@@ -786,6 +786,7 @@ impl Actor {
                         user_id: u.user_id,
                         username: u.username.clone(),
                         connected: self.conns.contains_key(&u.user_id),
+                        avatar: u.avatar,
                     },
                 })
                 .collect(),
@@ -793,6 +794,9 @@ impl Actor {
             invite_code: self.cfg.invite_code.clone(),
             turn_seconds: self.cfg.turn_seconds,
             starts_in_ms,
+            host: None,
+            bots_in_ms: None,
+            start_in_ms: None,
         }
     }
 
@@ -851,6 +855,7 @@ mod tests {
     use super::super::log::{apply_entry, replay, ActBy, LogEntry, LogRecord};
     use game_core::Phase;
     use game_core::ai::sameh_record::{GameRecord, Source};
+    use crate::avatar::Avatar;
     use crate::ws::protocol::{RoomStatus, SeatOccupant, ServerMsg};
     use std::time::Duration;
     use tokio::sync::mpsc::UnboundedReceiver;
@@ -859,7 +864,7 @@ mod tests {
     use tokio::time::Instant;
 
     fn user(name: &str) -> SeatUser {
-        SeatUser { user_id: Uuid::new_v4(), username: name.to_string(), beta: true }
+        SeatUser { user_id: Uuid::new_v4(), username: name.to_string(), beta: true, avatar: Avatar { face: 0, color: 0 } }
     }
 
     fn timings() -> RoomTimings {

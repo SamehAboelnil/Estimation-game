@@ -1,5 +1,5 @@
 //! Public events emitted by the engine. Safe to broadcast to every seat.
-use crate::card::{Card, Suit};
+use crate::card::Card;
 use crate::scoring::{FinalResult, RoundResult};
 use crate::types::{Call, CompletedTrick, OverUnder, Risk, Seat, Trump};
 use serde::{Deserialize, Serialize};
@@ -96,12 +96,11 @@ pub enum Event {
         /// Card.
         card: Card,
     },
-    /// A seat could not follow the led suit.
+    /// A seat was dealt no cards in at least one suit (D58). Announced once per round, for each
+    /// such seat in seat order, right after `EstimationDone`; it does not name the suit.
     Avoid {
-        /// Void seat.
+        /// The seat with a missing suit.
         seat: Seat,
-        /// Led suit.
-        led: Suit,
     },
     /// A trick was won.
     TrickWon {

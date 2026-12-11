@@ -7,7 +7,6 @@ import type { OverUnder } from "./OverUnder";
 import type { Risk } from "./Risk";
 import type { RoundResult } from "./RoundResult";
 import type { Seat } from "./Seat";
-import type { Suit } from "./Suit";
 import type { Trump } from "./Trump";
 
 /**
@@ -123,13 +122,9 @@ seat: Seat,
  */
 card: Card, } } | { "type": "Avoid", "payload": { 
 /**
- * Void seat.
+ * The seat with a missing suit.
  */
-seat: Seat, 
-/**
- * Led suit.
- */
-led: Suit, } } | { "type": "TrickWon", "payload": { 
+seat: Seat, } } | { "type": "TrickWon", "payload": { 
 /**
  * The trick.
  */

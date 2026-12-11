@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users SET appear_offline = COALESCE($2, appear_offline), allow_invites = COALESCE($3, allow_invites) WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8b232091e666fd6b56774b50d9cc8683435bc7e060f27b9da7da2fa9a849b7e8"
+}

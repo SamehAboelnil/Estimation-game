@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE friend_links SET kind = 'declined' WHERE owner = $1 AND other = $2 AND kind = 'request'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "400cb46e4d8f37b51dad00c94980287f2431b0983ab0660d0c152be42113759b"
+}

@@ -141,13 +141,16 @@ export class LocalHost {
         room_id: LOCAL_ID,
         status,
         seats: [
-          { Human: { user_id: LOCAL_ID, username: this.o.username, connected: true } },
+          { Human: { user_id: LOCAL_ID, username: this.o.username, connected: true, avatar: { face: 0, color: 0 } } },
           ...[1, 2, 3].map((s): SeatOccupant => (s === this.o.engine.samehSeat() ? 'SamehTheBot' : 'Bot')),
         ],
         private: true,
         invite_code: null,
         turn_seconds: 0,
         starts_in_ms: null,
+        host: 0,
+        bots_in_ms: null,
+        start_in_ms: null,
       },
     })
   }

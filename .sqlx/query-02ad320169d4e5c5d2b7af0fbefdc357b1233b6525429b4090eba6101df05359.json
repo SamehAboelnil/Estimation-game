@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT friend_code, appear_offline, allow_invites FROM users WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "friend_code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "appear_offline",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 2,
+        "name": "allow_invites",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "02ad320169d4e5c5d2b7af0fbefdc357b1233b6525429b4090eba6101df05359"
+}

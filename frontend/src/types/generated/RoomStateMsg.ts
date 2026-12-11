@@ -33,4 +33,16 @@ turn_seconds: number,
 /**
  * Milliseconds until the game starts, while `Starting`.
  */
-starts_in_ms: number | null, };
+starts_in_ms: number | null, 
+/**
+ * Seat of the host (lowest human seat) while Waiting or Starting.
+ */
+host: number | null, 
+/**
+ * Milliseconds until bots fill the empty seats, while Waiting.
+ */
+bots_in_ms: number | null, 
+/**
+ * Milliseconds until the host may start with bots; `None` means now.
+ */
+start_in_ms: number | null, };

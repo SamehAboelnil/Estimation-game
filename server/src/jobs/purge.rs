@@ -22,6 +22,11 @@ pub async fn purge_deleted_accounts(pool: &PgPool, now: DateTime<Utc>) -> sqlx::
     let cutoff = now - chrono::Duration::days(PURGE_AFTER_DAYS);
     let mut tx = pool.begin().await?;
 
+    // Requests and declines stop counting after 14 days (FRIENDS1): drop the old rows on every run.
+    sqlx::query!("DELETE FROM friend_links WHERE kind IN ('request', 'declined') AND since < $1::timestamptz - interval '14 days'", now)
+        .execute(&mut *tx)
+        .await?;
+
     let ids: Vec<Uuid> = sqlx::query_scalar!(
         r#"UPDATE users
            SET username      = 'deleted_' || replace(id::text, '-', ''),
@@ -45,6 +50,12 @@ pub async fn purge_deleted_accounts(pool: &PgPool, now: DateTime<Utc>) -> sqlx::
         return Ok(0);
     }
 
+    sqlx::query!("DELETE FROM friend_links WHERE owner = ANY($1) OR other = ANY($1)", &ids)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query!("UPDATE users SET friend_code = NULL WHERE id = ANY($1)", &ids)
+        .execute(&mut *tx)
+        .await?;
     sqlx::query!("DELETE FROM user_oauth_providers WHERE user_id = ANY($1)", &ids)
         .execute(&mut *tx)
         .await?;

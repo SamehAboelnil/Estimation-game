@@ -105,7 +105,7 @@ describe('PlayingTable', () => {
 
 describe('SamehTheBot is named in full', () => {
   it('seat label and score widget do not truncate his name at phone width', async () => {
-    const room = { ...makeRoom('InProgress'), seats: [{ Human: { user_id: 'u0', username: 'Ann', connected: true } }, 'SamehTheBot', 'Bot', 'Bot'] as never }
+    const room = { ...makeRoom('InProgress'), seats: [{ Human: { user_id: 'u0', username: 'Ann', connected: true, avatar: { face: 0, color: 0 } } }, 'SamehTheBot', 'Bot', 'Bot'] as never }
     await seedTable(makeView(playing(0), [play(spadeAce)], { trump: 'Hearts' }), room)
     render(<PlayingTable />)
     const seat = within(screen.getByTestId('seat-1')).getByText('SamehTheBot')

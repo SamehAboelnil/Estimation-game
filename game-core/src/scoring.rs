@@ -227,3 +227,70 @@ mod tests {
         }
     }
 }
+
+/// A seat's place in the running totals (D61).
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Standing {
+    /// Tied for the highest total.
+    King,
+    /// Tied for the lowest total.
+    Kouz,
+}
+
+/// King for every seat tied on the highest total, Kouz for every seat tied on the lowest; nobody
+/// when all four totals are equal (this includes all zeros before any scored round).
+pub fn standings(scores: [i32; 4]) -> [Option<Standing>; 4] {
+    let max = scores.iter().copied().max().unwrap_or(0);
+    let min = scores.iter().copied().min().unwrap_or(0);
+    if max == min {
+        return [None; 4];
+    }
+    scores.map(|s| {
+        if s == max {
+            Some(Standing::King)
+        } else if s == min {
+            Some(Standing::Kouz)
+        } else {
+            None
+        }
+    })
+}
+
+#[cfg(test)]
+mod standing_tests {
+    use super::*;
+    use Standing::{King, Kouz};
+
+    #[test]
+    fn all_equal_gives_nobody_including_all_zero() {
+        assert_eq!(standings([0; 4]), [None; 4]);
+        assert_eq!(standings([7; 4]), [None; 4]);
+        assert_eq!(standings([-3; 4]), [None; 4]);
+    }
+
+    #[test]
+    fn one_king_one_kouz() {
+        assert_eq!(standings([10, 0, 5, -2]), [Some(King), None, None, Some(Kouz)].map(|x| x));
+    }
+
+    #[test]
+    fn tie_for_top_all_get_king() {
+        assert_eq!(standings([9, 9, 1, 3]), [Some(King), Some(King), Some(Kouz), None]);
+    }
+
+    #[test]
+    fn tie_for_bottom_all_get_kouz() {
+        assert_eq!(standings([9, 4, 4, 4]), [Some(King), Some(Kouz), Some(Kouz), Some(Kouz)]);
+    }
+
+    #[test]
+    fn all_negative_lowest_is_kouz_highest_is_king() {
+        assert_eq!(standings([-5, -20, -10, -5]), [Some(King), Some(Kouz), None, Some(King)]);
+    }
+
+    #[test]
+    fn lowest_is_kouz_even_when_positive() {
+        assert_eq!(standings([30, 12, 20, 25]), [Some(King), Some(Kouz), None, None]);
+    }
+}

@@ -76,7 +76,8 @@ async fn generate_unique_invite_code(state: &AppState) -> String {
 pub(crate) async fn seat_user(state: &AppState, user_id: Uuid) -> Result<SeatUser, AppError> {
     let row = db::users::get_by_id(&state.pool, user_id).await?.ok_or(AppError::Unauthorized)?;
     let beta = db::users::has_beta_access(&state.pool, user_id).await?;
-    Ok(SeatUser { user_id, username: row.username, beta })
+    let avatar = crate::avatar::of(&row.avatar_config, user_id);
+    Ok(SeatUser { user_id, username: row.username, beta, avatar })
 }
 
 async fn handle_of(state: &AppState, room_id: Uuid) -> Result<RoomHandle, AppError> {

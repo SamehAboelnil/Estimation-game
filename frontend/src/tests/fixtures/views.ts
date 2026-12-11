@@ -12,7 +12,7 @@ import type { GameTransport, TransportStatus } from '../../transport/GameTranspo
 export function seatInfo(seat: number, over: Partial<SeatInfo> = {}): SeatInfo {
   return {
     seat, card_count: 13, dash: null, last_call: null, passed: false, estimate: null,
-    super_trump: null, role: null, tricks: 0, score: 0, avoid: false, ...over,
+    super_trump: null, role: null, tricks: 0, score: 0, avoid: false, standing: null, ...over,
   }
 }
 
@@ -30,8 +30,8 @@ export function makeView(phase: Phase, legal: Action[] = [], over: Partial<Playe
 
 export function makeRoom(status: RoomStateMsg['status']): RoomStateMsg {
   return {
-    room_id: 'r1', status, private: false, invite_code: null, turn_seconds: 10, starts_in_ms: null,
-    seats: [{ Human: { user_id: 'u0', username: 'Ann', connected: true } }, 'SamehTheBot', 'Bot', 'Bot'],
+    room_id: 'r1', status, private: false, invite_code: null, turn_seconds: 10, starts_in_ms: null, host: null, bots_in_ms: null, start_in_ms: null,
+    seats: [{ Human: { user_id: 'u0', username: 'Ann', connected: true, avatar: { face: 0, color: 0 } } }, 'SamehTheBot', 'Bot', 'Bot'],
   }
 }
 

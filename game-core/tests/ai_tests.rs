@@ -544,6 +544,7 @@ fn play_view(
             tricks: if i == 0 { tricks } else { 0 },
             score: 0,
             avoid: false,
+            standing: None,
         })
         .collect();
     PlayerView {

@@ -7,6 +7,8 @@ pub enum AppError {
     #[error("not found")]
     #[allow(dead_code)]
     NotFound,
+    #[error("not found: {0}")]
+    NotFoundCode(&'static str),
     #[error("unauthorized")]
     Unauthorized,
     #[error("forbidden: {0}")]
@@ -29,6 +31,7 @@ impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         let (status, code, message) = match &self {
             AppError::NotFound => (StatusCode::NOT_FOUND, "NOT_FOUND", self.to_string()),
+            AppError::NotFoundCode(code) => (StatusCode::NOT_FOUND, *code, self.to_string()),
             AppError::Unauthorized => (StatusCode::UNAUTHORIZED, "UNAUTHORIZED", self.to_string()),
             AppError::Forbidden(code) => (StatusCode::FORBIDDEN, *code, self.to_string()),
             AppError::TooMany => (StatusCode::TOO_MANY_REQUESTS, "RATE_LIMITED", self.to_string()),

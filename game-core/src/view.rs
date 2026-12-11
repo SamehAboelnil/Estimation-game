@@ -3,7 +3,7 @@ use crate::action::Action;
 use crate::card::{Card, Rank, Suit};
 use crate::game::Game;
 use crate::phase::Phase;
-use crate::scoring::{FinalResult, RoundResult};
+use crate::scoring::{standings, FinalResult, RoundResult, Standing};
 use crate::types::{
     Call, CompletedTrick, OverUnder, PlayedCard, Risk, Role, Seat, Trump,
 };
@@ -33,8 +33,10 @@ pub struct SeatInfo {
     pub tricks: u8,
     /// Cumulative score.
     pub score: i32,
-    /// The seat could not follow suit in the current trick.
+    /// Announced a missing suit (D58); true from the start of play until the first trick is complete.
     pub avoid: bool,
+    /// King or Kouz by the running totals (D61); `None` for everyone while all totals are equal.
+    pub standing: Option<Standing>,
 }
 
 /// Everything one seat may know about the game. Contains only the seat's own cards.
@@ -132,6 +134,7 @@ impl Game {
                     tricks: rs.tricks_won[i],
                     score: self.scores()[i],
                     avoid: rs.avoid[i],
+                    standing: standings(self.scores())[i],
                 }
             })
             .collect();

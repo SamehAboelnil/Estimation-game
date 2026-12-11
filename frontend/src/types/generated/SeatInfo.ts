@@ -2,6 +2,7 @@
 import type { Call } from "./Call";
 import type { Role } from "./Role";
 import type { Seat } from "./Seat";
+import type { Standing } from "./Standing";
 import type { Trump } from "./Trump";
 
 /**
@@ -49,6 +50,10 @@ tricks: number,
  */
 score: number, 
 /**
- * The seat could not follow suit in the current trick.
+ * Announced a missing suit (D58); true from the start of play until the first trick is complete.
  */
-avoid: boolean, };
+avoid: boolean, 
+/**
+ * King or Kouz by the running totals (D61); `None` for everyone while all totals are equal.
+ */
+standing: Standing | null, };

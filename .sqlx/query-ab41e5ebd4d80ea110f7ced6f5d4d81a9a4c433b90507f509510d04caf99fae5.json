@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM friend_links WHERE kind IN ('request', 'declined') AND since < $1::timestamptz - interval '14 days'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ab41e5ebd4d80ea110f7ced6f5d4d81a9a4c433b90507f509510d04caf99fae5"
+}

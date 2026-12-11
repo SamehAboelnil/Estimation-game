@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM friend_links x JOIN friend_links y ON y.owner = x.other AND y.other = x.owner\n              JOIN users u ON u.id = x.other AND u.deleted_at IS NULL AND u.purged_at IS NULL\n              WHERE x.owner = $1 AND x.other = $2 AND x.kind = 'friend' AND y.kind = 'friend') AS \"e!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "e!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "4c7532e67400c6fc4032389bfefe42b2e7160fc7da1a006bdc4b8242ca4c67f3"
+}

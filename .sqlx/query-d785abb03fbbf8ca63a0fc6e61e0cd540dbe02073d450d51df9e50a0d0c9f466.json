@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT u.id, u.username FROM friend_links fl\n           JOIN users u ON u.id = fl.other AND u.deleted_at IS NULL AND u.purged_at IS NULL\n           WHERE fl.owner = $1 AND fl.kind = 'block' ORDER BY lower(u.username), u.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "username",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "d785abb03fbbf8ca63a0fc6e61e0cd540dbe02073d450d51df9e50a0d0c9f466"
+}

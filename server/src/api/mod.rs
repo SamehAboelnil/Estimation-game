@@ -1,4 +1,5 @@
 pub mod clubs;
+pub mod friends;
 pub mod leaderboard;
 pub mod rooms;
 pub mod store;
@@ -25,4 +26,5 @@ pub fn router() -> Router<AppState> {
         .route("/store/purchase", post(store::purchase))
         .nest("/clubs", clubs::router())
         .nest("/weekly", weekly::router())
+        .nest("/friends", friends::router())
 }

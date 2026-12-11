@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM friend_links WHERE owner = ANY($1) OR other = ANY($1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "20fa740be939b62d5de6ac35c423bded55adac783ecb7e89624ab58b7a883b34"
+}

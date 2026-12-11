@@ -5,6 +5,7 @@ pub mod log;
 pub mod recorder;
 pub mod sameh_history;
 
+use crate::avatar::Avatar;
 use crate::results::GameTag;
 use crate::ws::protocol::{ClientMsg, RoomStatus, ServerMsg};
 use chrono::{DateTime, Utc};
@@ -39,6 +40,8 @@ pub struct SeatUser {
     pub username: String,
     /// Whether the account has beta access (AD22).
     pub beta: bool,
+    /// Avatar the player joins with; kept for the whole stay (PLAY2).
+    pub avatar: Avatar,
 }
 
 /// A client connection attached to a seat.

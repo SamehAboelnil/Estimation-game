@@ -53,7 +53,7 @@ describe('GameTable', () => {
   it('players come from the room snapshot', async () => {
     const room: RoomStateMsg = {
       ...makeRoom('Waiting'),
-      seats: [{ Human: { user_id: 'u1', username: 'TestPlayer1', connected: true } }, { Human: { user_id: 'u2', username: 'TestPlayer2', connected: true } }, 'Bot', 'Empty'],
+      seats: [{ Human: { user_id: 'u1', username: 'TestPlayer1', connected: true, avatar: { face: 0, color: 0 } } }, { Human: { user_id: 'u2', username: 'TestPlayer2', connected: true, avatar: { face: 0, color: 0 } } }, 'Bot', 'Empty'],
     }
     await seedTable(null, room)
     renderTable()

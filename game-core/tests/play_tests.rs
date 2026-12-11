@@ -267,7 +267,7 @@ fn must_follow_suit_and_card_not_in_hand() {
         ap(&mut g, t, est(1));
     }
     ap(&mut g, 1, Action::Play { card: c(Suit::Hearts, 2) });
-    // S2 holds only diamonds: anything goes. Check S2 is told it is void (Avoid) and plays on.
+    // S2 holds only diamonds: anything goes, and no Avoid is emitted while playing (D58).
     let before = g.clone();
     assert_eq!(
         g.apply(s(2), Action::Play { card: c(Suit::Hearts, 5) }),
@@ -275,8 +275,7 @@ fn must_follow_suit_and_card_not_in_hand() {
     );
     assert_eq!(g, before);
     let ev = ap(&mut g, 2, Action::Play { card: c(Suit::Diamonds, 2) });
-    assert_eq!(ev.len(), 2);
-    assert_eq!(ev[1], Event::Avoid { seat: s(2), led: Suit::Hearts });
+    assert_eq!(ev.len(), 1);
     ap(&mut g, 3, Action::Play { card: c(Suit::Clubs, 2) });
     // S0 holds ♥A: ♠ cards are illegal; legal_actions agrees.
     let before = g.clone();
@@ -336,7 +335,7 @@ fn d17_acceptance_through_estimation_and_play() {
     ap(&mut g, 3, Action::Confirm);
     let ev = ap(&mut g, 0, est(5));
     assert_eq!(
-        ev.last(),
+        ev.iter().find(|e| matches!(e, Event::EstimationDone { .. })),
         Some(&Event::EstimationDone {
             caller: s(3),
             trump: Trump::Spades,
@@ -364,4 +363,225 @@ fn d17_acceptance_through_estimation_and_play() {
     // D5: the next opener is this round's caller S3.
     let ev = g.start_round_with_deal(suits_deal()).expect("next");
     assert!(matches!(ev.first(), Some(Event::RoundStarted { round: 2, opener, .. }) if *opener == s(3)));
+}
+
+// ---- D58: Avoid is announced once per round, when play starts ----
+
+const SUITS: [Suit; 4] = [Suit::Spades, Suit::Hearts, Suit::Diamonds, Suit::Clubs];
+
+/// Every seat holds 3 or 4 cards of every suit (cards dealt round-robin from a sorted deck).
+fn mixed_deal() -> [Vec<Card>; 4] {
+    let mut h: [Vec<Card>; 4] = Default::default();
+    let mut i = 0;
+    for su in SUITS {
+        for r in RANKS {
+            h[i % 4].push(Card::new(su, r));
+            i += 1;
+        }
+    }
+    h
+}
+
+fn lacks_a_suit(hand: &[Card]) -> bool {
+    SUITS.iter().any(|su| !hand.iter().any(|c| c.suit == *su))
+}
+
+/// Gives every `suit` card of `from` to `donor` in exchange for cards from the donor's longest other
+/// suit, so the donor keeps every suit and only `from` ends up without `suit`.
+fn strip_suit(h: &mut [Vec<Card>; 4], from: usize, donor: usize, suit: Suit) {
+    while let Some(pos) = h[from].iter().position(|x| x.suit == suit) {
+        let give = h[from].remove(pos);
+        let longest = SUITS
+            .into_iter()
+            .filter(|su| *su != suit)
+            .max_by_key(|su| h[donor].iter().filter(|x| x.suit == *su).count())
+            .expect("a suit");
+        let dpos = h[donor].iter().position(|x| x.suit == longest).expect("donor card");
+        let back = h[donor].remove(dpos);
+        h[from].push(back);
+        h[donor].push(give);
+    }
+}
+
+/// Non-dash round: S1 calls `4` no trump, everyone else passes and estimates 1. Returns the
+/// events of the last estimate (which ends estimation).
+fn to_play_start(g: &mut Game) -> Vec<Event> {
+    to_play_start_with(g, [1, 1, 1])
+}
+
+/// Like `to_play_start`, with the estimates of seats 2, 3 and 0 given.
+fn to_play_start_with(g: &mut Game, ests: [u8; 3]) -> Vec<Event> {
+    all_continue(g);
+    ap(g, 1, call(4, Trump::NoTrump));
+    for t in [2, 3, 0] {
+        ap(g, t, Action::Pass);
+    }
+    ap(g, 1, Action::Confirm);
+    let mut ev = Vec::new();
+    for (t, n) in [2, 3, 0].into_iter().zip(ests) {
+        ev = ap(g, t, est(n));
+    }
+    ev
+}
+
+fn avoids(ev: &[Event]) -> Vec<Seat> {
+    ev.iter()
+        .filter_map(|e| match e {
+            Event::Avoid { seat } => Some(*seat),
+            _ => None,
+        })
+        .collect()
+}
+
+fn avoid_flags(g: &Game) -> [bool; 4] {
+    [0, 1, 2, 3].map(|i| g.view(s(i)).seats[i as usize].avoid)
+}
+
+#[test]
+fn a_seat_with_no_clubs_is_announced_once_when_play_starts() {
+    let mut h = mixed_deal();
+    strip_suit(&mut h, 2, 3, Suit::Clubs);
+    assert!(h.iter().enumerate().all(|(i, x)| lacks_a_suit(x) == (i == 2)), "fixture: only S2 lacks a suit");
+    let mut g = Game::with_deal(GameConfig::default(), h).expect("deal");
+    let ev = to_play_start(&mut g);
+    assert!(ev.iter().find(|e| matches!(e, Event::EstimationDone { .. })).is_some());
+    assert_eq!(avoids(&ev), vec![s(2)]);
+    let done = ev.iter().position(|e| matches!(e, Event::EstimationDone { .. }));
+    let avoid = ev.iter().position(|e| matches!(e, Event::Avoid { .. }));
+    assert!(done.is_some() && done < avoid, "Avoid follows EstimationDone");
+    assert_eq!(avoid_flags(&g), [false, false, true, false]);
+    // The flag stays through the whole first trick, even for a seat that has played.
+    let mut played = Vec::new();
+    while g.view(s(0)).round_tricks.is_empty() {
+        let t = g.to_act().expect("turn");
+        let a = *g.legal_actions(t).first().expect("legal");
+        let ev = g.apply(t, a).expect("play");
+        assert!(avoids(&ev).is_empty(), "no Avoid while playing");
+        played.push(t);
+        if g.view(s(0)).round_tricks.is_empty() {
+            assert_eq!(avoid_flags(&g), [false, false, true, false]);
+        }
+    }
+    // Trick 1 is complete: the badge is gone and never comes back this round.
+    assert_eq!(avoid_flags(&g), [false; 4]);
+    let rest = play_out(&mut g);
+    assert!(avoids(&rest).is_empty());
+}
+
+#[test]
+fn running_out_of_a_suit_later_is_never_announced() {
+    let h = mixed_deal();
+    assert!(h.iter().all(|x| !lacks_a_suit(x)));
+    let mut g = Game::with_deal(GameConfig::default(), h).expect("deal");
+    let ev = to_play_start(&mut g);
+    assert!(avoids(&ev).is_empty());
+    assert_eq!(avoid_flags(&g), [false; 4]);
+    let all = play_out(&mut g);
+    assert!(avoids(&all).is_empty(), "failing to follow later gives no Avoid");
+}
+
+#[test]
+fn two_void_seats_give_two_events_in_seat_order() {
+    let mut h = mixed_deal();
+    strip_suit(&mut h, 3, 0, Suit::Clubs);
+    strip_suit(&mut h, 2, 1, Suit::Hearts);
+    assert!(h[0..2].iter().all(|x| !lacks_a_suit(x)) && lacks_a_suit(&h[2]) && lacks_a_suit(&h[3]));
+    let mut g = Game::with_deal(GameConfig::default(), h).expect("deal");
+    let ev = to_play_start(&mut g);
+    assert_eq!(avoids(&ev), vec![s(2), s(3)]);
+    assert_eq!(avoid_flags(&g), [false, false, true, true]);
+}
+
+#[test]
+fn a_dasher_with_a_void_is_announced() {
+    let mut h = mixed_deal();
+    strip_suit(&mut h, 1, 0, Suit::Spades);
+    let mut g = Game::with_deal(GameConfig::default(), h).expect("deal");
+    // S1 (the opener) Dashes and has no spades; S2, S3, S0 continue; S2 calls, the rest pass.
+    ap(&mut g, 1, Action::DashDecision { dash: true });
+    for t in [2, 3, 0] {
+        ap(&mut g, t, Action::DashDecision { dash: false });
+    }
+    ap(&mut g, 2, call(4, Trump::NoTrump));
+    for t in [3, 0] {
+        ap(&mut g, t, Action::Pass);
+    }
+    ap(&mut g, 2, Action::Confirm);
+    let mut ev = Vec::new();
+    for t in [3, 0] {
+        ev = ap(&mut g, t, est(1));
+    }
+    assert_eq!(avoids(&ev), vec![s(1)]);
+    assert!(avoid_flags(&g)[1]);
+}
+
+#[test]
+fn a_color_round_announces_from_the_dealt_hands() {
+    // Thirteen void rounds, then round 14 (color): estimation starts at once.
+    let mut g = Game::with_deal(GameConfig::default(), suits_deal()).expect("deal");
+    for _ in 0..13 {
+        void_round(&mut g);
+        g.start_round_with_deal(suits_deal()).expect("next");
+    }
+    assert_eq!(g.round(), 14);
+    let mut ev = Vec::new();
+    while matches!(g.phase(), Phase::Estimation { .. }) {
+        let t = g.to_act().expect("turn");
+        ev = g.apply(t, est(if t == s(2) { 1 } else { 0 })).expect("estimate");
+    }
+    assert_eq!(avoids(&ev), vec![s(0), s(1), s(2), s(3)], "suits_deal: every seat holds one suit");
+}
+
+#[test]
+fn a_void_round_announces_nothing() {
+    let mut g = game();
+    let mut all = Vec::new();
+    all_continue(&mut g);
+    for _ in 0..4 {
+        let t = g.to_act().expect("turn");
+        all.extend(g.apply(t, Action::Pass).expect("pass"));
+    }
+    assert_eq!(g.phase(), Phase::RoundOver);
+    assert!(avoids(&all).is_empty());
+    assert_eq!(avoid_flags(&g), [false; 4]);
+}
+
+// ---- D61: standing follows the totals, which change only when a scored round ends ----
+
+fn standing_row(g: &Game) -> Vec<Option<game_core::Standing>> {
+    g.view(s(0)).seats.iter().map(|x| x.standing).collect()
+}
+
+#[test]
+fn standing_is_none_before_a_scored_round_then_set_at_round_end_and_unchanged_by_a_void_round() {
+    let mut g = Game::with_deal(GameConfig::default(), mixed_deal()).expect("deal");
+    assert_eq!(standing_row(&g), vec![None; 4], "pre-game: all zero, nobody marked");
+    // Seat 2 estimates the 2 tricks it will take, so the round is not a saaydeh and totals separate.
+    let ev = to_play_start_with(&mut g, [2, 1, 1]);
+    assert!(ev.iter().all(|e| !matches!(e, Event::RoundScored { .. })));
+    assert_eq!(standing_row(&g), vec![None; 4], "mid-round: unchanged");
+    let ev = play_out(&mut g);
+    let result = scored(&ev);
+    let totals = g.scores();
+    assert_eq!(totals.to_vec(), result.scores_after);
+    let row = standing_row(&g);
+    let max = totals.iter().max().copied().unwrap_or(0);
+    let min = totals.iter().min().copied().unwrap_or(0);
+    assert_ne!(max, min, "the fixture round must separate the totals");
+    for i in 0..4 {
+        let want = if totals[i] == max {
+            Some(game_core::Standing::King)
+        } else if totals[i] == min {
+            Some(game_core::Standing::Kouz)
+        } else {
+            None
+        };
+        assert_eq!(row[i], want, "seat {i}");
+    }
+    // A void round changes nothing.
+    g.start_round_with_deal(mixed_deal()).expect("next round");
+    assert_eq!(standing_row(&g), row, "new round, mid-round");
+    void_round(&mut g);
+    assert_eq!(g.scores(), totals);
+    assert_eq!(standing_row(&g), row, "after a void round");
 }

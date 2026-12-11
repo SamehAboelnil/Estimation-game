@@ -60,10 +60,12 @@ The trump is now fixed. Every other player who did not make a Dash Call estimate
 ### 6. Play
 
 - The caller leads the first trick.
-- You must follow the suit that was led if you can. If you cannot, you may play any card. The game shows an **Avoid** badge when a player cannot follow suit.
+- You must follow the suit that was led if you can. If you cannot, you may play any card. If you tap a card you may not play, the game only reminds you which suit you must follow (for example "You must follow hearts").
+- **Avoid:** a player who was dealt no cards at all in some suit announces **Avoid** once, when play starts. An Avoid badge shows beside that player until the first trick is finished, then disappears. It does not say which suit. Running out of a suit later in the round never shows Avoid.
 - The highest trump wins the trick. If no trump was played, the highest card of the led suit wins. In a No Trump round, the highest card of the led suit wins.
 - The winner of a trick leads the next one.
 - After 13 tricks the round is scored.
+- **King and Kouz:** after each scored round, the player with the highest total score shows a King crown and the player with the lowest total shows a Kouz mark. Tied players share the mark. Nothing shows while everyone is tied (for example before any round has scored), and a void round changes nothing.
 
 ## Color rounds (14 to 18)
 

@@ -507,6 +507,7 @@ mod tests {
                 tricks: 0,
                 score: 0,
                 avoid: false,
+                standing: None,
             })
             .collect();
         v.hand = hand;

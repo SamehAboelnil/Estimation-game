@@ -1,5 +1,6 @@
 //! Wire protocol between client and server (AD20). TypeScript bindings are generated
 //! from these types by `tests/ts_drift.rs`.
+use crate::avatar::Avatar;
 use game_core::{Action, Event, PlayerView, Seat};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -113,6 +114,8 @@ pub enum SeatOccupant {
         username: String,
         /// Whether a connection is attached.
         connected: bool,
+        /// The avatar the player joined with.
+        avatar: Avatar,
     },
     /// A bot.
     Bot,
@@ -137,6 +140,12 @@ pub struct RoomStateMsg {
     pub turn_seconds: u16,
     /// Milliseconds until the game starts, while `Starting`.
     pub starts_in_ms: Option<u32>,
+    /// Seat of the host (lowest human seat) while Waiting or Starting.
+    pub host: Option<u8>,
+    /// Milliseconds until bots fill the empty seats, while Waiting.
+    pub bots_in_ms: Option<u32>,
+    /// Milliseconds until the host may start with bots; `None` means now.
+    pub start_in_ms: Option<u32>,
 }
 
 #[cfg(test)]
@@ -181,7 +190,7 @@ mod tests {
             room_id: id,
             status: RoomStatus::Waiting,
             seats: vec![
-                SeatOccupant::Human { user_id: id, username: "a".into(), connected: true },
+                SeatOccupant::Human { user_id: id, username: "a".into(), connected: true, avatar: Avatar { face: 1, color: 2 } },
                 SeatOccupant::Bot,
                 SeatOccupant::Empty,
                 SeatOccupant::Empty,
@@ -190,6 +199,9 @@ mod tests {
             invite_code: None,
             turn_seconds: 10,
             starts_in_ms: None,
+            host: None,
+            bots_in_ms: None,
+            start_in_ms: None,
         });
         let v = serde_json::to_value(&m).expect("s");
         assert_eq!(v["type"], "RoomState");

@@ -20,7 +20,7 @@ describe('event sounds', () => {
   it('maps events to sounds', () => {
     expect(soundForEvent({ type: 'CardPlayed', payload: { seat: 0, card } }, 0)).toBe('play')
     expect(soundForEvent({ type: 'TrickWon', payload: { trick, number: 1 } }, 0)).toBe('trick')
-    expect(soundForEvent({ type: 'Avoid', payload: { seat: 1, led: 'Hearts' } }, 0)).toBe('avoid')
+    expect(soundForEvent({ type: 'Avoid', payload: { seat: 1 } }, 0)).toBe('avoid')
     expect(soundForEvent({ type: 'RoundScored', payload: { result: workedExample } }, 0)).toBe('win')
     expect(soundForEvent({ type: 'RoundScored', payload: { result: workedExample } }, 1)).toBe('fail')
     expect(soundForEvent({ type: 'Passed', payload: { seat: 1 } }, 0)).toBeNull()
@@ -30,7 +30,7 @@ describe('event sounds', () => {
     render(<Probe />)
     const events: Event[] = [
       { type: 'CardPlayed', payload: { seat: 0, card } },
-      { type: 'Avoid', payload: { seat: 1, led: 'Hearts' } },
+      { type: 'Avoid', payload: { seat: 1 } },
       { type: 'TrickWon', payload: { trick, number: 1 } },
     ]
     act(() => { useTableStore.setState({ events }) })

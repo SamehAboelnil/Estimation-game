@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { mockServer, seedStorage } from './mockServer'
 
-const SEATS = [{ Human: { user_id: 'u1', username: 'Ann', connected: true } }, 'Empty', 'Empty', 'Empty']
+const SEATS = [{ Human: { user_id: 'u1', username: 'Ann', connected: true, avatar: { face: 0, color: 0 } } }, 'Empty', 'Empty', 'Empty']
 
 test('a join link reaches the room for a signed-in player without showing login (#12)', async ({ page }) => {
   const log = await mockServer(page, { validRefreshTokens: ['rt-0'], seats: SEATS })

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT u.id, u.username FROM friend_links fl\n           JOIN users u ON u.id = fl.owner AND u.deleted_at IS NULL AND u.purged_at IS NULL\n           WHERE fl.other = $1 AND fl.kind = 'request' AND fl.since > now() - interval '14 days'\n             AND NOT EXISTS (SELECT 1 FROM friend_links b WHERE b.owner = $1 AND b.other = fl.owner AND b.kind = 'block')\n           ORDER BY fl.since, u.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "username",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "9033f7374a0a6d52db4b772ea6d377073dc9d9958cf4965a827d893bfffe9dae"
+}

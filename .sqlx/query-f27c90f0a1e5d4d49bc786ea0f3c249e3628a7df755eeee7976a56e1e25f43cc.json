@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users SET friend_code = $2 WHERE id = $1 AND ($3 OR friend_code IS NULL)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f27c90f0a1e5d4d49bc786ea0f3c249e3628a7df755eeee7976a56e1e25f43cc"
+}

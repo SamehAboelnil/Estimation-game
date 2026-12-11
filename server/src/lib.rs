@@ -1,5 +1,6 @@
 pub mod api;
 pub mod auth;
+pub mod avatar;
 pub mod config;
 pub mod db;
 pub mod error;

@@ -395,15 +395,9 @@ impl Game {
         if !self.current_trick().is_legal_play(card, hand) {
             return Err(GameError::MustFollowSuit);
         }
-        let led = self.rs.trick.first().map(|p| p.card.suit);
-        let void = led.filter(|l| !hand.iter().any(|c| c.suit == *l));
         self.hands[seat.index()].retain(|c| *c != card);
         self.rs.trick.push(PlayedCard { seat, card });
         let mut ev = vec![Event::CardPlayed { seat, card }];
-        if let Some(led) = void {
-            self.rs.avoid[seat.index()] = true;
-            ev.push(Event::Avoid { seat, led });
-        }
         if self.rs.trick.len() < 4 {
             self.phase = Phase::Playing { turn: seat.next() };
         } else {
@@ -477,7 +471,7 @@ mod tests {
     }
 
     #[test]
-    fn avoid_flag_is_set_when_void_and_cleared_when_the_trick_ends() {
+    fn avoid_flag_is_set_at_play_start_and_cleared_when_the_first_trick_ends() {
         let hands = [Suit::Spades, Suit::Hearts, Suit::Diamonds, Suit::Clubs]
             .map(|su| RANKS.iter().map(|r| Card::new(su, *r)).collect::<Vec<_>>());
         let mut g = Game::with_deal(GameConfig::default(), hands).expect("deal");
@@ -493,11 +487,13 @@ mod tests {
         for t in [2, 3, 0] {
             g.apply(s(t), Action::Estimate { num: 1, super_trump: None }).expect("estimate");
         }
+        // Every seat holds one suit only, so all four were announced when play started (D58).
+        assert_eq!(g.rs.avoid, [true; 4]);
         let lead = Card::new(Suit::Hearts, Rank::Two);
         g.apply(s(1), Action::Play { card: lead }).expect("lead");
-        let ev = g.apply(s(2), Action::Play { card: Card::new(Suit::Diamonds, Rank::Two) }).expect("avoid");
-        assert_eq!(ev.last(), Some(&Event::Avoid { seat: s(2), led: Suit::Hearts }));
-        assert!(g.rs.avoid[2] && !g.rs.avoid[1]);
+        let ev = g.apply(s(2), Action::Play { card: Card::new(Suit::Diamonds, Rank::Two) }).expect("off suit");
+        assert!(ev.iter().all(|e| !matches!(e, Event::Avoid { .. })));
+        assert_eq!(g.rs.avoid, [true; 4], "the flag stays through trick 1");
         g.apply(s(3), Action::Play { card: Card::new(Suit::Clubs, Rank::Two) }).expect("p");
         g.apply(s(0), Action::Play { card: Card::new(Suit::Spades, Rank::Two) }).expect("p");
         assert_eq!(g.rs.avoid, [false; 4]);

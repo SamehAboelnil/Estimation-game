@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { mockServer, seedStorage } from './mockServer'
 
-const SEATS = [{ Human: { user_id: 'u1', username: 'Ann', connected: true } }, 'Empty', 'Empty', 'Empty']
+const SEATS = [{ Human: { user_id: 'u1', username: 'Ann', connected: true, avatar: { face: 0, color: 0 } } }, 'Empty', 'Empty', 'Empty']
 
 /** Own name fully on screen and unobscured; the placeholder is on screen and clear of the seat (#14). */
 async function checkWaitingBand(page: Page): Promise<void> {

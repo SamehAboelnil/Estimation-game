@@ -1,5 +1,6 @@
 //! Estimation phase for rounds 1-13 and color rounds 14-18 (D6, D9, D10, D15).
 use crate::action::Action;
+use crate::card::Suit;
 use crate::error::GameError;
 use crate::event::Event;
 use crate::game::Game;
@@ -153,6 +154,14 @@ impl Game {
         let over_under = if total > 13 { OverUnder::Over } else { OverUnder::Under };
         self.phase = Phase::Playing { turn: caller };
         ev.push(Event::EstimationDone { caller, trump, total, over_under, risk });
+        // D58: announced once, from the dealt hands (all four still hold 13 cards), Dashers included.
+        for s in Seat::ALL {
+            let hand = &self.hands[s.index()];
+            if [Suit::Spades, Suit::Hearts, Suit::Diamonds, Suit::Clubs].iter().any(|su| !hand.iter().any(|c| c.suit == *su)) {
+                self.rs.avoid[s.index()] = true;
+                ev.push(Event::Avoid { seat: s });
+            }
+        }
     }
 
     /// D10: caller = highest estimate (ties: earliest from the opener); a Super Call by the
@@ -174,6 +183,11 @@ impl Game {
 
 #[cfg(test)]
 mod tests {
+    /// The `EstimationDone` event of a batch (Avoid announcements follow it).
+    fn done(ev: &[Event]) -> Option<&Event> {
+        ev.iter().find(|e| matches!(e, Event::EstimationDone { .. }))
+    }
+
     use super::*;
     use crate::card::{Card, Rank, Suit};
     use crate::types::{Call, GameConfig};
@@ -277,7 +291,7 @@ mod tests {
         );
         assert_eq!(g.phase(), Phase::Playing { turn: s(1) });
         assert!(matches!(
-            ev.last(),
+            done(&ev),
             Some(Event::EstimationDone { total: 12, over_under: OverUnder::Under, risk: None, .. })
         ));
     }
@@ -290,7 +304,7 @@ mod tests {
         g.apply(s(3), est(0)).expect("s3");
         let ev = g.apply(s(0), est(0)).expect("s0");
         assert!(matches!(
-            ev.last(),
+            done(&ev),
             Some(Event::EstimationDone { risk: Some(Risk { level: 3, .. }), total: 4, .. })
         ));
         // Total 12 -> no risk; total 14 -> no risk (|diff| = 1).
@@ -298,14 +312,14 @@ mod tests {
         g.apply(s(2), est(4)).expect("s2");
         g.apply(s(3), est(4)).expect("s3");
         let ev = g.apply(s(0), est(2)).expect("s0");
-        assert!(matches!(ev.last(), Some(Event::EstimationDone { risk: None, total: 14, .. })));
+        assert!(matches!(done(&ev), Some(Event::EstimationDone { risk: None, total: 14, .. })));
         // Total 15 -> level 1.
         let mut g = to_estimation(&[], 1, 4);
         g.apply(s(2), est(4)).expect("s2");
         g.apply(s(3), est(4)).expect("s3");
         let ev = g.apply(s(0), est(3)).expect("s0");
         assert!(matches!(
-            ev.last(),
+            done(&ev),
             Some(Event::EstimationDone { risk: Some(Risk { level: 1, seat }), .. }) if *seat == s(0)
         ));
     }
@@ -338,7 +352,7 @@ mod tests {
         g.apply(s(0), est(1)).expect("s0");
         let ev = g.apply(s(1), est(1)).expect("s1");
         assert!(matches!(
-            ev.last(),
+            done(&ev),
             Some(Event::EstimationDone { caller, trump: Trump::NoTrump, total: 10, .. }) if *caller == s(2)
         ));
         assert_eq!(g.rs.roles, Some([Role::Estimator, Role::Estimator, Role::Caller, Role::With]));
@@ -364,7 +378,7 @@ mod tests {
         assert_eq!(g.rs.roles, Some([Role::Estimator; 4]));
         assert_eq!(g.phase(), Phase::Playing { turn: s(2) });
         assert!(matches!(
-            ev.last(),
+            done(&ev),
             Some(Event::EstimationDone { caller, total: 0, risk: Some(Risk { level: 3, .. }), .. }) if *caller == s(2)
         ));
     }

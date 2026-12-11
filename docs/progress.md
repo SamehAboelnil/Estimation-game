@@ -1,6 +1,6 @@
 # Where we are: the checklist
 
-Updated 2026-12-12 02:45. `[x]` = finished and committed. `[ ]` = not finished.
+Updated 2026-12-12, after the phone screens. `[x]` = finished and committed. `[ ]` = not finished.
 Items are ticked as each one is committed, so this file shows the true state if work stops.
 Credit is limited until Sunday, so "Left" is in priority order.
 

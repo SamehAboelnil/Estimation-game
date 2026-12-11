@@ -1,27 +1,67 @@
-# Progress (owner: facilitator; source for the hourly updates)
+# Where we are: the checklist
 
-Updated 2026-12-11 21:50. Percentages are estimates from counted items.
+Updated 2026-12-12 02:00. `[x]` = finished and committed. `[ ]` = not finished.
+Items are ticked as each one is committed, so this file shows the true state if work stops.
+Credit is limited until Sunday, so "Left" is in priority order.
 
-## 1. Done, by phase
+Play it: http://localhost:5180 (runs commit 3e1fd51). Branch `feat/r0-m0-m4`, nothing pushed.
 
-| Phase | % | Done |
-|---|---|---|
-| R0 build (M0-M6) | 100 | Rules engine, Expert bot, server, online play, frontend; issues #1-#14 |
-| SamehTheBot | 100 | In every game with bots, game history |
-| UX pass, clubs, weekly tournament | 100 | First versions |
-| Play feedback (PLAY2) | 100 | Waiting room, Invite, Leave, Avoid, score, King/Kouz |
-| Avatars | 100 | Picker, bots, every screen |
-| GitHub issues #15-#44 | 95 | Left: old test data (#18, #40), closing on GitHub |
-| Online tests (ONLINE1) | 95 | Left: the user's own game |
-| Friends (FRIENDS1) | 80 | S1, S2, F1, F2 of 5; F3 in progress |
-| Phone readiness (MOBILE1) | 50 | P1, P2, P4 of 6 |
-| Player test scenarios | 24 | 6 of 25 |
-| Admin portal (ADMIN1) | 5 | Design settled (D65-D67, AD61); A1 in progress, 0 of 7 built |
+## Done (by phase)
 
-Committed through 3e1fd51; the test server (5180/8090) runs it.
+- [x] R0 core game, bots, server, online play (100%)
+- [x] SamehTheBot (100%)
+- [x] Clubs and weekly tournament, first versions (100%)
+- [x] Your play feedback: waiting room, Invite, Leave, Avoid, score, King/Kouz (100%)
+- [x] Avatars (100%)
+- [x] GitHub issues #1-#44: all valid ones fixed, except the items under "QA round 2" (95%)
+- [x] Friends: add, link, online status, game invites (80%)
+- [x] Phones: installs from the browser, resumes after sleep (50%)
+- [x] Admin portal: product plan and build design (5%)
 
-## 2. Left, in order
+## Left, in order
 
-1. Friends F3. 2. Admin A1, A2, A3, A4, A5, then B1, B2 (A1 covers the OAuth and register-limit gaps).
-3. Phones P3, P5, P6. 4. Scenarios 7-25. 5. Later: club seasons and tournaments.
-6. User-owned: `gh auth login`, open Quick Join on the test server, test data cleanup, exposed Google secret, own game, 20 human games, brand, web address, store accounts, support email.
+### 1. Interrupted work, saved but NOT committed
+- [ ] Sign-in safety (admin A1): Google check and sign-in limits written; tests not run
+- [ ] Friends F3: invite friends in the waiting room, add friends after a game; half written
+
+### 2. New GitHub issues (#45-#49, all valid)
+- [ ] #46 buying an item you own still takes coins
+- [ ] #47 Google sign-in errors and linking
+- [ ] #48 password checks can stall the server when Redis is down
+- [ ] #49 a player's coins are public
+- [ ] #45 show whose Dash Call turn it is (the engine order is right)
+
+### 3. QA round 2 comments
+- [ ] #10, #22, #15 small windows (1127x509): score panel, card preview, phrases over Leave
+- [ ] #17 Manage Account buttons that do nothing
+- [ ] #39, #41 reported still there; fixed in 3e1fd51, so check for an old cached page
+- [ ] Close the fixed issues on GitHub
+- [ ] #18, #40 delete old test data (needs the owner's yes)
+
+### 4. Update the test server with all of the above
+- [ ] Rebuild, restart, play one round
+
+### 5. Phones (docs/milestones/MOBILE1.md)
+- [x] P1 address, P2 resume and sound, P4 installable web app
+- [ ] P3 notches and Back button
+- [ ] P5 Android and iPhone apps
+- [ ] P6 hosting
+
+### 6. Admin portal (docs/milestones/ADMIN1.md)
+- [ ] A2 suspension  - [ ] A3 port, sign-in, log  - [ ] A4 API  - [ ] A5 pages
+- [ ] B1, B2 cancel finished games
+
+### 7. Later
+- [ ] Player test scenarios 7-25 (6 of 25 done)
+- [ ] Club seasons and club tournaments
+
+## Waiting on the owner
+- [x] GitHub sign-in
+- [ ] OK to delete test data (backup first)
+- [ ] Open Quick Join to every account on the test server?
+- [ ] Replace the exposed Google secret
+- [ ] Play a full game; 20 human test games; brand, web address, support email, store accounts
+
+## How to resume
+Read this file, then `docs/decisions.md`. Engineers review each other (D64); the principal engineer only
+settles disagreements. Uncommitted files: `git status`.

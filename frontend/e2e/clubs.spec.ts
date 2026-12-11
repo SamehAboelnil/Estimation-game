@@ -184,7 +184,6 @@ for (const vp of [PHONE, DESKTOP]) {
     await e.getByPlaceholder('Enter your nickname').fill(`e2e_${rand}`)
     await e.getByPlaceholder('your@email.com').fill(`e2e_${rand}@example.com`)
     await e.getByPlaceholder('••••••••').fill('Passw0rd!e2e')
-    await e.getByRole('button', { name: 'Avatar 1', exact: true }).click()
     await shot(e, info, `e-signup-${vp.width}`)
     await e.locator('button[type="submit"]').click()
     await expect(e.getByTestId('join-club-screen')).toBeVisible({ timeout: 20_000 })

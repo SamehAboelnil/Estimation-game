@@ -12,6 +12,9 @@ return n
 /// How long Redis may take before the call is given up and allowed.
 pub const REDIS_TIMEOUT: Duration = Duration::from_secs(1);
 
+/// The same for the fail-closed checks: longer, because giving up refuses a real sign-in.
+pub const REDIS_TIMEOUT_CLOSED: Duration = Duration::from_secs(4);
+
 /// Counts one use of `key`; `Err(TooMany)` past `max` per `secs`. Redis INCR, EXPIRE on the first use.
 /// If Redis is down or takes longer than [`REDIS_TIMEOUT`]: log and allow (the limits that matter
 /// live in the database), so a hung Redis cannot hang every request.
@@ -49,7 +52,7 @@ pub async fn check_closed(redis: &redis::Client, key: &str, max: u32, secs: u32)
             .invoke_async::<i64>(&mut con)
             .await
     };
-    match tokio::time::timeout(REDIS_TIMEOUT, count).await {
+    match tokio::time::timeout(REDIS_TIMEOUT_CLOSED, count).await {
         Ok(Ok(n)) if n > i64::from(max) => Err(AppError::TooMany),
         Ok(Ok(_)) => Ok(()),
         Ok(Err(e)) => Err(AppError::Internal(anyhow::anyhow!("rate limit Redis: {e}"))),
@@ -65,7 +68,7 @@ pub async fn peek_closed(redis: &redis::Client, key: &str, max: u32) -> Result<(
         let n: Option<i64> = redis::cmd("GET").arg(format!("rl:{key}")).query_async(&mut con).await?;
         Ok::<_, redis::RedisError>(n.unwrap_or(0))
     };
-    match tokio::time::timeout(REDIS_TIMEOUT, read).await {
+    match tokio::time::timeout(REDIS_TIMEOUT_CLOSED, read).await {
         Ok(Ok(n)) if n >= i64::from(max) => Err(AppError::TooMany),
         Ok(Ok(_)) => Ok(()),
         Ok(Err(e)) => Err(AppError::Internal(anyhow::anyhow!("rate limit Redis: {e}"))),

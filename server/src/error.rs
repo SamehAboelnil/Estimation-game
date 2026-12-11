@@ -39,6 +39,13 @@ impl IntoResponse for AppError {
             AppError::BadRequest(m) => (StatusCode::BAD_REQUEST, "BAD_REQUEST", m.clone()),
             AppError::Conflict(m) => (StatusCode::CONFLICT, m.as_str(), m.clone()),
             AppError::Internal(_) | AppError::Db(_) => {
+                // The caller only learns "internal server error"; the cause goes to the log. `Display`,
+                // not `Debug`: a database error's detail can hold a player's email.
+                match &self {
+                    AppError::Internal(e) => tracing::error!("internal error: {e}"),
+                    AppError::Db(e) => tracing::error!("database error: {e}"),
+                    _ => {}
+                }
                 (StatusCode::INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "internal server error".into())
             }
         };

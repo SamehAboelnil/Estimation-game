@@ -8,6 +8,8 @@ import { useTableStore } from '../store/tableStore'
 import type { RoomStateMsg } from '../types/generated/RoomStateMsg'
 import { makeRoom } from './fixtures/views'
 
+vi.mock('../components/friends/RoomInviteButton', async () => { const { InviteButton } = await import('../components/InviteButton'); return { RoomInviteButton: (p: { message: string; url: string }) => <InviteButton message={p.message} url={p.url} /> } })
+vi.mock('../components/friends/AddFriendButton', () => ({ AddFriendButton: () => null }))
 vi.mock('../components/ChatPanel', () => ({ ChatPanel: () => null }))
 
 const human = (id: string) => ({ Human: { user_id: id, username: id, connected: true, avatar: { face: 0, color: 0 } } })

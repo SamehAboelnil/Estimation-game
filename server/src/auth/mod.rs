@@ -1,5 +1,6 @@
 pub mod handlers;
 pub mod jwt;
+pub mod oauth_verify;
 
 use axum::{
     async_trait,

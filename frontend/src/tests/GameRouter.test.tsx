@@ -10,6 +10,8 @@ import type { Action } from '../types/generated/Action'
 import type { Phase } from '../types/generated/Phase'
 import type { PlayerView } from '../types/generated/PlayerView'
 
+vi.mock('../components/friends/RoomInviteButton', async () => { const { InviteButton } = await import('../components/InviteButton'); return { RoomInviteButton: (p: { message: string; url: string }) => <InviteButton message={p.message} url={p.url} /> } })
+vi.mock('../components/friends/AddFriendButton', () => ({ AddFriendButton: () => null }))
 vi.mock('../components/PlayingTable', () => ({ PlayingTable: () => <div data-testid="playing-table" /> }))
 vi.mock('../components/ChatPanel', () => ({ ChatPanel: () => null }))
 

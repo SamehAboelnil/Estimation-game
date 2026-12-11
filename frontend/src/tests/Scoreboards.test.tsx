@@ -9,6 +9,8 @@ import { useRoomStore } from '../store/roomStore'
 import { makeRoom, makeView, seedTable, workedExample, tiedFinal } from './fixtures/views'
 import type { RoundResult } from '../types/generated/RoundResult'
 
+vi.mock('../components/friends/RoomInviteButton', async () => { const { InviteButton } = await import('../components/InviteButton'); return { RoomInviteButton: (p: { message: string; url: string }) => <InviteButton message={p.message} url={p.url} /> } })
+vi.mock('../components/friends/AddFriendButton', () => ({ AddFriendButton: () => null }))
 vi.mock('../components/ChatPanel', () => ({ ChatPanel: () => null }))
 vi.mock('../lib/sounds', () => ({ playSound: vi.fn(), resumeAudio: vi.fn() }))
 

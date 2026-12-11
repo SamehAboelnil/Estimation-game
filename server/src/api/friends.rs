@@ -16,6 +16,8 @@ use crate::{
     state::AppState,
 };
 use crate::room::RoomSummary;
+use crate::avatar::Avatar;
+use std::collections::HashMap;
 use std::time::Instant;
 use axum::{
     extract::{rejection::JsonRejection, Path, State},
@@ -54,6 +56,8 @@ pub struct FriendPerson {
     pub user_id: Uuid,
     /// Display name.
     pub username: String,
+    /// The person's avatar (the computed default until they choose one).
+    pub avatar: Avatar,
 }
 
 /// One friend row.
@@ -183,8 +187,9 @@ async fn ensure_code(conn: &mut PgConnection, me: Uuid) -> Result<String, AppErr
     Err(AppError::Internal(anyhow::anyhow!("no free friend code")))
 }
 
-fn person(p: q::Person) -> FriendPerson {
-    FriendPerson { user_id: p.id, username: p.username }
+fn person(p: q::Person, avatars: &HashMap<Uuid, Avatar>) -> FriendPerson {
+    let avatar = avatars.get(&p.id).copied().unwrap_or_else(|| crate::avatar::of(&serde_json::Value::Null, p.id));
+    FriendPerson { user_id: p.id, username: p.username, avatar }
 }
 
 /// Builds the page for `me`.
@@ -194,7 +199,10 @@ async fn build_page(state: &AppState, me: Uuid) -> Result<FriendsPage, AppError>
     let (_, appear_offline, allow_invites) = q::settings(&mut conn, me).await?;
     let people = q::friends(&mut conn, me).await?;
     // Status is computed only here, only for my mutual friends, and carried by no other endpoint.
-    let ids: Vec<Uuid> = people.iter().map(|p| p.id).collect();
+    let requests = q::requests(&mut conn, me).await?;
+    let blocked = q::blocked(&mut conn, me).await?;
+    let ids: Vec<Uuid> = people.iter().chain(&requests).chain(&blocked).map(|p| p.id).collect();
+    let avatars = crate::avatar::lookup(&state.pool, &ids).await?;
     let switches = q::switches_of(&mut conn, &ids).await?;
     let seats = seating(state.rooms.read().await.values().map(|h| h.summary.borrow().clone()).collect::<Vec<_>>().iter());
     let now = Instant::now();
@@ -203,7 +211,7 @@ async fn build_page(state: &AppState, me: Uuid) -> Result<FriendsPage, AppError>
         .map(|p| {
             let (appear_offline, allow) = switches.get(&p.id).copied().unwrap_or((true, false));
             let status = status_of(state.social.is_present(p.id, now), appear_offline, seats.playing.contains(&p.id));
-            Friend { can_invite: can_invite(status, allow, seats.seated.contains(&p.id)), status, person: person(p) }
+            Friend { can_invite: can_invite(status, allow, seats.seated.contains(&p.id)), status, person: person(p, &avatars) }
         })
         .collect();
     // Online first, then Playing, then Offline; the query already ordered by name.
@@ -212,8 +220,8 @@ async fn build_page(state: &AppState, me: Uuid) -> Result<FriendsPage, AppError>
         FriendStatus::Playing => 1,
         FriendStatus::Offline => 2,
     });
-    let requests = q::requests(&mut conn, me).await?.into_iter().map(person).collect();
-    let blocked = q::blocked(&mut conn, me).await?.into_iter().map(person).collect();
+    let requests = requests.into_iter().map(|p| person(p, &avatars)).collect();
+    let blocked = blocked.into_iter().map(|p| person(p, &avatars)).collect();
     Ok(FriendsPage { friends, requests, blocked, code, appear_offline, allow_invites })
 }
 
@@ -407,6 +415,14 @@ async fn settings(
     Ok(ok(build_page(&state, me).await?))
 }
 
+/// One person's avatar; the computed default if the lookup fails (an invite must not break on it).
+async fn avatar_of(state: &AppState, id: Uuid) -> Avatar {
+    match crate::avatar::lookup(&state.pool, &[id]).await {
+        Ok(m) => m.get(&id).copied().unwrap_or_else(|| crate::avatar::of(&serde_json::Value::Null, id)),
+        Err(_) => crate::avatar::of(&serde_json::Value::Null, id),
+    }
+}
+
 /// `POST /api/friends/pulse`: I am here; here are my request count and open invites.
 async fn pulse(State(state): State<AppState>, AuthUser(uid): AuthUser) -> Reply {
     let me = live_user(&state, uid).await?;
@@ -433,7 +449,7 @@ async fn pulse(State(state): State<AppState>, AuthUser(uid): AuthUser) -> Reply 
             let Some(from) = users::get_by_id(&state.pool, inv.from).await? else { continue };
             invites.push(GameInvite {
                 room_id: inv.room_id,
-                from: FriendPerson { user_id: from.id, username: from.username },
+                from: FriendPerson { user_id: from.id, username: from.username, avatar: avatar_of(&state, from.id).await },
                 expires_in_ms: inv.expires_in_ms,
             });
         }

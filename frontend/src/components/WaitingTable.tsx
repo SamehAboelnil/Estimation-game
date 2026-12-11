@@ -1,6 +1,6 @@
 import { Check, Copy } from 'lucide-react'
 import { TableShell } from './TableShell'
-import { InviteButton } from './InviteButton'
+import { RoomInviteButton } from './friends/RoomInviteButton'
 import { StartNowButton, WaitingForHost } from './StartNowButton'
 import { INVITE_TEXT } from '../config/inviteText'
 import { publicUrl } from '../config/server'
@@ -59,7 +59,7 @@ export function WaitingTable({ provisional }: WaitingTableProps) {
         )}
         <StartNowButton />
         <WaitingForHost />
-        {shareable && <InviteButton message={INVITE_TEXT.game} url={publicUrl(`/join/${storeRoom.room_id}`)} />}
+        {shareable && <RoomInviteButton roomId={storeRoom.room_id} message={INVITE_TEXT.game} url={publicUrl(`/join/${storeRoom.room_id}`)} />}
       </div>
     </TableShell>
   )

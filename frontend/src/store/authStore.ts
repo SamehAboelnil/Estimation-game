@@ -76,6 +76,20 @@ function authFailure(res: Response, serverMessage: string | undefined, fallback:
   return new Error(text && text !== 'unauthorized' ? text : fallback);
 }
 
+/** Plain sentences for the sign-in refusals the server names by code. */
+const AUTH_CODE_TEXT: Readonly<Record<string, string>> = {
+  EMAIL_TAKEN: 'An account with this email already exists. Sign in with your password.',
+  PROVIDER_UNAVAILABLE: 'This sign-in is not available yet.',
+  PROVIDER_ALREADY_LINKED: 'That account is already linked to another player.',
+  LAST_SIGN_IN_METHOD: 'This is your only way to sign in, so it cannot be removed.',
+  RATE_LIMITED: 'Too many tries. Wait a few minutes and try again.',
+};
+
+/** The sentence for a server error code, or undefined when it has none. */
+function authCodeText(code: unknown): string | undefined {
+  return typeof code === 'string' ? AUTH_CODE_TEXT[code] : undefined;
+}
+
 /** Extracts a displayable message from an unknown thrown value. */
 function errorMessage(e: unknown): string {
   if (e instanceof TypeError || (e instanceof DOMException && e.name === 'AbortError')) return NETWORK_ERROR;
@@ -224,7 +238,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         body: JSON.stringify({ provider, id_token: idToken, nickname, avatar_url: avatarUrl }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error?.message ?? 'OAuth login failed');
+      if (!res.ok) throw new Error(authCodeText(json.error?.code) ?? json.error?.message ?? 'OAuth login failed');
       get()._setTokens(json.data.tokens.access_token, json.data.tokens.refresh_token);
       set({ user: json.data.user, isLoading: false });
     } catch (e) {
@@ -437,7 +451,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
 
     const json = await res.json();
-    if (!res.ok) throw new Error(json.error?.message ?? `Request failed: ${res.status}`);
+    if (!res.ok) throw new Error(authCodeText(json.error?.code) ?? json.error?.message ?? `Request failed: ${res.status}`);
     return json as T;
   },
 }));

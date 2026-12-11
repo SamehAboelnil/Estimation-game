@@ -17,6 +17,9 @@ async fn main() {
         .init();
 
     let cfg = config::Config::from_env();
+    if std::env::var("FLY_APP_NAME").is_ok() && cfg.trusted_ip_header.is_none() {
+        tracing::warn!("TRUSTED_IP_HEADER is unset on fly.io: every client shares the proxy address, so the per-IP limits will lock everyone out together (set it to Fly-Client-IP)");
+    }
 
     let pool = db::connect(&cfg.database_url)
         .await
@@ -63,6 +66,7 @@ async fn main() {
         sameh_history,
         log,
         cfg: cfg.clone(),
+        google: std::sync::Arc::new(server::auth::oauth_verify::GoogleVerifier::new(cfg.google_client_id.clone())),
         social: Default::default(),
         metrics,
     };
@@ -72,5 +76,5 @@ async fn main() {
     let addr = SocketAddr::from(([0, 0, 0, 0], cfg.port));
     tracing::info!("Listening on {addr}");
     let listener = tokio::net::TcpListener::bind(addr).await.unwrap();
-    axum::serve(listener, app).await.unwrap();
+    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await.unwrap();
 }

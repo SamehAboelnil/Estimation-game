@@ -57,6 +57,11 @@ SLOG="$LOGS/server-$PORT.log"
 (
   cd "$ROOT/server" || exit 1
   export PORT="$PORT" REDIS_URL="redis://127.0.0.1:$REDIS_PORT" METRICS_TOKEN="$TOKEN" RUST_BACKTRACE=1 RUST_LOG="server=info,tower_http=warn"
+  # Test stack only: many test accounts come from this one computer.
+  export REGISTER_LIMIT_PER_HOUR=100000 LOGIN_LIMIT_PER_EMAIL=100000 LOGIN_LIMIT_PER_IP=100000
+  # The public Google client id the page uses (never the secret); server/.env may set its own.
+  [ -n "${GOOGLE_CLIENT_ID:-}" ] || GOOGLE_CLIENT_ID="$(sed -n 's/^VITE_GOOGLE_CLIENT_ID=//p' "$ROOT/frontend/.env.local" 2>/dev/null | tr -d '\r"' | tail -1)"
+  [ -n "$GOOGLE_CLIENT_ID" ] && export GOOGLE_CLIENT_ID
   if [ "$FAST" = 1 ]; then export ROOM_TIMINGS=fast; else unset ROOM_TIMINGS; fi
   nohup "$BIN/server.exe" >>"$SLOG" 2>&1 &
   echo $! > "$PIDS/server-$PORT.msys"

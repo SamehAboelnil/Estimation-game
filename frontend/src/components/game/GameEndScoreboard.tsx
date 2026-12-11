@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { finalRows } from '../../lib/viewSelectors'
 import type { FinalResult } from '../../types/generated/FinalResult'
 
@@ -11,6 +12,8 @@ interface GameEndScoreboardProps {
   /** Online only (D38): revealed rounds that can be verified, in order. */
   verifiable?: { round: number; void: boolean }[]
   onVerify?: (round: number) => void
+  /** Online only: something shown beside a seat's name (the Add friend button). */
+  renderAction?: (seat: number) => ReactNode
 }
 
 const RANK_STYLES: Record<number, { bg: string; border: string; accent: string; label: string }> = {
@@ -21,7 +24,7 @@ const RANK_STYLES: Record<number, { bg: string; border: string; accent: string; 
 }
 
 /** Final standings from the server's FinalResult; tied seats share a rank (D8: ordering only). */
-export function GameEndScoreboard({ result, names, mySeat, onHome, onPlayAgain, verifiable, onVerify }: GameEndScoreboardProps) {
+export function GameEndScoreboard({ result, names, mySeat, onHome, onPlayAgain, verifiable, onVerify, renderAction }: GameEndScoreboardProps) {
   const rows = finalRows(result, names, mySeat)
   return (
     <div data-testid="game-end-scoreboard" className="w-full h-full flex items-center justify-center" style={{ background: '#0d0d0d' }}>
@@ -42,6 +45,7 @@ export function GameEndScoreboard({ result, names, mySeat, onHome, onPlayAgain, 
                     {r.name || `Player ${r.seat + 1}`} {r.isMe && <span style={{ fontSize: 10, color: '#a1a1aa' }}>(You)</span>}
                   </span>
                 </div>
+                {!r.isMe && renderAction?.(r.seat)}
                 <span style={{ color: s.accent, fontSize: 18, fontFamily: "'Cinzel', serif" }}>{r.score}</span>
               </div>
             )

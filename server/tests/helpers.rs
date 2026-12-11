@@ -15,6 +15,8 @@ use tokio_tungstenite::{
 };
 use uuid::Uuid;
 
+use jsonwebtoken::{encode, Algorithm, DecodingKey, EncodingKey, Header};
+use server::auth::oauth_verify::GoogleVerifier;
 use server::{config::Config, create_app, room::{log::spawn_log_writer, recorder::spawn_recorder, RoomTimings}, state::AppState};
 use sqlx::Row;
 
@@ -150,24 +152,24 @@ impl TestApp {
         metrics: Option<metrics_exporter_prometheus::PrometheusHandle>,
         metrics_token: Option<String>,
     ) -> Self {
+        Self::spawn_tuned(timings, metrics, metrics_token, |_| {}).await
+    }
+
+    /// Like `spawn_full`, with a hook to change the config (limits, trusted IP header) before start.
+    pub async fn spawn_tuned(
+        timings: RoomTimings,
+        metrics: Option<metrics_exporter_prometheus::PrometheusHandle>,
+        metrics_token: Option<String>,
+        tune: impl FnOnce(&mut Config),
+    ) -> Self {
         let db = test_pool().await;
 
         let redis_url = test_redis_url();
-        let redis = redis::Client::open(redis_url.as_str()).expect("Invalid Redis URL");
-        let log = spawn_log_writer(redis.clone());
 
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
 
-        let state = AppState {
-            pool: db.clone(),
-            redis,
-            rooms: Default::default(),
-            timings,
-            recorder: spawn_recorder(db.clone()),
-            sameh_history: None,
-            log,
-            cfg: Config {
+        let mut cfg = Config {
                 database_url: test_database_url(),
                 redis_url,
                 jwt_secret: TEST_JWT_SECRET.into(),
@@ -178,13 +180,36 @@ impl TestApp {
                 port,
                 metrics_token,
                 sameh_history_file: None,
-            },
+                google_client_id: Some(TEST_GOOGLE_AUD.into()),
+                trusted_ip_header: None,
+                // Soak and e2e register many accounts from one address: limits off by default.
+                register_limit_per_hour: 1_000_000,
+                login_limit_per_email: 1_000_000,
+                login_limit_per_ip: 1_000_000,
+            };
+        tune(&mut cfg);
+        let redis = redis::Client::open(cfg.redis_url.as_str()).expect("Invalid Redis URL");
+        let log = spawn_log_writer(redis.clone());
+        let google = std::sync::Arc::new(GoogleVerifier::with_static_keys(
+            cfg.google_client_id.clone(),
+            vec![(TEST_KID.into(), DecodingKey::from_rsa_pem(GOOD_PUB.as_bytes()).expect("test key"))],
+        ));
+        let state = AppState {
+            pool: db.clone(),
+            redis,
+            rooms: Default::default(),
+            timings,
+            recorder: spawn_recorder(db.clone()),
+            sameh_history: None,
+            log,
+            cfg,
+            google,
             social: Default::default(),
             metrics,
         };
 
         tokio::spawn(async move {
-            axum::serve(listener, create_app(state).into_make_service())
+            axum::serve(listener, create_app(state).into_make_service_with_connect_info::<std::net::SocketAddr>())
                 .await
                 .unwrap();
         });
@@ -376,4 +401,49 @@ pub async fn register_beta_user(app: &TestApp, name: &str) -> (String, String) {
     let (id, token) = register_user(app, name).await;
     set_beta(&app.db, &id).await;
     (id, token)
+}
+
+// ── Google test tokens ────────────────────────────────────────────────────────
+
+/// Audience the test server accepts.
+pub const TEST_GOOGLE_AUD: &str = "test-client.apps.googleusercontent.com";
+/// Key id of the test key the server trusts.
+pub const TEST_KID: &str = "test-key-1";
+/// Public half of the key the server trusts.
+pub const GOOD_PUB: &str = include_str!("fixtures/oauth_test_good.pub.pem");
+const GOOD_PRIV: &str = include_str!("fixtures/oauth_test_good.pem");
+const OTHER_PRIV: &str = include_str!("fixtures/oauth_test_other.pem");
+
+/// What a minted Google token should look like.
+pub struct GoogleToken<'a> {
+    pub sub: &'a str,
+    pub aud: &'a str,
+    pub exp_offset_secs: i64,
+    /// Sign with a key the server does not trust.
+    pub wrong_key: bool,
+    pub email: Option<&'a str>,
+    pub email_verified: bool,
+    pub name: Option<&'a str>,
+}
+
+impl<'a> GoogleToken<'a> {
+    /// A valid token for `sub`.
+    pub fn valid(sub: &'a str) -> Self {
+        Self { sub, aud: TEST_GOOGLE_AUD, exp_offset_secs: 600, wrong_key: false, email: None, email_verified: true, name: None }
+    }
+
+    /// Signs the token (RS256).
+    pub fn sign(&self) -> String {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
+        let mut h = Header::new(Algorithm::RS256);
+        h.kid = Some(TEST_KID.into());
+        let mut claims = json!({
+            "sub": self.sub, "aud": self.aud, "iss": "https://accounts.google.com",
+            "exp": now + self.exp_offset_secs, "email_verified": self.email_verified,
+        });
+        if let Some(e) = self.email { claims["email"] = json!(e); }
+        if let Some(n) = self.name { claims["name"] = json!(n); }
+        let pem = if self.wrong_key { OTHER_PRIV } else { GOOD_PRIV };
+        encode(&h, &claims, &EncodingKey::from_rsa_pem(pem.as_bytes()).expect("test key")).expect("sign")
+    }
 }

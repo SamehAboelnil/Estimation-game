@@ -18,7 +18,7 @@ vi.mock('react-router-dom', async () => {
 const page = (over: Partial<FriendsPage> = {}): FriendsPage => ({
   friends: [], requests: [], blocked: [], code: 'ABCD2345', appear_offline: false, allow_invites: true, ...over,
 })
-const person = (n: string) => ({ user_id: `id-${n}`, username: n })
+const person = (n: string) => ({ user_id: `id-${n}`, username: n, avatar: { face: 1, color: 2 } })
 
 function wrap(ui: React.ReactElement, path = '/') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })

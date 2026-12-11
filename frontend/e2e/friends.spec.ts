@@ -154,3 +154,36 @@ for (const vp of [PHONE, DESKTOP]) {
     await b.ctx.close()
   })
 }
+
+test('friends: invite from the waiting room (375px)', async ({ browser }, info) => {
+  test.setTimeout(180_000)
+  const a = await newPlayer(browser, PHONE)
+  const b = await newPlayer(browser, PHONE)
+  expect((await rest(a, 'POST', '/api/friends/requests', { username: b.name })).status).toBe(200)
+  const aId = ((await rest(b, 'GET', '/api/friends')).json.data?.requests as { user_id: string }[])[0].user_id
+  await rest(b, 'POST', `/api/friends/${aId}`, { action: 'Accept' })
+  await a.page.goto('/') // A is on Home: online
+  await expect(a.page.getByText('New Game')).toBeVisible()
+
+  // B opens a public table and taps Invite: A is listed.
+  const roomId = (await rest(b, 'POST', '/api/rooms', { is_private: true, turn_seconds: 10 })).json.data?.room_id as string
+  await b.page.goto(`/join/${roomId}`) // re-entry to my own table
+  await expect(b.page.getByTestId('waiting-table')).toBeVisible({ timeout: 20_000 })
+  await b.page.getByTestId('invite-button').click()
+  await expect(b.page.getByTestId('invite-friend-row')).toContainText(a.name, { timeout: 20_000 })
+  await shot(b.page, info, 'b-invite-friends-375')
+  await b.page.getByTestId('invite-friend').click()
+  await expect(b.page.getByTestId('invite-friend')).toHaveText('Invited')
+
+  // A: banner within a pulse, Join seats A at B's table.
+  await a.page.reload()
+  await expect(a.page.getByTestId('invite-text')).toHaveText(`${b.name} invites you`, { timeout: 20_000 })
+  await a.page.getByTestId('invite-join').click()
+  await expect(a.page).toHaveURL(/\/game/, { timeout: 20_000 })
+  await expect.poll(async () => {
+    const f = (await rest(b, 'GET', '/api/friends')).json.data as { friends: { can_invite: boolean }[] }
+    return f.friends[0].can_invite
+  }).toBe(false)
+  await a.ctx.close()
+  await b.ctx.close()
+})

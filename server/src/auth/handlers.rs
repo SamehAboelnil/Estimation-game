@@ -1,21 +1,24 @@
-use axum::{extract::State, Json};
-use base64::Engine as _;
+use axum::{extract::{ConnectInfo, State}, http::HeaderMap, Json};
+use std::net::SocketAddr;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use uuid::Uuid;
 use crate::{auth::AuthUser, error::AppError, state::AppState};
 
-// ── JWT helpers ───────────────────────────────────────────────────────────────
+// ── Rate limits ────────────────────────────────────────────────────────────────
 
-/// Decode the payload section of a JWT (without signature verification) and
-/// return the parsed JSON claims.  Returns `None` if the token is malformed.
-fn decode_jwt_payload(token: &str) -> Option<Value> {
-    let payload_b64 = token.split('.').nth(1)?;
-    // base64url (no padding) → bytes
-    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
-        .decode(payload_b64)
-        .ok()?;
-    serde_json::from_slice(&bytes).ok()
+/// The client address for rate limiting: the header named by `TRUSTED_IP_HEADER` when set
+/// (last comma-separated entry, the one a trusted proxy appends), else the socket address.
+/// The header is only read when the operator names it, so a client cannot pick its own bucket by default.
+fn client_ip(state: &AppState, headers: &HeaderMap, peer: Option<SocketAddr>) -> String {
+    if let Some(name) = state.cfg.trusted_ip_header.as_deref() {
+        if let Some(v) = headers.get(name).and_then(|v| v.to_str().ok()) {
+            if let Some(last) = v.rsplit(',').next().map(str::trim).filter(|s| !s.is_empty()) {
+                return last.chars().take(64).collect();
+            }
+        }
+    }
+    peer.map(|p| p.ip().to_string()).unwrap_or_else(|| "unknown".into())
 }
 
 
@@ -245,16 +248,57 @@ async fn build_user_payload(pool: &sqlx::PgPool, user_id: Uuid) -> Result<UserPa
 
 // ── Handlers ──────────────────────────────────────────────────────────────────
 
+/// Hashes a password (bcrypt cost 12) off the async worker threads.
+async fn hash_password(password: String) -> Result<String, AppError> {
+    tokio::task::spawn_blocking(move || bcrypt::hash(password, 12))
+        .await
+        .map_err(|e| AppError::Internal(anyhow::anyhow!("bcrypt join: {e}")))?
+        .map_err(|e| AppError::Internal(anyhow::anyhow!("bcrypt: {e}")))
+}
+
+/// Checks a password off the async worker threads. A Google-only account has an empty hash:
+/// that is a wrong password (false), never an error.
+async fn verify_password(password: String, hash: String) -> Result<bool, AppError> {
+    if hash.is_empty() {
+        return Ok(false);
+    }
+    tokio::task::spawn_blocking(move || bcrypt::verify(password, &hash))
+        .await
+        .map_err(|e| AppError::Internal(anyhow::anyhow!("bcrypt join: {e}")))?
+        .map_err(|e| AppError::Internal(anyhow::anyhow!("bcrypt: {e}")))
+}
+
+/// Checks the provider name and verifies the ID token. Fails closed: Apple, a missing client id,
+/// and every bad token are refused.
+async fn verify_provider(
+    state: &AppState,
+    provider: &str,
+    id_token: &str,
+) -> Result<crate::auth::oauth_verify::GoogleIdentity, AppError> {
+    use crate::auth::oauth_verify::VerifyError;
+    match provider {
+        "google" => state.google.verify(id_token).await.map_err(|e| match e {
+            VerifyError::NotConfigured => AppError::BadRequestCode("PROVIDER_UNAVAILABLE"),
+            VerifyError::Invalid | VerifyError::KeysUnavailable => AppError::Unauthorized,
+        }),
+        "apple" => Err(AppError::BadRequestCode("PROVIDER_UNAVAILABLE")),
+        _ => Err(AppError::BadRequest("Unsupported OAuth provider".into())),
+    }
+}
+
 /// `POST /auth/register` — creates a new user account and returns tokens + user.
 pub async fn register(
     State(state): State<AppState>,
+    headers: HeaderMap,
+    peer: Option<ConnectInfo<SocketAddr>>,
     Json(body): Json<RegisterBody>,
 ) -> Result<Json<Value>, AppError> {
+    let ip = client_ip(&state, &headers, peer.map(|c| c.0));
+    crate::ratelimit::check_closed(&state.redis, &format!("register:ip:{ip}"), state.cfg.register_limit_per_hour, 3600).await?;
     if super::is_reserved_username(&body.username) {
         return Err(AppError::BadRequestCode("RESERVED_NAME"));
     }
-    let hash = bcrypt::hash(&body.password, 12)
-        .map_err(|e| AppError::Internal(anyhow::anyhow!("bcrypt: {e}")))?;
+    let hash = hash_password(body.password.clone()).await?;
 
     let id: Uuid = sqlx::query_scalar!(
         "INSERT INTO users (username, email, password_hash, avatar_url)
@@ -281,32 +325,53 @@ pub async fn register(
     Ok(Json(json!({ "data": { "tokens": tokens, "user": user }, "error": null })))
 }
 
+/// A real bcrypt hash that matches nothing, so unknown, deleted and Google-only accounts cost the
+/// same time as a wrong password.
+async fn dummy_hash() -> Result<String, AppError> {
+    static DUMMY: tokio::sync::OnceCell<String> = tokio::sync::OnceCell::const_new();
+    DUMMY
+        .get_or_try_init(|| hash_password(Uuid::new_v4().to_string()))
+        .await
+        .cloned()
+}
+
 /// `POST /auth/login` — verifies credentials and returns tokens + user.
+///
+/// Limits: per-IP on every attempt; per email+IP on wrong passwords only, so a stranger on another
+/// address cannot lock a player out and good logins are never counted.
 pub async fn login(
     State(state): State<AppState>,
+    headers: HeaderMap,
+    peer: Option<ConnectInfo<SocketAddr>>,
     Json(body): Json<LoginBody>,
 ) -> Result<Json<Value>, AppError> {
-    let user = crate::db::users::get_by_email(&state.pool, &body.email)
-        .await?
-        .ok_or(AppError::Unauthorized)?;
+    let ip = client_ip(&state, &headers, peer.map(|c| c.0));
+    crate::ratelimit::check_closed(&state.redis, &format!("login:ip:{ip}"), state.cfg.login_limit_per_ip, 900).await?;
+    let email_key: String = body.email.trim().to_lowercase().chars().take(254).collect();
+    let fail_key = format!("login:fail:{ip}:{email_key}");
+    crate::ratelimit::peek_closed(&state.redis, &fail_key, state.cfg.login_limit_per_email).await?;
 
-    // Reject soft-deleted accounts.
-    let deleted: Option<chrono::DateTime<chrono::Utc>> = sqlx::query_scalar!(
-        "SELECT deleted_at FROM users WHERE id = $1",
-        user.id
-    )
-    .fetch_one(&state.pool)
-    .await
-    .map_err(AppError::Db)?;
-    if deleted.is_some() {
+    let user = crate::db::users::get_by_email(&state.pool, &body.email).await?;
+    let usable = match user {
+        Some(u) => {
+            let deleted: Option<chrono::DateTime<chrono::Utc>> =
+                sqlx::query_scalar!("SELECT deleted_at FROM users WHERE id = $1", u.id)
+                    .fetch_one(&state.pool)
+                    .await
+                    .map_err(AppError::Db)?;
+            (deleted.is_none() && !u.password_hash.is_empty()).then_some(u)
+        }
+        None => None,
+    };
+    let hash = match &usable {
+        Some(u) => u.password_hash.clone(),
+        None => dummy_hash().await?,
+    };
+    let valid = verify_password(body.password.clone(), hash).await?;
+    let Some(user) = usable.filter(|_| valid) else {
+        crate::ratelimit::check_closed(&state.redis, &fail_key, state.cfg.login_limit_per_email, 900).await?;
         return Err(AppError::Unauthorized);
-    }
-
-    let valid = bcrypt::verify(&body.password, &user.password_hash)
-        .map_err(|e| AppError::Internal(anyhow::anyhow!("bcrypt verify: {e}")))?;
-    if !valid {
-        return Err(AppError::Unauthorized);
-    }
+    };
 
     let tokens = issue_tokens(&state, user.id).await?;
     let payload = build_user_payload(&state.pool, user.id).await?;
@@ -399,14 +464,12 @@ pub async fn change_password(
     .map_err(AppError::Db)?
     .ok_or(AppError::Unauthorized)?;
 
-    let valid = bcrypt::verify(&body.current_password, &row.password_hash)
-        .map_err(|e| AppError::Internal(anyhow::anyhow!("bcrypt: {e}")))?;
+    let valid = verify_password(body.current_password.clone(), row.password_hash.clone()).await?;
     if !valid {
         return Err(AppError::BadRequest("Current password is incorrect".into()));
     }
 
-    let new_hash = bcrypt::hash(&body.new_password, 12)
-        .map_err(|e| AppError::Internal(anyhow::anyhow!("bcrypt: {e}")))?;
+    let new_hash = hash_password(body.new_password.clone()).await?;
 
     sqlx::query!(
         "UPDATE users SET password_hash = $2 WHERE id = $1",
@@ -465,30 +528,24 @@ pub async fn me(
 
 /// `POST /auth/oauth` — sign-in or sign-up via Google / Apple ID token.
 ///
-/// Decodes the JWT payload to extract the stable `sub` (subject) claim, which
-/// is used as the durable `provider_id`.  Signature verification is skipped for
-/// now; a production deployment should verify against the provider's JWKS.
+/// The ID token is verified (RS256 against Google's cached keys, issuer, audience =
+/// `GOOGLE_CLIENT_ID`, expiry) and its `sub` is the durable `provider_id`. Apple is refused
+/// until it is set up; with no client id configured Google is refused too. No raw-token fallback.
 pub async fn oauth(
     State(state): State<AppState>,
+    headers: HeaderMap,
+    peer: Option<ConnectInfo<SocketAddr>>,
     Json(body): Json<OAuthBody>,
 ) -> Result<Json<Value>, AppError> {
-    if body.provider != "google" && body.provider != "apple" {
-        return Err(AppError::BadRequest("Unsupported OAuth provider".into()));
-    }
-
-    // Extract the stable `sub` claim from the JWT.  Fall back to the raw token
-    // only if the token is not a valid JWT (e.g. in test scenarios).
-    let claims = decode_jwt_payload(&body.id_token);
-    let provider_id = claims
-        .as_ref()
-        .and_then(|c| c["sub"].as_str())
-        .unwrap_or(body.id_token.as_str())
-        .to_string();
-
-    // Extract display info from the JWT claims (used for new-user registration).
-    let jwt_name    = claims.as_ref().and_then(|c| c["name"].as_str()).map(|s| s.to_string());
-    let jwt_email   = claims.as_ref().and_then(|c| c["email"].as_str()).map(|s| s.to_string());
-    let jwt_picture = claims.as_ref().and_then(|c| c["picture"].as_str()).map(|s| s.to_string());
+    // Same door as login/register: per-IP limit on every call (fail closed), and the register
+    // limit again below when the call creates an account.
+    let ip = client_ip(&state, &headers, peer.map(|c| c.0));
+    crate::ratelimit::check_closed(&state.redis, &format!("login:ip:{ip}"), state.cfg.login_limit_per_ip, 900).await?;
+    let ident = verify_provider(&state, &body.provider, &body.id_token).await?;
+    let provider_id = ident.sub.clone();
+    let jwt_name = ident.name;
+    let jwt_email = ident.email;
+    let jwt_picture = ident.picture;
 
     // Look up existing link.
     let existing_user_id: Option<Uuid> = sqlx::query_scalar!(
@@ -501,8 +558,18 @@ pub async fn oauth(
     .map_err(AppError::Db)?;
 
     let user_id = if let Some(uid) = existing_user_id {
+        // A deleted or purged account must not sign back in (same rule as login).
+        let live: Option<bool> = sqlx::query_scalar("SELECT deleted_at IS NULL FROM users WHERE id = $1")
+            .bind(uid)
+            .fetch_optional(&state.pool)
+            .await
+            .map_err(AppError::Db)?;
+        if live != Some(true) {
+            return Err(AppError::Unauthorized);
+        }
         uid
     } else {
+        crate::ratelimit::check_closed(&state.redis, &format!("register:ip:{ip}"), state.cfg.register_limit_per_hour, 3600).await?;
         // Create a new user inside a transaction so both INSERTs are atomic.
         // Prefer the name from the JWT, then the body field, then "Player".
         let raw_nickname = jwt_name
@@ -547,7 +614,13 @@ pub async fn oauth(
         )
         .fetch_one(&mut *tx)
         .await
-        .map_err(AppError::Db)?;
+        .map_err(|e| match &e {
+            // A taken email is a refusal, never a link to that account (AD62 c).
+            sqlx::Error::Database(db) if db.constraint() == Some("users_email_key") => {
+                AppError::Conflict("EMAIL_TAKEN".into())
+            }
+            _ => AppError::Db(e),
+        })?;
 
         sqlx::query!(
             "INSERT INTO user_oauth_providers (user_id, provider, provider_id)
@@ -575,20 +648,33 @@ pub async fn link_provider(
     AuthUser(user_id): AuthUser,
     Json(body): Json<LinkProviderBody>,
 ) -> Result<Json<Value>, AppError> {
-    if body.provider != "google" && body.provider != "apple" {
-        return Err(AppError::BadRequest("Unsupported OAuth provider".into()));
-    }
+    let ident = verify_provider(&state, &body.provider, &body.id_token).await?;
 
-    sqlx::query!(
+    let inserted = sqlx::query(
         "INSERT INTO user_oauth_providers (user_id, provider, provider_id)
          VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
-        user_id,
-        body.provider,
-        body.id_token
     )
+    .bind(user_id)
+    .bind(&body.provider)
+    .bind(&ident.sub)
     .execute(&state.pool)
     .await
-    .map_err(AppError::Db)?;
+    .map_err(AppError::Db)?
+    .rows_affected();
+    if inserted == 0 {
+        // Already stored: fine when it is this player's own link, a refusal when it is someone else's.
+        let owner: Option<Uuid> = sqlx::query_scalar(
+            "SELECT user_id FROM user_oauth_providers WHERE provider = $1 AND provider_id = $2",
+        )
+        .bind(&body.provider)
+        .bind(&ident.sub)
+        .fetch_optional(&state.pool)
+        .await
+        .map_err(AppError::Db)?;
+        if owner != Some(user_id) {
+            return Err(AppError::Conflict("PROVIDER_ALREADY_LINKED".into()));
+        }
+    }
 
     let payload = build_user_payload(&state.pool, user_id).await?;
     Ok(Json(json!({ "data": payload, "error": null })))
@@ -600,6 +686,25 @@ pub async fn unlink_provider(
     AuthUser(user_id): AuthUser,
     Json(body): Json<LinkProviderBody>,
 ) -> Result<Json<Value>, AppError> {
+    // A Google-only account (no password) must keep its only way in.
+    let hash: Option<String> = sqlx::query_scalar("SELECT password_hash FROM users WHERE id = $1")
+        .bind(user_id)
+        .fetch_optional(&state.pool)
+        .await
+        .map_err(AppError::Db)?;
+    if hash.as_deref() == Some("") {
+        let others: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM user_oauth_providers WHERE user_id = $1 AND provider <> $2",
+        )
+        .bind(user_id)
+        .bind(&body.provider)
+        .fetch_one(&state.pool)
+        .await
+        .map_err(AppError::Db)?;
+        if others == 0 {
+            return Err(AppError::Conflict("LAST_SIGN_IN_METHOD".into()));
+        }
+    }
     sqlx::query!(
         "DELETE FROM user_oauth_providers WHERE user_id = $1 AND provider = $2",
         user_id,

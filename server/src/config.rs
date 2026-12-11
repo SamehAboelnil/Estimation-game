@@ -19,6 +19,16 @@ pub struct Config {
     pub metrics_token: Option<String>,
     /// File that receives SamehTheBot's online game records (`SAMEH_HISTORY_FILE`); unset = off.
     pub sameh_history_file: Option<String>,
+    /// Google OAuth client id (`GOOGLE_CLIENT_ID`); unset = Google sign-in refused.
+    pub google_client_id: Option<String>,
+    /// Header carrying the real client IP behind a trusted proxy (`TRUSTED_IP_HEADER`); unset = socket address.
+    pub trusted_ip_header: Option<String>,
+    /// Registrations per IP per hour (`REGISTER_LIMIT_PER_HOUR`, default 10).
+    pub register_limit_per_hour: u32,
+    /// Logins per email per 15 min (`LOGIN_LIMIT_PER_EMAIL`, default 10).
+    pub login_limit_per_email: u32,
+    /// Logins per IP per 15 min (`LOGIN_LIMIT_PER_IP`, default 60).
+    pub login_limit_per_ip: u32,
 }
 
 impl Config {
@@ -42,8 +52,18 @@ impl Config {
                 .expect("PORT must be a number"),
             metrics_token: env::var("METRICS_TOKEN").ok().filter(|t| !t.is_empty()),
             sameh_history_file: env::var("SAMEH_HISTORY_FILE").ok().filter(|p| !p.is_empty()),
+            google_client_id: env::var("GOOGLE_CLIENT_ID").ok().filter(|v| !v.trim().is_empty()),
+            trusted_ip_header: env::var("TRUSTED_IP_HEADER").ok().filter(|v| !v.trim().is_empty()),
+            register_limit_per_hour: env_u32("REGISTER_LIMIT_PER_HOUR", 10),
+            login_limit_per_email: env_u32("LOGIN_LIMIT_PER_EMAIL", 10),
+            login_limit_per_ip: env_u32("LOGIN_LIMIT_PER_IP", 60),
         }
     }
+}
+
+/// Reads a number from the environment; a missing or bad value uses `default`.
+fn env_u32(key: &str, default: u32) -> u32 {
+    env::var(key).ok().and_then(|v| v.trim().parse().ok()).unwrap_or(default)
 }
 
 fn required(key: &str) -> String {
@@ -65,6 +85,11 @@ impl Config {
             port: 8080,
             metrics_token: None,
             sameh_history_file: None,
+            google_client_id: None,
+            trusted_ip_header: None,
+            register_limit_per_hour: 10,
+            login_limit_per_email: 10,
+            login_limit_per_ip: 60,
         }
     }
 }

@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { FRIENDS_TEXT, STATUS_COLOR, STATUS_TEXT } from '../../config/friendsText'
-import { avatarUrl, defaultAvatarFor } from '../../lib/avatars'
+import { avatarUrl } from '../../lib/avatars'
 import { useCopy } from '../../lib/clipboard'
 import { friendsApi } from '../../lib/friendsApi'
 import { publicUrl } from '../../config/server'
@@ -19,9 +19,9 @@ const REFRESH_MS = 15_000
 const ROW_STYLE = { minHeight: 56, background: '#1a1a1a', border: '1px solid #2a2a2a' } as const
 const SMALL_BTN = 'px-3 rounded-lg shrink-0'
 
-/** The picture of a person: the id-based default until the server sends avatars. */
-function Face({ id }: { id: string }) {
-  return <img src={avatarUrl(defaultAvatarFor(id))} alt="" width={40} height={40} className="rounded-full shrink-0" style={{ width: 40, height: 40 }} />
+/** The picture of a person, from the avatar the server sends. */
+function Face({ person }: { person: FriendPerson }) {
+  return <img src={avatarUrl(person.avatar)} alt="" width={40} height={40} className="rounded-full shrink-0" style={{ width: 40, height: 40 }} />
 }
 
 function SectionTitle({ children }: { children: string }) {
@@ -140,7 +140,7 @@ export default function FriendsScreen() {
             <SectionTitle>{FRIENDS_TEXT.requests}</SectionTitle>
             {d.requests.map((p) => (
               <div key={p.user_id} data-testid="request-row" className="flex items-center gap-3 rounded-xl px-3" style={ROW_STYLE}>
-                <Face id={p.user_id} />
+                <Face person={p} />
                 <span className="flex-1 min-w-0 truncate" style={{ fontSize: 16 }}>{p.username}</span>
                 <button data-testid="accept" disabled={act.isPending} onClick={() => act.mutate({ id: p.user_id, action: 'Accept' })} className={SMALL_BTN} style={{ minHeight: 44, background: '#22c55e', color: '#fff', fontWeight: 600 }}>{FRIENDS_TEXT.accept}</button>
                 <button data-testid="decline" disabled={act.isPending} onClick={() => act.mutate({ id: p.user_id, action: 'Decline' })} className={SMALL_BTN} style={{ minHeight: 44, background: '#222', border: '1px solid #333' }}>{FRIENDS_TEXT.decline}</button>
@@ -155,7 +155,7 @@ export default function FriendsScreen() {
           {d.friends.map((f) => (
             <div key={f.person.user_id} className="flex flex-col gap-1">
               <div data-testid="friend-row" className="flex items-center gap-3 rounded-xl px-3" style={ROW_STYLE}>
-                <Face id={f.person.user_id} />
+                <Face person={f.person} />
                 <div className="flex-1 min-w-0">
                   <p className="truncate" style={{ fontSize: 16 }}>{f.person.username}</p>
                   <p data-testid="friend-status" className="flex items-center gap-1" style={{ fontSize: 12, color: '#a1a1aa' }}>
@@ -208,7 +208,7 @@ export default function FriendsScreen() {
             <SectionTitle>{FRIENDS_TEXT.blocked}</SectionTitle>
             {d.blocked.map((p) => (
               <div key={p.user_id} data-testid="blocked-row" className="flex items-center gap-3 rounded-xl px-3" style={ROW_STYLE}>
-                <Face id={p.user_id} />
+                <Face person={p} />
                 <span className="flex-1 min-w-0 truncate" style={{ fontSize: 16 }}>{p.username}</span>
                 <button data-testid="unblock" disabled={act.isPending} onClick={() => act.mutate({ id: p.user_id, action: 'Unblock' })} className={SMALL_BTN} style={{ minHeight: 44, background: '#222', border: '1px solid #333' }}>{FRIENDS_TEXT.unblock}</button>
               </div>

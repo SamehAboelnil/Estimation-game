@@ -66,32 +66,32 @@ pub async fn purchase(
         )
     })?;
 
-    // Atomically deduct coins and insert into inventory if enough balance.
-    let updated = sqlx::query!(
-        r#"WITH deducted AS (
-               UPDATE users SET coins = coins - $2
-               WHERE id = $1 AND coins >= $2
-               RETURNING id
-           )
-           INSERT INTO user_inventory (user_id, item_id)
-           SELECT id, $3 FROM deducted
-           ON CONFLICT DO NOTHING
-           RETURNING user_id"#,
-        user_id,
-        price,
-        body.item_id,
+    // One transaction: take the inventory row first (a repeat buy inserts nothing and costs
+    // nothing; a concurrent buy waits on the unique key), then deduct only if it was inserted.
+    let mut tx = state.pool.begin().await?;
+    let inserted = sqlx::query(
+        "INSERT INTO user_inventory (user_id, item_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
     )
-    .fetch_optional(&state.pool)
-    .await?;
-
-    if updated.is_none() {
-        return Err(AppError::BadRequest("Not enough coins or item already owned".into()));
+    .bind(user_id)
+    .bind(body.item_id)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    if inserted == 0 {
+        return Err(AppError::BadRequest("Item already owned".into()));
     }
-
-    // Return updated coin balance.
-    let coins: i32 = sqlx::query_scalar!("SELECT coins FROM users WHERE id = $1", user_id)
-        .fetch_one(&state.pool)
-        .await?;
+    let coins: Option<i32> = sqlx::query_scalar(
+        "UPDATE users SET coins = coins - $2 WHERE id = $1 AND coins >= $2 RETURNING coins",
+    )
+    .bind(user_id)
+    .bind(price)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(coins) = coins else {
+        // Dropping the transaction rolls the inventory row back.
+        return Err(AppError::BadRequest("Not enough coins".into()));
+    };
+    tx.commit().await?;
 
     Ok(Json(json!({
         "data": { "item_id": body.item_id, "item_name": item.name, "coins_remaining": coins },

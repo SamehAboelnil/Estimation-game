@@ -47,6 +47,11 @@ export const FRIENDS_TEXT = {
   notNow: 'Not now',
   joining: 'Joining...',
   tableClosed: 'This table is no longer open',
+  inviteFriends: 'Friends online',
+  inviteSend: 'Invite',
+  invited: 'Invited',
+  addFriend: 'Add friend',
+  requestSent: 'Request sent',
   signInNote: 'Sign in to add friends',
 } as const
 

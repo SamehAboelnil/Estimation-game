@@ -320,3 +320,17 @@ async fn a_player_seated_at_any_live_table_gets_no_invites() {
     assert!(invite_rooms(&pulse(&app, &b).await).is_empty(), "seated at {other}: no invites");
     cleanup(&app).await;
 }
+
+#[tokio::test]
+async fn people_on_the_friends_page_carry_their_avatar() {
+    let app = TestApp::spawn().await;
+    let (a, b, c) = (who(&app).await, who(&app).await, who(&app).await);
+    sqlx::query("UPDATE users SET avatar_config = '{\"face\":7,\"color\":3}'::jsonb WHERE id = $1").bind(b.id).execute(&app.db).await.unwrap();
+    befriend(&app, &a, &b).await;
+    fr(&app, &c, Method::POST, "/requests", Some(json!({ "username": a.name }))).await;
+    let p = page(&app, &a).await;
+    assert_eq!(p["friends"][0]["person"]["avatar"], json!({ "face": 7, "color": 3 }));
+    let d = &p["requests"][0]["avatar"];
+    assert!(d["face"].as_u64().unwrap() < 24 && d["color"].as_u64().unwrap() < 12, "default avatar in range: {d}");
+    cleanup(&app).await;
+}

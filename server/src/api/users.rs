@@ -26,7 +26,6 @@ pub async fn get_user(
             "username":     row.username,
             "xp":           row.xp,
             "level":        row.level,
-            "coins":        row.coins,
             "avatar":      crate::avatar::of(&row.avatar_config, row.id),
             // Same object under the old key, so clients that still read it keep working.
             "avatar_config": crate::avatar::of(&row.avatar_config, row.id),

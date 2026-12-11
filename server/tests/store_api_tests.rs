@@ -229,6 +229,23 @@ async fn purchase_already_owned_item_returns_400() {
         400,
         "purchasing an already-owned item should return 400"
     );
+    // The failed repeat buy must not take coins: 500 - 100 = 400.
+    let me: Value = app.http.get(format!("{}/auth/me", app.address)).bearer_auth(&token).send().await.unwrap().json().await.unwrap();
+    assert_eq!(me["data"]["coins"].as_i64(), Some(400));
+}
+
+#[tokio::test]
+async fn overlapping_buys_of_one_item_charge_once() {
+    let app = TestApp::spawn().await;
+    let item_id = insert_test_store_item(&app, &format!("race_deck_{}", &Uuid::new_v4().to_string()[..8]), 100).await;
+    let (_uid, token) = register_user(&app, "purchase_race").await;
+    let buy = || app.http.post(format!("{}/api/store/purchase", app.address)).bearer_auth(&token).json(&json!({ "item_id": item_id })).send();
+    let (a, b, c) = tokio::join!(buy(), buy(), buy());
+    let mut codes = vec![a.unwrap().status().as_u16(), b.unwrap().status().as_u16(), c.unwrap().status().as_u16()];
+    codes.sort();
+    assert_eq!(codes, vec![200, 400, 400]);
+    let me: Value = app.http.get(format!("{}/auth/me", app.address)).bearer_auth(&token).send().await.unwrap().json().await.unwrap();
+    assert_eq!(me["data"]["coins"].as_i64(), Some(400));
 }
 
 // ── Avatar items are not for sale (PLAY2 P2.2) ───────────────────────────────

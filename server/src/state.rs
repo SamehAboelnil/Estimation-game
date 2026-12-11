@@ -20,6 +20,8 @@ pub struct AppState {
     /// Action log writer handed to every spawned room.
     pub log: LogSender,
     pub cfg: Config,
+    /// Google ID-token verifier (cached keys).
+    pub google: std::sync::Arc<crate::auth::oauth_verify::GoogleVerifier>,
     /// Presence and game invites (FRIENDS1).
     pub social: std::sync::Arc<crate::social::Social>,
     /// Prometheus handle; `None` when no recorder is installed.
@@ -48,6 +50,7 @@ impl AppState {
             recorder,
             sameh_history: None,
             log,
+            google: std::sync::Arc::new(crate::auth::oauth_verify::GoogleVerifier::new(cfg.google_client_id.clone())),
             cfg,
             social: Default::default(),
             metrics: None,

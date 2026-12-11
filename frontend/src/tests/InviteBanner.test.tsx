@@ -16,7 +16,7 @@ vi.mock('react-router-dom', async () => {
 
 const pulse = (rooms: string[] = ['room-1']): FriendsPulse => ({
   requests: 0,
-  invites: rooms.map((r) => ({ room_id: r, from: { user_id: 'u-layla', username: 'Layla' }, expires_in_ms: 290_000 })),
+  invites: rooms.map((r) => ({ room_id: r, from: { user_id: 'u-layla', username: 'Layla', avatar: { face: 1, color: 2 } }, expires_in_ms: 290_000 })),
 })
 
 function renderAt(path: string) {

@@ -21,6 +21,7 @@ import { WinnerConfirmModal } from './game/WinnerConfirmModal'
 import { EstimationModal } from './game/EstimationModal'
 import { RoundEndScoreboard } from './game/RoundEndScoreboard'
 import { GameEndScoreboard } from './game/GameEndScoreboard'
+import { AddFriendButton } from './friends/AddFriendButton'
 import { VerifyDealDialog } from './game/VerifyDealDialog'
 import { auditDealBrowser } from '../wasm/engine'
 
@@ -75,6 +76,10 @@ function GameEndView({ onVerify }: { onVerify: (round: number) => void }) {
       onPlayAgain={offline ? () => startOfflineGame(me !== '' ? me : 'You') : undefined}
       verifiable={offline ? undefined : history.filter((r) => r.seed !== null).map((r) => ({ round: r.round, void: r.void }))}
       onVerify={offline ? undefined : onVerify}
+      renderAction={offline ? undefined : (seat) => {
+        const occ = room?.seats[seat]
+        return typeof occ === 'object' && 'Human' in occ ? <AddFriendButton userId={occ.Human.user_id} /> : null
+      }}
     />
       {offline && (
         <button data-testid="sameh-link" onClick={() => navigate('/sameh')}

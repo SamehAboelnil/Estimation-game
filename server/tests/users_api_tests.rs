@@ -32,7 +32,7 @@ async fn get_user_returns_public_profile() {
     assert!(data["username"].is_string(), "username should be a string");
     assert!(data["xp"].is_number(), "xp should be a number");
     assert!(data["level"].is_number(), "level should be a number");
-    assert!(data["coins"].is_number(), "coins should be a number");
+    assert!(data.get("coins").is_none(), "the public profile must not carry the balance");
     let (face, color) = (data["avatar"]["face"].as_u64().unwrap(), data["avatar"]["color"].as_u64().unwrap());
     assert!(face < 24 && color < 12, "the computed default is in range");
 
@@ -346,7 +346,9 @@ async fn leaderboard_respects_limit() {
 #[tokio::test]
 async fn new_user_starts_with_default_xp_and_coins() {
     let app = TestApp::spawn().await;
-    let (user_id, _token) = register_user(&app, "defaults_check").await;
+    let (user_id, token) = register_user(&app, "defaults_check").await;
+    let me: Value = app.http.get(format!("{}/auth/me", app.address)).bearer_auth(&token).send().await.unwrap().json().await.unwrap();
+    assert_eq!(me["data"]["coins"].as_i64(), Some(500), "the signed-in profile still shows the balance");
 
     let res = app
         .http
@@ -372,11 +374,7 @@ async fn new_user_starts_with_default_xp_and_coins() {
         1,
         "new user level should be 1"
     );
-    assert_eq!(
-        data["coins"].as_i64().unwrap(),
-        500,
-        "new user coins should be 500"
-    );
+    assert!(data.get("coins").is_none(), "no balance on the public profile");
 }
 
 // ── D44: sim_* test accounts never appear on the leaderboard ──────────────────

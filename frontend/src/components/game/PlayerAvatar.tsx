@@ -2,6 +2,7 @@ import { ImageWithFallback } from "./figma/ImageWithFallback";
 import { ArrowDown, Crown, X } from "lucide-react";
 import { useDeadlineSeconds } from "../../hooks/useDeadline";
 import { DEFAULT_AVATAR_URL } from "../../lib/avatars";
+import { ScoreTicker, type ScoreEffect } from "./ScoreTicker";
 
 type Suit = "hearts" | "diamonds" | "spades" | "clubs" | "notrump";
 type BidState = "waiting" | "passed" | "bid" | "winner";
@@ -34,9 +35,11 @@ interface PlayerAvatarProps {
   showSeconds?: boolean;
   /** Small row layout for the viewer's own seat strip (picture, then the name beside it). */
   compact?: boolean;
+  /** A round has just been scored: the chip counts in place and the seat glows (made) or dims (missed). */
+  scoreEffect?: ScoreEffect;
 }
 
-export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, avatarUrl, isWaiting, bidState, bidAmount, bidSuit, hasAvoid, standing, away, deadlineAt, deadlineTotalMs = 10_000, showSeconds, compact }: PlayerAvatarProps) {
+export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, avatarUrl, isWaiting, bidState, bidAmount, bidSuit, hasAvoid, standing, away, deadlineAt, deadlineTotalMs = 10_000, showSeconds, compact, scoreEffect }: PlayerAvatarProps) {
   const secondsLeft = useDeadlineSeconds(deadlineAt ?? null, showSeconds === true);
   // Helper function to get suit symbol
   const getSuitSymbol = (suit?: Suit) => {
@@ -68,12 +71,13 @@ export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, av
     }
   };
 
-  const scoreChip = (
+  const chipClass = compact
+    ? "min-w-8 h-8 px-1.5 rounded-md flex items-center justify-center shrink-0"
+    : "absolute -top-2 -right-2 sm:-top-3 sm:-right-3 min-w-7 h-7 sm:min-w-8 sm:h-8 md:min-w-10 md:h-10 lg:min-w-11 lg:h-11 land:!min-w-7 land:!h-7 px-1 rounded-md md:rounded-lg flex items-center justify-center z-10";
+  const scoreChip = scoreEffect !== undefined ? <ScoreTicker effect={scoreEffect} className={chipClass} /> : (
     <div
       data-testid="score-chip"
-      className={compact
-        ? "min-w-8 h-8 px-1.5 rounded-md flex items-center justify-center shrink-0"
-        : "absolute -top-2 -right-2 sm:-top-3 sm:-right-3 min-w-7 h-7 sm:min-w-8 sm:h-8 md:min-w-10 md:h-10 lg:min-w-11 lg:h-11 land:!min-w-7 land:!h-7 px-1 rounded-md md:rounded-lg flex items-center justify-center z-10"}
+      className={chipClass}
       style={{
         background: score < 0 ? "linear-gradient(180deg, #dc2626, #7f1d1d)" : "linear-gradient(180deg, #16a34a, #14532d)",
         color: "#fff",
@@ -134,7 +138,7 @@ export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, av
           <span className="text-xs md:text-sm">AWAY</span>
         </div>
       )}
-      <div className="relative">
+      <div className={`relative${scoreEffect === undefined ? '' : scoreEffect.made ? ' seat-glow' : ' seat-dim'}`} style={scoreEffect === undefined ? undefined : { animationDelay: `${scoreEffect.delay}ms` }} data-score-result={scoreEffect === undefined ? undefined : scoreEffect.made ? 'made' : 'missed'}>
         {/* STATE 2: PASS badge - top left */}
         {bidState === "passed" && (
           <div

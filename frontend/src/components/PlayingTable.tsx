@@ -4,6 +4,9 @@ import { TrumpIndicator } from './game/TrumpIndicator'
 import { ScoreWidget } from './game/ScoreWidget'
 import { TableShell } from './TableShell'
 import { InstructionLine } from './game/InstructionLine'
+import { TICK_STAGGER_MS, type ScoreEffect } from './game/ScoreTicker'
+import { RoundEndScoreboard } from './game/RoundEndScoreboard'
+import { ROUND_TEXT } from '../config/roundText'
 import type { CardMetrics } from '../lib/cardMetrics'
 import { useTableStore } from '../store/tableStore'
 import { cardKey, playableKeys } from '../lib/legal'
@@ -44,7 +47,7 @@ function useClearOfAcrossSeat(ref: RefObject<HTMLDivElement>, acrossSeat: number
   const measureRef = useRef<() => void>(() => undefined)
   measureRef.current = (): void => {
     const el = ref.current
-    const root = el?.closest('[data-testid="playing-table"]')
+    const root = el?.closest('[data-table-root]')
     const pot = el?.querySelector('[data-testid="pot"]')?.getBoundingClientRect()
     const across = root?.querySelector(`[data-testid="seat-${acrossSeat}"]`)?.getBoundingClientRect()
     const mine = root?.querySelector(`[data-testid="seat-${(acrossSeat + 2) % 4}"]`)?.getBoundingClientRect()
@@ -62,7 +65,7 @@ function useClearOfAcrossSeat(ref: RefObject<HTMLDivElement>, acrossSeat: number
   // After every render (a badge can make the seat taller) and whenever the table is resized.
   useLayoutEffect(() => { measureRef.current() })
   useLayoutEffect(() => {
-    const root = ref.current?.closest('[data-testid="playing-table"]')
+    const root = ref.current?.closest('[data-table-root]')
     if (!root || typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(() => measureRef.current())
     ro.observe(root)
@@ -75,12 +78,19 @@ const HINT_MS = 2400
 /** Gap kept between the across seat and the top pot slot. */
 const CLEARANCE_PX = 6
 
+interface PlayingTableProps {
+  /** Test id of the table root ('round-end-table' while the round is shown scored). */
+  testId?: string
+  /** Set while the round just ended: the same table with score tickers, a result line and a Details sheet (D69). */
+  roundEnd?: { onVerify?: () => void }
+}
+
 /**
  * Play phase: hand from `view.hand` (only keys in `playableKeys` are playable), 4 fixed pot
  * slots (the finished trick while the sweep is active, else `current_trick`), last trick,
  * trump indicator and score widget. An illegal click only shows the Avoid hint (D8).
  */
-export function PlayingTable() {
+export function PlayingTable({ testId = 'playing-table', roundEnd }: PlayingTableProps = {}) {
   const view = useTableStore((s) => s.view)
   const room = useTableStore((s) => s.room)
   const sweep = useTableStore((s) => s.sweep)
@@ -90,6 +100,8 @@ export function PlayingTable() {
   const potShift = useClearOfAcrossSeat(potRef, ((view?.seat ?? 0) + 2) % 4)
   const [shake, setShake] = useState<string | null>(null)
   const [hint, setHint] = useState(false)
+  const [details, setDetails] = useState(false)
+  const voided = useTableStore((s) => s.voided)
   useEffect(() => {
     if (!hint) return
     const t = setTimeout(() => { setHint(false); setShake(null) }, HINT_MS)
@@ -97,6 +109,17 @@ export function PlayingTable() {
   }, [hint])
 
   const playable = useMemo(() => (view ? playableKeys(view) : new Set<string>()), [view])
+  // Round end: each seat's score counts in place (to and delta are the server's numbers; from = to - delta).
+  const result = view !== null && roundEnd !== undefined && view.last_result !== null && view.last_result.round === view.round ? view.last_result : null
+  const scoreEffects = useMemo(() => {
+    const out = new Map<number, ScoreEffect>()
+    if (result === null) return out
+    result.players.forEach((p, i) => {
+      if (p.total === 0) return
+      out.set(p.seat, { to: result.scores_after[p.seat] ?? 0, delta: p.total, made: p.made, delay: i * TICK_STAGGER_MS })
+    })
+    return out
+  }, [result])
   // A new decision or trick clears the hint.
   useEffect(() => { setHint(false); setShake(null) }, [view])
 
@@ -151,7 +174,31 @@ export function PlayingTable() {
 
   const winnerSeat = sweeping && sweep !== null ? sweep.trick.winner : null
 
-  const instruction = !mine ? undefined : hint && following && ledSuit !== null ? (
+  const mineScore = result?.players.find((p) => p.seat === mySeat)
+  const detailsButton = (
+    <button type="button" data-testid="round-details" onClick={() => setDetails(true)} className="min-h-11 shrink-0 rounded-full border border-white/20 px-3 text-sm font-semibold text-chalk">
+      {ROUND_TEXT.details}
+    </button>
+  )
+  const roundLine = roundEnd === undefined ? null : result === null ? (
+    <InstructionLine tone="info" text={ROUND_TEXT.void(view.round)} action={detailsButton} />
+  ) : (
+    <InstructionLine
+      tone={mineScore?.made === true ? 'win' : 'info'}
+      text={
+        <span data-testid="round-end-line">
+          {ROUND_TEXT.scored(view.round)}{' '}
+          {result.saaydeh || mineScore === undefined
+            ? ROUND_TEXT.saaydeh
+            : mineScore.role === 'Dash'
+            ? (mineScore.made ? ROUND_TEXT.dashMade(mineScore.total) : ROUND_TEXT.dashMissed(mineScore.total))
+            : (mineScore.made ? ROUND_TEXT.made(mineScore.total) : ROUND_TEXT.missed(mineScore.total))}
+        </span>
+      }
+      action={detailsButton}
+    />
+  )
+  const instruction = roundEnd !== undefined ? roundLine : !mine ? undefined : hint && following && ledSuit !== null ? (
     <InstructionLine tone="warn" text={<span data-testid="follow-hint">{PLAY_TEXT.mustFollow(SUIT_WORD[ledSuit])}</span>} />
   ) : (
     <InstructionLine
@@ -167,8 +214,24 @@ export function PlayingTable() {
     />
   )
 
+  const sheet = roundEnd === undefined ? null : (
+    <div data-testid="round-details-sheet" className="absolute inset-x-0 top-0 h-[65%] z-40">
+      <RoundEndScoreboard
+        round={view.round}
+        totalRounds={view.total_rounds}
+        result={result}
+        voided={voided !== null && voided.round === view.round ? voided : null}
+        names={names}
+        mySeat={mySeat}
+        onVerify={roundEnd.onVerify}
+      />
+      <button type="button" data-testid="round-details-close" onClick={() => setDetails(false)} aria-label={ROUND_TEXT.closeDetails}
+        className="absolute right-3 top-3 grid h-11 w-11 place-items-center rounded-full border border-white/20 bg-black/60 text-lg text-chalk">✕</button>
+    </div>
+  )
+
   return (
-    <TableShell testId="playing-table" playable={playable} onCardClick={onCardClick} lastTrick={view.last_trick} extras={extras} shakeCard={shake} instruction={instruction}>
+    <TableShell testId={testId} scoreEffects={scoreEffects} overlay={details ? sheet : undefined} playable={playable} onCardClick={onCardClick} lastTrick={view.last_trick} extras={extras} shakeCard={shake} instruction={instruction}>
       {(m) => (
       <div ref={potRef} className="absolute max-sm:flex max-sm:flex-col" style={{ left: '50%', top: m.tTop ?? '50%', transform: `translate(-50%, calc(-50% + ${potShift}px))` }}>
         <div data-testid="pot" className="relative mx-auto" style={{ width: m.tw + 2 * m.tx, height: m.th + 2 * m.tv }}>

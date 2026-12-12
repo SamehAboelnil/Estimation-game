@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Calendar } from 'lucide-react'
 import { PlayingCard } from './game/PlayingCard'
 import { PlayerAvatar } from './game/PlayerAvatar'
+import type { ScoreEffect } from './game/ScoreTicker'
 import { ChatPanel } from './ChatPanel'
 import { PhraseBubble } from './PhraseBubble'
 import { serverCardToCardData, serverHandToSorted } from '../lib/cardSort'
@@ -74,6 +75,8 @@ interface TableShellProps {
   handNote?: boolean
   /** Seats that were just taken (waiting room): they pop in with a green ring. */
   arrived?: ReadonlySet<number>
+  /** Round-end score effects by seat: the score chip counts in place. */
+  scoreEffects?: ReadonlyMap<number, ScoreEffect>
   /** Seat whose Dash Call turn it is: shows a small "deciding" cue on it (#45). */
   decidingSeat?: number | null
 }
@@ -83,7 +86,7 @@ interface TableShellProps {
  * (rotated so the viewer is at the bottom), the viewer's hand, chat. Reads tableStore;
  * decides nothing about the game.
  */
-export function TableShell({ testId, children, overlay, panel, showHand = true, roundLabel, playable, onCardClick, lastTrick, extras, chat = true, popup = false, shakeCard = null, roomOverride = null, decidingSeat = null, handNote = true, instruction, arrived }: TableShellProps) {
+export function TableShell({ testId, children, overlay, panel, showHand = true, roundLabel, playable, onCardClick, lastTrick, extras, chat = true, popup = false, shakeCard = null, roomOverride = null, decidingSeat = null, handNote = true, instruction, arrived, scoreEffects }: TableShellProps) {
   const view = useTableStore((s) => s.view)
   const storeRoom = useTableStore((s) => s.room)
   const room = storeRoom ?? roomOverride
@@ -140,6 +143,7 @@ export function TableShell({ testId, children, overlay, panel, showHand = true, 
           deadlineTotalMs={turnMs}
           showSeconds={isActing && p.seat === mySeat}
           compact={p.seat === mySeat && hasHand}
+          scoreEffect={scoreEffects?.get(p.seat)}
         />
         </div>
       </div>
@@ -148,7 +152,7 @@ export function TableShell({ testId, children, overlay, panel, showHand = true, 
   const me = players.find((p) => p.seat === mySeat)
 
   return (
-    <div ref={rootRef} data-testid={testId} className="w-full h-full relative overflow-hidden select-none flex flex-col" style={{ background: 'radial-gradient(ellipse at center, #2d5a27 0%, #1a3a15 50%, #0f1f0d 100%)' }}>
+    <div ref={rootRef} data-testid={testId} data-table-root className="w-full h-full relative overflow-hidden select-none flex flex-col" style={{ background: 'radial-gradient(ellipse at center, #2d5a27 0%, #1a3a15 50%, #0f1f0d 100%)' }}>
       <div className="absolute inset-0 opacity-15" style={{ backgroundImage: 'repeating-conic-gradient(#1a3a15 0% 25%, transparent 0% 50%)', backgroundSize: '4px 4px' }} />
 
       {/* Top bar: a row above the felt; in landscape it floats over the felt (D68). */}

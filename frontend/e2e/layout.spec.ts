@@ -240,7 +240,7 @@ for (const vp of [{ width: 375, height: 667 }, { width: 390, height: 844 }, { wi
     for (let round = 1; round <= MAX_ROUNDS && !done.playing; round++) {
       if (round > 1) {
         await expect(page.getByTestId('round-label')).toHaveText(`Round ${round}`, { timeout: 60_000 })
-        await expect(page.getByTestId('round-end-scoreboard')).toBeHidden({ timeout: 60_000 })
+        await expect(page.getByTestId('round-end-table')).toBeHidden({ timeout: 60_000 })
       }
       await playRoundToScoreboard(page, { pick: 'alternate', onTick })
     }

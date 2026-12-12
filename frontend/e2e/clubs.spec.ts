@@ -85,7 +85,7 @@ async function playToGameEnd(p: Page): Promise<void> {
       throw e
     })
     if (await p.getByTestId('game-end-scoreboard').isVisible()) return
-    await expect(p.getByTestId('round-end-scoreboard')).toBeHidden({ timeout: 60_000 }).catch(() => undefined)
+    await expect(p.getByTestId('round-end-table')).toBeHidden({ timeout: 60_000 }).catch(() => undefined)
   }
   await expect(p.getByTestId('game-end-scoreboard')).toBeVisible({ timeout: 60_000 })
 }

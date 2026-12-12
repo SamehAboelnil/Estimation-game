@@ -32,7 +32,7 @@ async function playToGameEnd(p: Page): Promise<void> {
       throw e
     })
     if (await p.getByTestId('game-end-scoreboard').isVisible()) return
-    await expect(p.getByTestId('round-end-scoreboard')).toBeHidden({ timeout: 60_000 }).catch(() => undefined)
+    await expect(p.getByTestId('round-end-table')).toBeHidden({ timeout: 60_000 }).catch(() => undefined)
   }
   await expect(p.getByTestId('game-end-scoreboard')).toBeVisible({ timeout: 60_000 })
 }
@@ -90,7 +90,7 @@ for (const vp of [PHONE, DESKTOP]) {
 
     // Refresh keeps the game; the weekly page says Continue and returns to the same room.
     await p.reload()
-    await expect(p.getByTestId('my-hand').or(p.getByTestId('round-end-scoreboard'))).toBeVisible({ timeout: 20_000 })
+    await expect(p.getByTestId('my-hand').or(p.getByTestId('round-end-table'))).toBeVisible({ timeout: 20_000 })
     await p.goto('/weekly')
     await expect(p.getByTestId('weekly-play')).toHaveText('Continue')
     await shot(p, info, `weekly-continue-${vp.width}`)
@@ -101,7 +101,7 @@ for (const vp of [PHONE, DESKTOP]) {
     await p.getByTestId('weekly-play').click()
     await expect(p).toHaveURL(/\/game/)
     expect(await p.evaluate(() => sessionStorage.getItem('active_room_id'))).toBe(room)
-    await expect(p.getByTestId('my-hand').or(p.getByTestId('round-end-scoreboard'))).toBeVisible({ timeout: 20_000 })
+    await expect(p.getByTestId('my-hand').or(p.getByTestId('round-end-table'))).toBeVisible({ timeout: 20_000 })
 
     await playToGameEnd(p)
     const { rank, tied } = await myPlace(p)

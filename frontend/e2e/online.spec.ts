@@ -175,7 +175,7 @@ test('reloading /game after game over shows "This game has ended" and Home', asy
       throw e
     })
     if (await page.getByTestId('game-end-scoreboard').isVisible()) break
-    await expect(page.getByTestId('round-end-scoreboard')).toBeHidden({ timeout: 60_000 }).catch(() => undefined)
+    await expect(page.getByTestId('round-end-table')).toBeHidden({ timeout: 60_000 }).catch(() => undefined)
   }
   await expect(page.getByTestId('game-end-scoreboard')).toBeVisible({ timeout: 60_000 })
   // The result is stored once, at game over; reopening the finished game must not award XP again.

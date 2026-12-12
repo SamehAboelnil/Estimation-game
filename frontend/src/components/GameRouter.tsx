@@ -19,7 +19,6 @@ import { CountdownOverlay } from './game/CountdownOverlay'
 import { DealingScreen } from './game/DealingScreen'
 import { WinnerConfirmModal } from './game/WinnerConfirmModal'
 import { EstimationModal } from './game/EstimationModal'
-import { RoundEndScoreboard } from './game/RoundEndScoreboard'
 import { GameEndScoreboard } from './game/GameEndScoreboard'
 import { AddFriendButton } from './friends/AddFriendButton'
 import { VerifyDealDialog } from './game/VerifyDealDialog'
@@ -147,7 +146,6 @@ export function GameRouter() {
   const roomId = useRoomStore((s) => s.roomId)
   const mySlot = useRoomStore((s) => s.mySlot)
   const me = useAuthStore((s) => s.user)
-  const voided = useTableStore((s) => s.voided)
   const history = useTableStore((s) => s.history)
   const offline = useTableStore((s) => s.transport?.kind === 'local')
   const [verifyRound, setVerifyRound] = useState<number | null>(null)
@@ -260,20 +258,14 @@ export function GameRouter() {
 
     case 'roundEnd':
       if (view === null) return withChrome(null)
+      // The same table, scored in place (D69): no panel stops the game. The key drops the Details sheet when the next round starts.
       return withChrome(
-        <TableShell testId="round-end-table" showHand={false} handNote={false} chat={false} overlay={
-          <RoundEndScoreboard
-            round={view.round}
-            totalRounds={view.total_rounds}
-            result={view.last_result !== null && view.last_result.round === view.round ? view.last_result : null}
-            voided={voided !== null && voided.round === view.round ? voided : null}
-            names={seatNames(room)}
-            mySeat={view.seat}
-            onVerify={!offline && history.some((r) => r.round === view.round && r.seed !== null) ? () => setVerifyRound(view.round) : undefined}
-          />
-        } />,
+        <PlayingTable
+          key="round-end"
+          testId="round-end-table"
+          roundEnd={{ onVerify: !offline && history.some((r) => r.round === view.round && r.seed !== null) ? () => setVerifyRound(view.round) : undefined }}
+        />,
       )
-
     case 'gameEnd':
       return withChrome(<GameEndView onVerify={setVerifyRound} />)
   }

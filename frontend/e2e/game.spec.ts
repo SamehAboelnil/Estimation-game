@@ -19,8 +19,10 @@ test(`plays round 1 through the scoreboard and starts round 2 (${TRANSPORT})`, a
   expect(obs.handFaceUpAtDeal, 'hand shows 13 face-up cards at deal').toBe(13)
 
   // Round 1 may be void (no rows); a scored round lists all four seats.
-  const board = page.getByTestId('round-end-scoreboard')
-  await expect(board).toBeVisible()
+  // The round is shown scored in place (no panel); Details opens the full table.
+  await expect(page.getByTestId('round-end-table')).toBeVisible()
+  await page.getByTestId('round-details').click()
+  await expect(page.getByTestId('round-end-scoreboard')).toBeVisible()
   if ((await page.getByTestId('void-notice').count()) === 0) {
     await expect(page.locator('[data-testid^="round-row-"]')).toHaveCount(4)
     expect(obs.trumpSeen, 'trump indicator visible during play').toBe(true)

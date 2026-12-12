@@ -74,7 +74,7 @@ body { background: #0d0d0d; font-family: var(--font-body); }
   60% { translate: -4px 0; }
   80% { translate: 3px 0; }
 }
-.card-shake { animation: card-shake 0.35s ease-in-out; }
+.card-shake { animation: card-shake 0.32s ease-in-out; }
 
 @keyframes seat-arrive {
   from { opacity: 0; transform: translateY(8px) scale(0.92); }

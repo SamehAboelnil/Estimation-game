@@ -32,6 +32,11 @@ export const TABLE_LAYER = {
   overlay: 'z-30',
 } as const
 
+/** Playable cards rise by this share of the card height and wear a gold ring; the rest are darkened, never see-through (D68). */
+const LIFT_SHARE = 0.14
+const LIFT_RING = '0 0 0 2px #E8C96A, 0 4px 14px rgba(232,201,106,0.45)'
+const DIM_FILTER = 'brightness(0.5) saturate(0.5)'
+
 const formatTime = (s: number) =>
   `${Math.floor(s / 60).toString().padStart(2, '0')}:${(s % 60).toString().padStart(2, '0')}`
 
@@ -102,6 +107,7 @@ export function TableShell({ testId, children, overlay, showHand = true, roundLa
   const m = cardMetrics({ widthPx: size.width, heightPx: size.height }, 'normal')
 
   const hasHand = showHand && view !== null
+  const liftPx = Math.round(LIFT_SHARE * m.ch)
   const renderSeat = (p: SeatPlayer, className: string) => {
     const isActing = acting === p.seat
     return (
@@ -190,11 +196,12 @@ export function TableShell({ testId, children, overlay, showHand = true, roundLa
               const mid = (hand.length - 1) / 2
               const server = view.hand.find((c) => serverCardToCardData(c).id === card.id)
               const dim = playable !== undefined && server !== undefined && !playable.has(cardKey(server))
+              const lift = playable !== undefined && !dim
               return (
                 <button key={card.id} type="button" data-testid={`hand-card-${card.id}`} data-playable={playable === undefined ? undefined : String(!dim)}
                   onClick={onCardClick && server ? () => onCardClick(server) : undefined}
                   aria-label={`${card.rank} of ${card.suit}${playable === undefined ? '' : dim ? ', not playable now' : ', playable'}`}
-                  style={{ transform: `rotate(${(i - mid) * 1.6}deg) translateY(${Math.abs(i - mid) * 1.5 - (playable !== undefined && !dim ? 8 : 0)}px)`, transformOrigin: 'bottom center', zIndex: i, marginLeft: i === 0 ? 0 : -(m.cw - m.step), filter: dim ? 'brightness(0.4) saturate(0.4)' : undefined, cursor: dim ? 'not-allowed' : undefined, padding: 0, border: 0, background: 'none' }}
+                  style={{ transform: `rotate(${(i - mid) * 1.6}deg) translateY(${Math.abs(i - mid) * 1.5 - (lift ? liftPx : 0)}px)`, transformOrigin: 'bottom center', zIndex: i, marginLeft: i === 0 ? 0 : -(m.cw - m.step), filter: dim ? DIM_FILTER : undefined, boxShadow: lift ? LIFT_RING : undefined, cursor: dim ? 'not-allowed' : undefined, padding: 0, border: 0, background: 'none' }}
                   className={`relative block rounded-[11px] transition-transform duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E8C96A]${server !== undefined && shakeCard === cardKey(server) ? ' card-shake' : ''}`}>
                   <PlayingCard card={card} widthPx={m.cw} />
                 </button>

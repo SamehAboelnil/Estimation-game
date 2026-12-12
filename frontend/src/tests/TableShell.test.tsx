@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react'
 import { TableShell } from '../components/TableShell'
 import { SAMEH_AVATAR_URL, avatarUrl, botAvatarUrl } from '../lib/avatars'
 import { useTableStore } from '../store/tableStore'
+import { cardMetrics } from '../lib/cardMetrics'
 import { makeRoom, makeView, seatInfo, seedTable } from './fixtures/views'
 import type { Card } from '../types/generated/Card'
 import type { CompletedTrick } from '../types/generated/CompletedTrick'
@@ -50,15 +51,19 @@ describe('TableShell chrome', () => {
     expect(screen.queryByTestId('chat')).toBeNull()
   })
 
-  it('illegal cards are dark and opaque (no see-through art), legal ones sit 8px higher', async () => {
+  it('illegal cards are dark and opaque (no see-through art), legal ones rise 14% of the card height with a gold ring', async () => {
     await seedTable(makeView(playing), makeRoom('InProgress'))
     render(<TableShell testId="t" playable={new Set(['Spades:Ace'])} />)
     const dim = screen.getByTestId('hand-card-Hearts-Two')
     expect(dim.style.opacity).toBe('')
-    expect(dim.style.filter).toContain('brightness')
+    expect(dim.style.filter).toBe('brightness(0.5) saturate(0.5)')
+    expect(screen.getByTestId('hand-card-Spades-Ace').style.filter).toBe('')
+    expect(screen.getByTestId('hand-card-Spades-Ace').style.boxShadow).toContain('#E8C96A')
+    expect(dim.style.boxShadow).toBe('')
     const ty = (id: string) => Number(/translateY\((-?[\d.]+)px\)/.exec(screen.getByTestId(id).style.transform)?.[1])
-    // Same distance from the middle of a 2-card hand, so the lift is exactly 8px.
-    expect(ty('hand-card-Hearts-Two') - ty('hand-card-Spades-Ace')).toBe(8)
+    // Same distance from the middle of a 2-card hand, so the difference is exactly the lift.
+    const lift = Math.round(0.14 * cardMetrics({ widthPx: window.innerWidth, heightPx: window.innerHeight }, 'normal').ch)
+    expect(ty('hand-card-Hearts-Two') - ty('hand-card-Spades-Ace')).toBe(lift)
   })
 
   it('has no LAST TRICK box before the first trick (it would cover a seat)', async () => {

@@ -48,7 +48,7 @@ function rec(id: string, outcome: Outcome = 'Win', rounds = 1): GameRecord {
   return {
     v: 1, id, date: '2026-12-10T10:00:00Z', source: 'Offline', policy: 'p', llm: false, seat: 1,
     rounds: Array.from({ length: rounds }, (_, i) => ({ round: i + 1, trump: null, hand: [], actions: [], result: null })),
-    final_result: null, outcome,
+    final_result: null, outcome, bot_styles: [null, null, null, null],
   }
 }
 

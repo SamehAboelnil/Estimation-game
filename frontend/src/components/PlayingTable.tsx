@@ -3,6 +3,7 @@ import { PlayingCard } from './game/PlayingCard'
 import { TrumpIndicator } from './game/TrumpIndicator'
 import { ScoreWidget } from './game/ScoreWidget'
 import { TableShell } from './TableShell'
+import { InstructionLine } from './game/InstructionLine'
 import type { CardMetrics } from '../lib/cardMetrics'
 import { useTableStore } from '../store/tableStore'
 import { cardKey, playableKeys } from '../lib/legal'
@@ -69,6 +70,8 @@ function useClearOfAcrossSeat(ref: RefObject<HTMLDivElement>, acrossSeat: number
   }, [ref])
   return shift
 }
+/** How long the must-follow warning stays up. */
+const HINT_MS = 2400
 /** Gap kept between the across seat and the top pot slot. */
 const CLEARANCE_PX = 6
 
@@ -89,7 +92,7 @@ export function PlayingTable() {
   const [hint, setHint] = useState(false)
   useEffect(() => {
     if (!hint) return
-    const t = setTimeout(() => { setHint(false); setShake(null) }, 2000)
+    const t = setTimeout(() => { setHint(false); setShake(null) }, HINT_MS)
     return () => clearTimeout(t)
   }, [hint])
 
@@ -148,8 +151,24 @@ export function PlayingTable() {
 
   const winnerSeat = sweeping && sweep !== null ? sweep.trick.winner : null
 
+  const instruction = !mine ? undefined : hint && following && ledSuit !== null ? (
+    <InstructionLine tone="warn" text={<span data-testid="follow-hint">{PLAY_TEXT.mustFollow(SUIT_WORD[ledSuit])}</span>} />
+  ) : (
+    <InstructionLine
+      tone="turn"
+      text={
+        <span data-testid="your-turn">
+          {PLAY_TEXT.yourTurn}
+          {following && ledSuit !== null
+            ? <> - {PLAY_TEXT.play(SUIT_WORD[ledSuit])}<span data-testid="led-suit" style={{ color: SUIT_COLOR[ledSuit] }}> {SUIT_GLYPH[ledSuit]}</span></>
+            : <> - {PLAY_TEXT.anyCard}</>}
+        </span>
+      }
+    />
+  )
+
   return (
-    <TableShell testId="playing-table" playable={playable} onCardClick={onCardClick} lastTrick={view.last_trick} extras={extras} shakeCard={shake}>
+    <TableShell testId="playing-table" playable={playable} onCardClick={onCardClick} lastTrick={view.last_trick} extras={extras} shakeCard={shake} instruction={instruction}>
       {(m) => (
       <div ref={potRef} className="absolute max-sm:flex max-sm:flex-col" style={{ left: '50%', top: m.tTop ?? '50%', transform: `translate(-50%, calc(-50% + ${potShift}px))` }}>
         <div data-testid="pot" className="relative mx-auto" style={{ width: m.tw + 2 * m.tx, height: m.th + 2 * m.tv }}>
@@ -176,19 +195,6 @@ export function PlayingTable() {
               </div>
             )
           })}
-        </div>
-        <div className="max-sm:order-first max-sm:mb-1">
-        {mine && (
-          <p data-testid="your-turn" className="text-center mt-2 text-xs whitespace-nowrap font-display" style={{ color: '#22c55e', letterSpacing: 2 }}>
-            {PLAY_TEXT.yourTurn}
-            {following && ledSuit !== null
-              ? <> - {PLAY_TEXT.play(SUIT_WORD[ledSuit])}<span data-testid="led-suit" style={{ color: SUIT_COLOR[ledSuit] }}> {SUIT_GLYPH[ledSuit]}</span></>
-              : <> - {PLAY_TEXT.anyCard}</>}
-          </p>
-        )}
-        {hint && following && ledSuit !== null && (
-          <p data-testid="follow-hint" role="status" className="text-center mt-1 text-xs" style={{ color: '#fca5a5' }}>{PLAY_TEXT.mustFollow(SUIT_WORD[ledSuit])}</p>
-        )}
         </div>
       </div>
       )}

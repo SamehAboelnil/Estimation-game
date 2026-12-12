@@ -267,8 +267,17 @@ export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, av
 
         {/* Avatar image */}
         <div
-          className={compact ? "w-11 h-11 rounded-xl overflow-hidden" : "w-16 h-16 sm:w-20 sm:h-20 md:w-24 md:h-24 lg:w-28 lg:h-28 land:!w-12 land:!h-12 rounded-xl lg:rounded-2xl overflow-hidden"}
+          className={
+            // Compact 3D busts need more than 44px or the head reads as a blurry sticker.
+            compact && visual
+              ? "w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden"
+              : compact
+                ? "w-11 h-11 rounded-xl overflow-hidden"
+                : "w-16 h-16 sm:w-20 sm:h-20 md:w-24 md:h-24 lg:w-28 lg:h-28 land:!w-12 land:!h-12 rounded-xl lg:rounded-2xl overflow-hidden"
+          }
           style={{
+            // Transparent when a 3D View is mounted: the shared canvas sits under the seats and shows through this hole.
+            background: visual ? "transparent" : undefined,
             border: bidState === "winner"
               ? "3px solid #d4af37"
               : isCurrentPlayer

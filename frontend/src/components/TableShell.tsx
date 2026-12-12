@@ -186,6 +186,7 @@ export function TableShell({ testId, children, overlay, panel, showHand = true, 
   return (
     <div ref={setRoot} data-testid={testId} data-table-root className="w-full h-full relative overflow-hidden select-none flex flex-col" style={{ background: 'radial-gradient(ellipse at center, #2d5a27 0%, #1a3a15 50%, #0f1f0d 100%)' }}>
       <div className="absolute inset-0 opacity-15" style={{ backgroundImage: 'repeating-conic-gradient(#1a3a15 0% 25%, transparent 0% 50%)', backgroundSize: '4px 4px' }} />
+      {/* Canvas mounts after the felt pattern and above seats (z-15 inside SeatStage) so View busts are visible. */}
       {avatars3d && players.some((p) => p.avatar !== null && p.hasJoined) && <SeatCanvas eventSource={rootEl} />}
 
       {/* Top bar: a row above the felt; in landscape it floats over the felt (D68). */}

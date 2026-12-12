@@ -37,7 +37,6 @@ import FriendLinkScreen from './components/friends/FriendLinkScreen'
 import { InviteBanner } from './components/friends/InviteBanner'
 import WeeklyScreen from './components/weekly/WeeklyScreen'
 import { OnlineLeave } from './components/OnlineLeave'
-import { LandscapeNotice } from './components/LandscapeNotice'
 import { useAppResume } from './hooks/useAppResume'
 
 // ── Protected route ───────────────────────────────────────────────────────────
@@ -108,7 +107,7 @@ function OfflineGame() {
       <button
         data-testid="offline-leave"
         onClick={() => { useTableStore.getState().leave(); navigate('/') }}
-        className="absolute left-3 top-[calc(58%+52px)] z-30 px-3 py-1 rounded-lg text-xs"
+        className="absolute left-3 top-[calc(58%+52px)] land:top-auto land:bottom-2 z-30 px-3 py-1 rounded-lg text-xs min-h-11"
         style={{ background: 'rgba(26,26,26,0.85)', border: '1px solid #444', color: '#a1a1aa', cursor: 'pointer' }}
       >
         Leave
@@ -117,7 +116,7 @@ function OfflineGame() {
         <button
           data-testid="offline-avatar"
           onClick={() => setSheetOpen(true)}
-          className="absolute right-3 top-[calc(58%+52px)] z-30 px-3 py-1 rounded-lg text-xs"
+          className="absolute right-3 top-[calc(58%+52px)] land:top-auto land:bottom-2 z-30 px-3 py-1 rounded-lg text-xs min-h-11"
           style={{ background: 'rgba(26,26,26,0.85)', border: '1px solid #444', color: '#a1a1aa', cursor: 'pointer' }}
         >
           {AVATAR_TEXT.edit}
@@ -217,7 +216,6 @@ export default function App() {
   return (
     <BrowserRouter>
       <InviteBanner />
-      <LandscapeNotice />
       <Routes>
         <Route path="/"        element={<Entry />} />
         <Route path="/auth"    element={<SessionGate><AuthScreen /></SessionGate>} />

@@ -46,12 +46,6 @@ body { background: #0d0d0d; font-family: var(--font-body); }
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 
-/* Portrait only on phones: a touch screen that is wider than tall and short shows a notice. Mouse desktops never match. */
-.turn-phone { display: none; }
-@media (orientation: landscape) and (pointer: coarse) and (max-height: 500px) {
-  .turn-phone { display: flex; }
-}
-
 @keyframes spin {
   to { transform: rotate(360deg); }
 }

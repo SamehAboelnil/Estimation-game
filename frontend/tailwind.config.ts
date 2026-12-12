@@ -31,6 +31,35 @@ export default {
         body: ['"DM Sans Variable"', 'system-ui', 'sans-serif'],
         mono: ['"JetBrains Mono Variable"', 'ui-monospace', 'monospace'],
       },
+      keyframes: {
+        shake: {
+          '0%, 100%': { translate: '0 0' },
+          '20%': { translate: '-6px 0' },
+          '40%': { translate: '6px 0' },
+          '60%': { translate: '-4px 0' },
+          '80%': { translate: '4px 0' },
+        },
+        beacon: {
+          '0%, 100%': { boxShadow: '0 0 0 2px rgba(232,201,106,0.9), 0 0 14px 2px rgba(232,201,106,0.35)' },
+          '50%': { boxShadow: '0 0 0 2px rgba(232,201,106,1), 0 0 26px 8px rgba(232,201,106,0.55)' },
+        },
+        rays: { to: { rotate: '360deg' } },
+        rise: {
+          from: { opacity: '0', translate: '0 14px' },
+          to: { opacity: '1', translate: '0 0' },
+        },
+        dot: {
+          '0%, 100%': { opacity: '0.35', scale: '0.8' },
+          '50%': { opacity: '1', scale: '1' },
+        },
+      },
+      animation: {
+        shake: 'shake 0.32s cubic-bezier(.36,.07,.19,.97)',
+        beacon: 'beacon 1.6s ease-in-out infinite',
+        rays: 'rays 14s linear infinite',
+        rise: 'rise 0.45s cubic-bezier(0.16, 1, 0.3, 1) both',
+        dot: 'dot 1.2s ease-in-out infinite',
+      },
       screens: {
         // A phone held sideways: short and wide (D68, AD63b). Default breakpoints stay.
         land: { raw: '(orientation: landscape) and (max-height: 520px)' },

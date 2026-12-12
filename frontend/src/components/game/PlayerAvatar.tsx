@@ -32,9 +32,11 @@ interface PlayerAvatarProps {
   deadlineTotalMs?: number;
   /** Show the remaining seconds (own panel, red at <=3 s with tick sound). */
   showSeconds?: boolean;
+  /** Small row layout for the viewer's own seat strip (picture, then the name beside it). */
+  compact?: boolean;
 }
 
-export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, avatarUrl, isWaiting, bidState, bidAmount, bidSuit, hasAvoid, standing, away, deadlineAt, deadlineTotalMs = 10_000, showSeconds }: PlayerAvatarProps) {
+export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, avatarUrl, isWaiting, bidState, bidAmount, bidSuit, hasAvoid, standing, away, deadlineAt, deadlineTotalMs = 10_000, showSeconds, compact }: PlayerAvatarProps) {
   const secondsLeft = useDeadlineSeconds(deadlineAt ?? null, showSeconds === true);
   // Helper function to get suit symbol
   const getSuitSymbol = (suit?: Suit) => {
@@ -66,11 +68,27 @@ export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, av
     }
   };
 
-  if (isWaiting) {
-    return (
+  const scoreChip = (
+    <div
+      data-testid="score-chip"
+      className={compact
+        ? "min-w-8 h-8 px-1.5 rounded-md flex items-center justify-center shrink-0"
+        : "absolute -top-2 -right-2 sm:-top-3 sm:-right-3 min-w-7 h-7 sm:min-w-8 sm:h-8 md:min-w-10 md:h-10 lg:min-w-11 lg:h-11 land:!min-w-7 land:!h-7 px-1 rounded-md md:rounded-lg flex items-center justify-center z-10"}
+      style={{
+        background: score < 0 ? "linear-gradient(180deg, #dc2626, #7f1d1d)" : "linear-gradient(180deg, #16a34a, #14532d)",
+        color: "#fff",
+        border: score < 0 ? "2px solid #f87171" : "2px solid #22c55e",
+        boxShadow: "0 2px 8px rgba(0,0,0,0.5)",
+      }}
+    >
+      <span className="text-sm font-bold md:text-base lg:text-lg">{score}</span>
+    </div>
+  );
+
+  if (isWaiting) {    return (
       <div className="flex flex-col items-center gap-1 relative seat-arrive">
         <div
-          className="w-16 h-16 sm:w-20 sm:h-20 md:w-24 md:h-24 lg:w-28 lg:h-28 rounded-xl lg:rounded-2xl overflow-hidden open-seat"
+          className="w-16 h-16 sm:w-20 sm:h-20 md:w-24 md:h-24 lg:w-28 lg:h-28 land:!w-12 land:!h-12 rounded-xl lg:rounded-2xl overflow-hidden open-seat"
           style={{ border: "3px dashed #71717a", background: "#27272a", boxShadow: "0 4px 12px rgba(0,0,0,0.45)" }}
         >
           <ImageWithFallback src={avatarUrl || DEFAULT_AVATAR_URL} alt="" className="w-full h-full object-cover" />
@@ -81,7 +99,7 @@ export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, av
   }
 
   return (
-    <div className="flex flex-col items-center gap-1 relative seat-arrive">
+    <div className={`flex ${compact ? "flex-row items-center gap-2.5" : "flex-col items-center gap-1 land:flex-row land:gap-2"} relative seat-arrive`}>
       {/* DASH label */}
       {hasDash && (
         <div
@@ -218,19 +236,8 @@ export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, av
           </div>
         )}
 
-        {/* Score badge - top right */}
-        <div
-          data-testid="score-chip"
-          className="absolute -top-2 -right-2 sm:-top-3 sm:-right-3 min-w-7 h-7 sm:min-w-8 sm:h-8 md:min-w-10 md:h-10 lg:min-w-11 lg:h-11 px-1 rounded-md md:rounded-lg flex items-center justify-center z-10"
-          style={{
-            background: score < 0 ? "linear-gradient(180deg, #dc2626, #7f1d1d)" : "linear-gradient(180deg, #16a34a, #14532d)",
-            color: "#fff",
-            border: score < 0 ? "2px solid #f87171" : "2px solid #22c55e",
-            boxShadow: "0 2px 8px rgba(0,0,0,0.5)",
-          }}
-        >
-          <span className="text-sm font-bold md:text-base lg:text-lg">{score}</span>
-        </div>
+        {/* Score badge - top right (inline after the name in the compact strip). Never below 14 px bold (D61). */}
+        {!compact && scoreChip}
 
         {standing && (
           <div
@@ -253,7 +260,7 @@ export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, av
 
         {/* Avatar image */}
         <div
-          className="w-16 h-16 sm:w-20 sm:h-20 md:w-24 md:h-24 lg:w-28 lg:h-28 rounded-xl lg:rounded-2xl overflow-hidden"
+          className={compact ? "w-11 h-11 rounded-xl overflow-hidden" : "w-16 h-16 sm:w-20 sm:h-20 md:w-24 md:h-24 lg:w-28 lg:h-28 land:!w-12 land:!h-12 rounded-xl lg:rounded-2xl overflow-hidden"}
           style={{
             border: bidState === "winner"
               ? "3px solid #d4af37"
@@ -278,7 +285,7 @@ export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, av
 
       {/* Name */}
       <span
-        className="max-w-[104px] sm:max-w-[104px] md:max-w-[110px] lg:max-w-[130px] truncate text-xs md:text-sm lg:text-base"
+        className={`truncate ${compact ? "max-w-[140px] text-sm" : "max-w-[104px] sm:max-w-[104px] md:max-w-[110px] lg:max-w-[130px] land:max-w-[92px] text-xs md:text-sm lg:text-base"}`}
         style={{
           color: "#e4e4e7",
           textShadow: "0 2px 4px rgba(0,0,0,0.9)",
@@ -286,6 +293,7 @@ export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, av
       >
         {name}
       </span>
+      {compact && scoreChip}
     </div>
   );
 }

@@ -6,8 +6,8 @@ import { ChatPanel } from './ChatPanel'
 import { PhraseBubble } from './PhraseBubble'
 import { serverCardToCardData, serverHandToSorted } from '../lib/cardSort'
 import { cardKey } from '../lib/legal'
-import { HAND_CARD_PX, handAvailablePx, handStepPx } from '../lib/handLayout'
-import { useElementWidth } from '../hooks/useElementWidth'
+import { cardMetrics } from '../lib/cardMetrics'
+import { useElementSize } from '../hooks/useElementSize'
 import type { Card } from '../types/generated/Card'
 import type { CompletedTrick } from '../types/generated/CompletedTrick'
 import { playersFromView, playersFromRoom, type SeatPlayer } from '../lib/tableHelpers'
@@ -19,9 +19,9 @@ import type { RoomStateMsg } from '../types/generated/RoomStateMsg'
 // Absolute slot classes of the three opponents, indexed by position relative to the viewer
 // minus one (right, across, left). The viewer's own seat is not absolute: it sits in the bottom band.
 const SLOT_CLASS = [
-  'absolute right-4 sm:right-8 md:right-16 lg:right-24 xl:right-32 top-[30%] sm:top-[32%] md:top-[35%]',
-  'absolute top-1 sm:top-2 md:top-4 left-1/2 -translate-x-1/2',
-  'absolute left-4 sm:left-8 md:left-16 lg:left-24 xl:left-32 top-[30%] sm:top-[32%] md:top-[35%]',
+  'absolute right-4 sm:right-8 md:right-16 lg:right-24 xl:right-32 top-[30%] sm:top-[32%] md:top-[35%] land:right-3 land:top-[22%]',
+  'absolute top-1 sm:top-2 md:top-4 left-1/2 -translate-x-1/2 land:top-0',
+  'absolute left-4 sm:left-8 md:left-16 lg:left-24 xl:left-32 top-[30%] sm:top-[32%] md:top-[35%] land:left-3 land:top-[22%]',
 ]
 
 /** Stacking order inside the table (literal class names so Tailwind keeps them). */
@@ -47,6 +47,8 @@ interface TableShellProps {
   roundLabel?: string
   /** Keys (`cardKey`) of the cards the viewer may play; when set, others are dimmed. */
   playable?: Set<string>
+  /** The one-sentence instruction pill above the hand (InstructionLine); the viewer's seat strip sits beside it in landscape. */
+  instruction?: ReactNode
   /** Called when a card in the hand is clicked (the caller decides what a click means). */
   onCardClick?: (card: Card) => void
   /** The most recent finished trick, drawn face up in the LAST TRICK box. */
@@ -72,7 +74,7 @@ interface TableShellProps {
  * (rotated so the viewer is at the bottom), the viewer's hand, chat. Reads tableStore;
  * decides nothing about the game.
  */
-export function TableShell({ testId, children, overlay, showHand = true, roundLabel, playable, onCardClick, lastTrick, extras, chat = true, popup = false, shakeCard = null, roomOverride = null, decidingSeat = null, handNote = true }: TableShellProps) {
+export function TableShell({ testId, children, overlay, showHand = true, roundLabel, playable, onCardClick, lastTrick, extras, chat = true, popup = false, shakeCard = null, roomOverride = null, decidingSeat = null, handNote = true, instruction }: TableShellProps) {
   const view = useTableStore((s) => s.view)
   const storeRoom = useTableStore((s) => s.room)
   const room = storeRoom ?? roomOverride
@@ -95,10 +97,11 @@ export function TableShell({ testId, children, overlay, showHand = true, roundLa
   const acting = view ? turnSeat(view) : null
   const hand = useMemo(() => serverHandToSorted(view?.hand ?? []), [view])
   const turnMs = (room?.turn_seconds ?? 10) * 1000
-  const bandRef = useRef<HTMLDivElement>(null)
-  const bandWidth = useElementWidth(bandRef)
-  const step = handStepPx(hand.length, handAvailablePx(bandWidth))
+  const rootRef = useRef<HTMLDivElement>(null)
+  const size = useElementSize(rootRef)
+  const m = cardMetrics({ widthPx: size.width, heightPx: size.height }, 'normal')
 
+  const hasHand = showHand && view !== null
   const renderSeat = (p: SeatPlayer, className: string) => {
     const isActing = acting === p.seat
     return (
@@ -124,30 +127,31 @@ export function TableShell({ testId, children, overlay, showHand = true, roundLa
           deadlineAt={isActing ? deadlineAt : null}
           deadlineTotalMs={turnMs}
           showSeconds={isActing && p.seat === mySeat}
+          compact={p.seat === mySeat && hasHand}
         />
       </div>
     )
   }
   const me = players.find((p) => p.seat === mySeat)
-  const hasHand = showHand && view !== null
 
   return (
-    <div data-testid={testId} className="w-full h-full relative overflow-hidden select-none flex flex-col" style={{ background: 'radial-gradient(ellipse at center, #2d5a27 0%, #1a3a15 50%, #0f1f0d 100%)' }}>
+    <div ref={rootRef} data-testid={testId} className="w-full h-full relative overflow-hidden select-none flex flex-col" style={{ background: 'radial-gradient(ellipse at center, #2d5a27 0%, #1a3a15 50%, #0f1f0d 100%)' }}>
       <div className="absolute inset-0 opacity-15" style={{ backgroundImage: 'repeating-conic-gradient(#1a3a15 0% 25%, transparent 0% 50%)', backgroundSize: '4px 4px' }} />
 
-      <div className="relative z-10 shrink-0 flex items-center justify-center gap-4 pt-2 md:pt-3">
+      {/* Top bar: a row above the felt; in landscape it floats over the felt (D68). */}
+      <div data-testid="table-topbar" className="relative z-10 shrink-0 flex items-center justify-center gap-4 pt-2 md:pt-3 land:absolute land:inset-x-0 land:top-0 land:justify-start land:pl-3 land:pt-1.5 land:pointer-events-none">
         <div data-testid="round-pill" className="px-3 py-1 md:px-4 md:py-1.5 rounded-lg flex items-center gap-2" style={{ background: 'rgba(26,26,26,0.7)', border: '1px solid #333' }}>
           <Calendar className="w-4 h-4 md:w-5 md:h-5" style={{ color: '#22c55e' }} />
-          <span data-testid="round-label" className="text-xs sm:text-sm md:text-base" style={{ color: '#e4e4e7', fontFamily: 'var(--font-display)' }}>
+          <span data-testid="round-label" className="text-xs sm:text-sm md:text-base font-display" style={{ color: '#e4e4e7' }}>
             {roundLabel ?? `Round ${view?.round ?? 1}`}
           </span>
         </div>
       </div>
 
       {lastTrick && (
-      <div data-testid="last-trick-box" className="absolute top-2 right-2 sm:right-4 z-10 origin-top-right scale-50 sm:scale-100">
+      <div data-testid="last-trick-box" className="absolute top-2 right-2 sm:right-4 z-10 origin-top-right scale-50 sm:scale-100 land:hidden">
         <div className="rounded-lg md:rounded-xl p-1.5 sm:p-2 md:p-3" style={{ background: 'rgba(26,26,26,0.8)', border: '1px solid #333' }}>
-          <p className="text-xs md:text-sm" style={{ color: '#22c55e', textAlign: 'center', letterSpacing: 2, fontFamily: 'var(--font-display)' }}>LAST TRICK</p>
+          <p className="text-xs md:text-sm font-display" style={{ color: '#22c55e', textAlign: 'center', letterSpacing: 2 }}>LAST TRICK</p>
           {(
             <div className="flex -space-x-1 sm:-space-x-2 mt-1">
               {lastTrick.cards.map((pc, i) => (
@@ -170,33 +174,41 @@ export function TableShell({ testId, children, overlay, showHand = true, roundLa
         </div>
       </div>
 
-      <div ref={bandRef} data-testid="table-band" className={`relative z-10 shrink-0 flex justify-center px-1 sm:px-2 md:px-4 -mt-4 sm:-mt-6 ${hasHand ? 'items-end gap-2 pb-6 sm:pb-6' : 'flex-col-reverse items-center gap-3 pb-2 sm:pb-3'}`}>
-        {/* With a hand the seat sits beside it (sm+, above everything in the band so no card can cover the name) or just above it (below sm); without one it stacks under the placeholder. */}
-        {me && renderSeat(me, hasHand ? 'absolute left-1/2 -translate-x-1/2 bottom-[calc(100%+12px)] sm:relative sm:left-auto sm:translate-x-0 sm:bottom-auto sm:z-30 shrink-0' : 'shrink-0')}
+      {/* Band: one instruction line and the viewer's seat strip (side by side in landscape), then the hand. */}
+      <div data-testid="table-band" className={`relative z-10 shrink-0 flex items-center ${hasHand ? 'flex-col gap-1.5 pb-3 sm:pb-4 land:pb-3' : 'flex-col-reverse gap-3 pb-2 sm:pb-3'}`}>
+        {hasHand ? (
+          <div data-testid="table-strip" className="flex w-full flex-col items-center gap-1.5 land:absolute land:inset-x-0 land:bottom-full land:mb-1 land:flex-row-reverse land:items-center land:gap-3 land:px-3">
+            <div className="min-w-0 land:flex-1" data-testid="instruction-slot">{instruction}</div>
+            {me && renderSeat(me, 'shrink-0 flex items-center rounded-full bg-black/30 px-3 py-1 land:px-2')}
+          </div>
+        ) : (
+          me && renderSeat(me, 'shrink-0')
+        )}
         {hasHand && view ? (
-          <div className="flex items-end sm:ml-3" data-testid="my-hand">
+          <div className="flex items-end justify-center px-2" data-testid="my-hand" style={{ paddingTop: Math.round(m.ch * 0.14) }}>
             {hand.map((card, i) => {
               const mid = (hand.length - 1) / 2
               const server = view.hand.find((c) => serverCardToCardData(c).id === card.id)
               const dim = playable !== undefined && server !== undefined && !playable.has(cardKey(server))
               return (
-                <div key={card.id} data-testid={`hand-card-${card.id}`} data-playable={playable === undefined ? undefined : String(!dim)}
-                  style={{ transform: `rotate(${(i - mid) * 2}deg) translateY(${Math.abs(i - mid) * 2 - (playable !== undefined && !dim ? 8 : 0)}px)`, zIndex: i, marginLeft: i === 0 ? 0 : -(HAND_CARD_PX - step), filter: dim ? 'brightness(0.4) saturate(0.4)' : undefined, cursor: dim ? 'not-allowed' : undefined }}
-                  className={`relative transition-transform duration-150${server !== undefined && shakeCard === cardKey(server) ? ' card-shake' : ''}`}>
-                  <PlayingCard card={card} onClick={onCardClick && server ? () => onCardClick(server) : undefined} />
-                </div>
+                <button key={card.id} type="button" data-testid={`hand-card-${card.id}`} data-playable={playable === undefined ? undefined : String(!dim)}
+                  onClick={onCardClick && server ? () => onCardClick(server) : undefined}
+                  aria-label={`${card.rank} of ${card.suit}${playable === undefined ? '' : dim ? ', not playable now' : ', playable'}`}
+                  style={{ transform: `rotate(${(i - mid) * 1.6}deg) translateY(${Math.abs(i - mid) * 1.5 - (playable !== undefined && !dim ? 8 : 0)}px)`, transformOrigin: 'bottom center', zIndex: i, marginLeft: i === 0 ? 0 : -(m.cw - m.step), filter: dim ? 'brightness(0.4) saturate(0.4)' : undefined, cursor: dim ? 'not-allowed' : undefined, padding: 0, border: 0, background: 'none' }}
+                  className={`relative block rounded-[11px] transition-transform duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E8C96A]${server !== undefined && shakeCard === cardKey(server) ? ' card-shake' : ''}`}>
+                  <PlayingCard card={card} widthPx={m.cw} />
+                </button>
               )
             })}
           </div>
         ) : (
           handNote ? (
-          <p data-testid="cards-placeholder" className="text-center" style={{ color: 'rgba(255,255,255,0.2)', fontSize: 12, fontFamily: 'var(--font-display)', letterSpacing: 2 }}>
+          <p data-testid="cards-placeholder" className="text-center font-display" style={{ color: 'rgba(255,255,255,0.2)', fontSize: 12, letterSpacing: 2 }}>
             CARDS DEALT WHEN GAME STARTS
           </p>
           ) : null
         )}
       </div>
-
       {extras}
       <div data-testid="table-overlay" className={`absolute inset-0 ${TABLE_LAYER.overlay} pointer-events-none [&>*]:pointer-events-auto`}>
         {overlay}

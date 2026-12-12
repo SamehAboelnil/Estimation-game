@@ -120,7 +120,7 @@ export function PlayingTable() {
 
   const extras = (
     <>
-      <div data-testid="score-widget-slot" className="absolute top-2 left-2 sm:left-4 z-20 origin-top-left scale-[0.75] sm:scale-100 [@media(max-height:560px)]:!scale-[0.6]">
+      <div data-testid="score-widget-slot" className="absolute top-2 left-2 sm:left-4 z-20 origin-top-left scale-[0.75] sm:scale-100 [@media(max-height:560px)]:!scale-[0.6] land:hidden">
         <ScoreWidget
           round={view.round}
           totalRounds={view.total_rounds}
@@ -136,7 +136,7 @@ export function PlayingTable() {
         />
       </div>
       {trump !== null && (
-        <div className="absolute top-24 sm:top-32 md:top-36 right-2 sm:right-4 z-20">
+        <div className="absolute top-24 sm:top-32 md:top-36 right-2 sm:right-4 land:top-11 z-20">
           <TrumpIndicator trump={trump} overUnder={bal?.over_under ?? null} n={bal?.n ?? null} />
         </div>
       )}

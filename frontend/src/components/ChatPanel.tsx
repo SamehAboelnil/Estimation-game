@@ -7,7 +7,7 @@ import { useTableStore } from "../store/tableStore";
  * Phrase button / picker anchor: the left edge, below the top-left corner (score widget) and the
  * left opponent's seat. The Offline Leave button in App.tsx sits right under it.
  */
-const CHAT_ANCHOR = "left-3 top-[58%]";
+const CHAT_ANCHOR = "left-3 top-[58%] land:top-auto land:bottom-[60px]";
 /**
  * The open picker takes the place of the button: on sm+ it opens downward from the button's spot (the
  * free left column under the left seat, clear of the hand); on a phone it is a wide, short strip in the

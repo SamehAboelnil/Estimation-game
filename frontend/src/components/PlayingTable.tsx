@@ -3,6 +3,9 @@ import { PlayingCard } from './game/PlayingCard'
 import { TrumpIndicator } from './game/TrumpIndicator'
 import { ScoreWidget } from './game/ScoreWidget'
 import { TableShell } from './TableShell'
+import { CoachTips } from './game/CoachTips'
+import { buzz } from '../lib/haptics'
+import { useSettingsStore } from '../store/settingsStore'
 import { InstructionLine } from './game/InstructionLine'
 import { TICK_STAGGER_MS, type ScoreEffect } from './game/ScoreTicker'
 import { RoundEndScoreboard } from './game/RoundEndScoreboard'
@@ -102,6 +105,7 @@ export function PlayingTable({ testId = 'playing-table', roundEnd }: PlayingTabl
   const [hint, setHint] = useState(false)
   const [details, setDetails] = useState(false)
   const voided = useTableStore((s) => s.voided)
+  const coachSeen = useSettingsStore((s) => s.coachSeen)
   useEffect(() => {
     if (!hint) return
     const t = setTimeout(() => { setHint(false); setShake(null) }, HINT_MS)
@@ -120,6 +124,9 @@ export function PlayingTable({ testId = 'playing-table', roundEnd }: PlayingTabl
     })
     return out
   }, [result])
+  // A short buzz when it becomes the viewer's turn to play (settings: vibration).
+  const myPlayTurn = view !== null && roundEnd === undefined && isMyTurn(view) && view.phase.type === 'Playing'
+  useEffect(() => { if (myPlayTurn) buzz(30) }, [myPlayTurn])
   // A new decision or trick clears the hint.
   useEffect(() => { setHint(false); setShake(null) }, [view])
 
@@ -144,6 +151,7 @@ export function PlayingTable({ testId = 'playing-table', roundEnd }: PlayingTabl
     } else {
       setShake(cardKey(card))
       setHint(true)
+      buzz([20, 40, 20])
     }
   }
 
@@ -231,7 +239,7 @@ export function PlayingTable({ testId = 'playing-table', roundEnd }: PlayingTabl
   )
 
   return (
-    <TableShell testId={testId} scoreEffects={scoreEffects} overlay={details ? sheet : undefined} playable={playable} onCardClick={onCardClick} lastTrick={view.last_trick} extras={extras} shakeCard={shake} instruction={instruction}>
+    <TableShell testId={testId} panel={roundEnd === undefined && !coachSeen ? <CoachTips /> : undefined} scoreEffects={scoreEffects} overlay={details ? sheet : undefined} playable={playable} onCardClick={onCardClick} lastTrick={view.last_trick} extras={extras} shakeCard={shake} instruction={instruction}>
       {(m) => (
       <div ref={potRef} className="absolute max-sm:flex max-sm:flex-col" style={{ left: '50%', top: m.tTop ?? '50%', transform: `translate(-50%, calc(-50% + ${potShift}px))` }}>
         <div data-testid="pot" className="relative mx-auto" style={{ width: m.tw + 2 * m.tx, height: m.th + 2 * m.tv }}>

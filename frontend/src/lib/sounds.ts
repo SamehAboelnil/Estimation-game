@@ -1,6 +1,8 @@
 // Web Audio API sound system — no external files required.
 // All sounds are synthesised from oscillators and noise buffers.
 
+import { useSettingsStore } from '../store/settingsStore'
+
 let ctx: AudioContext | null = null
 
 function getCtx(): AudioContext {
@@ -20,7 +22,9 @@ export function resumeAudio(): void {
 
 export type SoundName = 'deal' | 'play' | 'trick' | 'tick' | 'avoid' | 'win' | 'fail'
 
+/** Plays one table sound, unless the player turned sound off (device setting). */
 export function playSound(name: SoundName): void {
+  if (!useSettingsStore.getState().sound) return
   try {
     const c = getCtx()
     if (c.state === 'suspended') return

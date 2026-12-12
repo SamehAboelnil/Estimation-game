@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { MotionConfig } from 'motion/react'
+import { useSettingsStore } from './store/settingsStore'
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom'
 import SplashScreen from './components/screens/SplashScreen'
 import { HomeScreen } from './components/screens/HomeScreen'
@@ -209,6 +211,7 @@ function Entry() {
 
 export default function App() {
   useAppResume()
+  const reduceMotion = useSettingsStore((s) => s.reduceMotion)
   const loadFromStorage = useAuthStore((s) => s.loadFromStorage)
 
   useEffect(() => {
@@ -216,6 +219,7 @@ export default function App() {
   }, [loadFromStorage])
 
   return (
+    <MotionConfig reducedMotion={reduceMotion ? 'always' : 'user'}>
     <BrowserRouter>
       <InviteBanner />
       <Routes>
@@ -244,5 +248,6 @@ export default function App() {
         )}
       </Routes>
     </BrowserRouter>
+    </MotionConfig>
   )
 }

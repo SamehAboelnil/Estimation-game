@@ -6,6 +6,9 @@ import type { ScoreEffect } from './game/ScoreTicker'
 import { ChatPanel } from './ChatPanel'
 import { SeatCanvas, SeatPicture, useAvatars3d } from './Avatar3dLazy'
 import { ImageWithFallback } from './game/figma/ImageWithFallback'
+import { ScoreSheet } from './game/ScoreSheet'
+import { LastTrickSheet } from './game/LastTrickSheet'
+import { SHEET_TEXT } from '../config/sheetText'
 import { PhraseBubble } from './PhraseBubble'
 import { serverCardToCardData, serverHandToSorted } from '../lib/cardSort'
 import { cardKey } from '../lib/legal'
@@ -14,7 +17,7 @@ import { useElementSize } from '../hooks/useElementSize'
 import type { Card } from '../types/generated/Card'
 import type { CompletedTrick } from '../types/generated/CompletedTrick'
 import { playersFromView, playersFromRoom, type SeatPlayer } from '../lib/tableHelpers'
-import { turnSeat } from '../lib/viewSelectors'
+import { trickCounter, turnSeat } from '../lib/viewSelectors'
 import { useTableStore } from '../store/tableStore'
 import { useAuthStore } from '../store/authStore'
 import { useSettingsStore } from '../store/settingsStore'
@@ -122,6 +125,9 @@ export function TableShell({ testId, children, overlay, panel, showHand = true, 
   const size = useElementSize(rootRef)
   const cardSize = useSettingsStore((s) => s.cardSize)
   const avatars3d = useAvatars3d()
+  const leftHanded = useSettingsStore((s) => s.leftHanded)
+  // In-table sheets live in the overlay layer and give way as soon as it is the viewer's turn (AD64f).
+  const [sheet, setSheet] = useState<'scores' | 'last' | null>(null)
   const m = cardMetrics({ widthPx: size.width, heightPx: size.height }, cardSize)
 
   const hasHand = showHand && view !== null
@@ -164,6 +170,10 @@ export function TableShell({ testId, children, overlay, panel, showHand = true, 
     )
   }
   const me = players.find((p) => p.seat === mySeat)
+  const myTurn = view !== null && acting === mySeat
+  useEffect(() => { if (myTurn) setSheet(null) }, [myTurn, view])
+  const counter = view ? trickCounter(view) : null
+  const names = players.map((p) => p.name)
 
   return (
     <div ref={setRoot} data-testid={testId} data-table-root className="w-full h-full relative overflow-hidden select-none flex flex-col" style={{ background: 'radial-gradient(ellipse at center, #2d5a27 0%, #1a3a15 50%, #0f1f0d 100%)' }}>
@@ -171,13 +181,22 @@ export function TableShell({ testId, children, overlay, panel, showHand = true, 
       {avatars3d && players.some((p) => p.avatar !== null && p.hasJoined) && <SeatCanvas eventSource={rootEl} />}
 
       {/* Top bar: a row above the felt; in landscape it floats over the felt (D68). */}
-      <div data-testid="table-topbar" className="relative z-10 shrink-0 flex items-center justify-center gap-4 pt-2 md:pt-3 land:absolute land:inset-x-0 land:top-0 land:justify-start land:pl-3 land:pt-1.5 land:pointer-events-none">
+      <div data-testid="table-topbar" className={`relative z-10 shrink-0 flex items-center justify-center gap-4 pt-2 md:pt-3 land:absolute land:inset-x-0 land:top-0 ${leftHanded ? "land:justify-end land:pr-3" : "land:justify-start land:pl-3"} land:pt-1.5 land:pointer-events-none`}>
+        <div className="flex flex-col items-center gap-0.5 land:flex-row land:gap-2">
         <div data-testid="round-pill" className="px-3 py-1 md:px-4 md:py-1.5 rounded-lg flex items-center gap-2" style={{ background: 'rgba(26,26,26,0.7)', border: '1px solid #333' }}>
           <Calendar className="w-4 h-4 md:w-5 md:h-5" style={{ color: '#22c55e' }} />
           <span data-testid="round-label" className="text-xs sm:text-sm md:text-base font-display" style={{ color: '#e4e4e7' }}>
             {roundLabel ?? `Round ${view?.round ?? 1}`}
           </span>
         </div>
+        {counter !== null && <span data-testid="trick-counter" className="text-xs text-sage land:rounded-lg land:bg-black/50 land:px-2 land:py-1">{SHEET_TEXT.trick(counter.n, counter.total)}</span>}
+        </div>
+        {view !== null && (
+          <div className="hidden land:flex items-center gap-2 pointer-events-auto">
+            <button type="button" data-testid="open-scores" onClick={() => setSheet(sheet === 'scores' ? null : 'scores')} className="min-h-11 rounded-lg bg-black/50 px-3 text-xs text-chalk" style={{ border: '1px solid #333' }}>{SHEET_TEXT.scores}</button>
+            {lastTrick && <button type="button" data-testid="open-last-trick" onClick={() => setSheet(sheet === 'last' ? null : 'last')} className="min-h-11 rounded-lg bg-black/50 px-3 text-xs text-chalk" style={{ border: '1px solid #333' }}>{SHEET_TEXT.lastTrick}</button>}
+          </div>
+        )}
       </div>
 
       {lastTrick && (
@@ -215,7 +234,7 @@ export function TableShell({ testId, children, overlay, panel, showHand = true, 
       {/* Band: one instruction line and the viewer's seat strip (side by side in landscape), then the hand. */}
       <div data-testid="table-band" className={`relative z-10 shrink-0 flex items-center ${hasHand ? 'flex-col gap-1.5 pb-3 sm:pb-4 land:pb-3' : 'flex-col-reverse gap-3 pb-2 sm:pb-3'}`}>
         {hasHand ? (
-          <div data-testid="table-strip" className="flex w-full flex-col items-center gap-1.5 land:absolute land:inset-x-0 land:bottom-full land:mb-1 land:flex-row-reverse land:items-center land:gap-3 land:px-3">
+          <div data-testid="table-strip" className={`flex w-full flex-col items-center gap-1.5 ${leftHanded ? "land:flex-row" : "land:flex-row-reverse"} land:absolute land:inset-x-0 land:bottom-full land:mb-1 land:items-center land:gap-3 land:px-3`}>
             <div className="min-w-0 land:flex-1" data-testid="instruction-slot">{instruction}</div>
             {me && renderSeat(me, 'shrink-0 flex items-center rounded-full bg-black/30 px-3 py-1 land:px-2')}
           </div>
@@ -251,6 +270,8 @@ export function TableShell({ testId, children, overlay, panel, showHand = true, 
       {extras}
       <div data-testid="table-overlay" className={`absolute inset-0 ${TABLE_LAYER.overlay} pointer-events-none [&>*]:pointer-events-auto`}>
         {overlay}
+        {view !== null && sheet === 'scores' && <ScoreSheet view={view} names={names} onClose={() => setSheet(null)} />}
+        {view !== null && sheet === 'last' && lastTrick && <LastTrickSheet trick={lastTrick} names={names} mySeat={mySeat} onClose={() => setSheet(null)} />}
       </div>
       {chat && <ChatPanel playerCount={4} viewerCount={0} elapsedTime={formatTime(gameTime)} />}
     </div>

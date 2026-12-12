@@ -26,6 +26,7 @@ import { VerifyDealDialog } from './game/VerifyDealDialog'
 import { auditDealBrowser } from '../wasm/engine'
 
 import { TABLE_TEXT } from '../config/tableText'
+import { avatarUrlFor } from '../lib/avatars'
 
 const ERROR_TOAST_MS = 4000
 
@@ -66,12 +67,15 @@ function GameEndView({ onVerify }: { onVerify: (round: number) => void }) {
   const navigate = useNavigate()
   if (view === null || view.final_result === null) return null
   const me = seatNames(room)[view.seat] ?? ''
+  const avatars = [0, 1, 2, 3].map((seat) => avatarUrlFor(room?.seats[seat], seat))
   return (
     <>
+    <TableShell testId="game-end-table" showHand={false} handNote={false} chat={false} overlay={
     <GameEndScoreboard
       result={view.final_result}
       names={seatNames(room)}
       mySeat={view.seat}
+      avatars={avatars}
       onHome={() => { void leaveRoom().then(() => navigate('/')) }}
       onPlayAgain={offline ? () => startOfflineGame(me !== '' ? me : 'You') : undefined}
       verifiable={offline ? undefined : history.filter((r) => r.seed !== null).map((r) => ({ round: r.round, void: r.void }))}
@@ -81,6 +85,7 @@ function GameEndView({ onVerify }: { onVerify: (round: number) => void }) {
         return typeof occ === 'object' && 'Human' in occ ? <AddFriendButton userId={occ.Human.user_id} /> : null
       }}
     />
+    } />
       {offline && (
         <button data-testid="sameh-link" onClick={() => navigate('/sameh')}
           style={{ position: 'fixed', top: 8, right: 8, zIndex: 5, background: 'none', border: 'none', color: '#a1a1aa', fontSize: 12, textDecoration: 'underline', cursor: 'pointer' }}>
@@ -255,15 +260,17 @@ export function GameRouter() {
     case 'roundEnd':
       if (view === null) return withChrome(null)
       return withChrome(
-        <RoundEndScoreboard
-          round={view.round}
-          totalRounds={view.total_rounds}
-          result={view.last_result !== null && view.last_result.round === view.round ? view.last_result : null}
-          voided={voided !== null && voided.round === view.round ? voided : null}
-          names={seatNames(room)}
-          mySeat={view.seat}
-          onVerify={!offline && history.some((r) => r.round === view.round && r.seed !== null) ? () => setVerifyRound(view.round) : undefined}
-        />,
+        <TableShell testId="round-end-table" showHand={false} handNote={false} chat={false} overlay={
+          <RoundEndScoreboard
+            round={view.round}
+            totalRounds={view.total_rounds}
+            result={view.last_result !== null && view.last_result.round === view.round ? view.last_result : null}
+            voided={voided !== null && voided.round === view.round ? voided : null}
+            names={seatNames(room)}
+            mySeat={view.seat}
+            onVerify={!offline && history.some((r) => r.round === view.round && r.seed !== null) ? () => setVerifyRound(view.round) : undefined}
+          />
+        } />,
       )
 
     case 'gameEnd':

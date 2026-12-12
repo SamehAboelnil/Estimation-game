@@ -153,7 +153,11 @@ export function PlayingTable() {
             return (
               <div key={rel} data-testid={`pot-slot-${rel}`} className={`${POT_CELL[rel]} w-14 h-20 flex items-center justify-center rounded-lg`}
                 style={played ? undefined : { border: '2px dashed rgba(255,255,255,0.2)' }}>
-                {played && <PlayingCard card={serverCardToCardData(played.card)} small />}
+                {played && (
+                  <div key={cardKey(played.card)} className="card-land">
+                    <PlayingCard card={serverCardToCardData(played.card)} small />
+                  </div>
+                )}
               </div>
             )
           })}

@@ -1,6 +1,7 @@
 # Where we are: the checklist
 
-Updated 2026-12-12, after the phone screens. `[x]` = finished and committed. `[ ]` = not finished.
+Updated 2026-12-12, after the table UI polish (portraits, result popup, motion).
+`[x]` = finished and committed. `[ ]` = not finished.
 Items are ticked as each one is committed, so this file shows the true state if work stops.
 Credit is limited until Sunday, so "Left" is in priority order.
 
@@ -63,6 +64,22 @@ Play it: http://localhost:5180 (page at 8da3664, server at 3281c92). Branch `fea
 - [ ] Replace the exposed Google secret
 - [ ] Play a full game; 20 human test games; brand, web address, support email, store accounts
 
+## Table UI polish (committed on `feat/r0-m0-m4`)
+
+Shipped in the frontend only. Game logic was not changed.
+
+- Open seats show the drawn silhouette, pulsing, with WAITING under it. A person or a bot replaces it with their real portrait, which slides in.
+- Game over is a popup on the felt table: who won, where you finished, each portrait, medal, and score. Rows arrive one after another. The round result uses the same popup, so the table stays up.
+- A played card drops into its pot slot. Seat arrival and the result card animate in. Those animations stay off when the system asks for reduced motion.
+- DASH, AVOID, AWAY, and LAST TRICK are at least 12px. "deciding…" sits above the avatar, clear of the score chip.
+
+Files: `frontend/src/components/GameRouter.tsx`, `PlayingTable.tsx`, `TableShell.tsx`,
+`game/GameEndScoreboard.tsx`, `game/PlayerAvatar.tsx`, `game/RoundEndScoreboard.tsx`,
+`config/tableText.ts`, `index.css`, and the PlayerAvatar and Scoreboards tests.
+Checked on an offline game at http://localhost:5173/offline (deal and Dash Call). The final popup
+and an online waiting room were not played through; the UI tests for them passed.
+
 ## How to resume
-Read this file, then `docs/decisions.md`. Engineers review each other (D64); the principal engineer only
-settles disagreements. Uncommitted files: `git status`.
+Read this file, then `docs/decisions.md`. The table UI polish above is on `feat/r0-m0-m4`.
+Engineers review each other (D64); the principal engineer only settles disagreements.
+Uncommitted files: `git status`.

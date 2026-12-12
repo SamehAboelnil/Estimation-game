@@ -7,4 +7,9 @@ export const TABLE_TEXT = {
   home: 'Home',
   leave: 'Leave',
   useThisTab: 'Use this tab',
+  youWon: 'You won',
+  youTied: 'You tied for the win',
+  theyWon: (name: string) => `${name} won`,
+  sharedWin: 'Shared win',
+  youFinished: (place: string) => `You finished ${place}`,
 } as const

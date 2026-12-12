@@ -61,6 +61,8 @@ interface TableShellProps {
   shakeCard?: string | null
   /** A provisional lobby snapshot, used until the server's first one arrives (own seat shown at once). */
   roomOverride?: RoomStateMsg | null
+  /** The "cards dealt when the game starts" line under an empty hand. Off once the game has been played. */
+  handNote?: boolean
   /** Seat whose Dash Call turn it is: shows a small "deciding" cue on it (#45). */
   decidingSeat?: number | null
 }
@@ -70,7 +72,7 @@ interface TableShellProps {
  * (rotated so the viewer is at the bottom), the viewer's hand, chat. Reads tableStore;
  * decides nothing about the game.
  */
-export function TableShell({ testId, children, overlay, showHand = true, roundLabel, playable, onCardClick, lastTrick, extras, chat = true, popup = false, shakeCard = null, roomOverride = null, decidingSeat = null }: TableShellProps) {
+export function TableShell({ testId, children, overlay, showHand = true, roundLabel, playable, onCardClick, lastTrick, extras, chat = true, popup = false, shakeCard = null, roomOverride = null, decidingSeat = null, handNote = true }: TableShellProps) {
   const view = useTableStore((s) => s.view)
   const storeRoom = useTableStore((s) => s.room)
   const room = storeRoom ?? roomOverride
@@ -103,7 +105,7 @@ export function TableShell({ testId, children, overlay, showHand = true, roundLa
       <div key={p.seat} data-testid={`seat-${p.seat}`} className={`${className} ${TABLE_LAYER.seats}`}>
         <PhraseBubble seat={p.seat} />
         {decidingSeat === p.seat && (
-          <div data-testid="deciding-cue" className="absolute -top-4 left-1/2 -translate-x-1/2 z-40 px-2 rounded-full whitespace-nowrap text-[10px]" style={{ background: 'rgba(234,179,8,0.9)', color: '#000' }}>deciding…</div>
+          <div data-testid="deciding-cue" className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 z-40 px-2 py-0.5 rounded-full whitespace-nowrap text-xs" style={{ background: 'rgba(234,179,8,0.9)', color: '#000' }}>deciding…</div>
         )}
         <PlayerAvatar
           avatarUrl={p.avatarUrl}
@@ -145,7 +147,7 @@ export function TableShell({ testId, children, overlay, showHand = true, roundLa
       {lastTrick && (
       <div data-testid="last-trick-box" className="absolute top-2 right-2 sm:right-4 z-10 origin-top-right scale-50 sm:scale-100">
         <div className="rounded-lg md:rounded-xl p-1.5 sm:p-2 md:p-3" style={{ background: 'rgba(26,26,26,0.8)', border: '1px solid #333' }}>
-          <p className="text-[8px] sm:text-[10px] md:text-xs" style={{ color: '#22c55e', textAlign: 'center', letterSpacing: 2, fontFamily: "'Cinzel', serif" }}>LAST TRICK</p>
+          <p className="text-xs md:text-sm" style={{ color: '#22c55e', textAlign: 'center', letterSpacing: 2, fontFamily: "'Cinzel', serif" }}>LAST TRICK</p>
           {(
             <div className="flex -space-x-1 sm:-space-x-2 mt-1">
               {lastTrick.cards.map((pc, i) => (
@@ -187,9 +189,11 @@ export function TableShell({ testId, children, overlay, showHand = true, roundLa
             })}
           </div>
         ) : (
+          handNote ? (
           <p data-testid="cards-placeholder" className="text-center" style={{ color: 'rgba(255,255,255,0.2)', fontSize: 12, fontFamily: "'Cinzel', serif", letterSpacing: 2 }}>
             CARDS DEALT WHEN GAME STARTS
           </p>
+          ) : null
         )}
       </div>
 

@@ -59,6 +59,8 @@ describe('GameEndScoreboard', () => {
     expect(screen.getByTestId('final-row-2').getAttribute('data-rank')).toBe('1')
     expect(screen.getByTestId('final-row-0').getAttribute('data-rank')).toBe('3')
     expect(screen.getByTestId('final-row-3').getAttribute('data-rank')).toBe('4')
+    expect(screen.getByTestId('result-headline').textContent).toBe('Shared win')
+    expect(screen.getByTestId('result-place').textContent).toBe('You finished 3rd')
   })
 
   it('Home calls onHome', () => {

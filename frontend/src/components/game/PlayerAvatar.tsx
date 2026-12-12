@@ -1,6 +1,7 @@
 import { ImageWithFallback } from "./figma/ImageWithFallback";
 import { ArrowDown, Crown, X } from "lucide-react";
 import { useDeadlineSeconds } from "../../hooks/useDeadline";
+import { DEFAULT_AVATAR_URL } from "../../lib/avatars";
 
 type Suit = "hearts" | "diamonds" | "spades" | "clubs" | "notrump";
 type BidState = "waiting" | "passed" | "bid" | "winner";
@@ -67,26 +68,20 @@ export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, av
 
   if (isWaiting) {
     return (
-      <div className="flex flex-col items-center gap-1 relative">
-        <div className="relative">
-          <div
-            className="w-16 h-16 sm:w-20 sm:h-20 md:w-24 md:h-24 lg:w-28 lg:h-28 rounded-xl lg:rounded-2xl flex items-center justify-center"
-            style={{
-              border: "3px dashed #555",
-              background: "rgba(26,26,26,0.6)",
-              backdropFilter: "blur(4px)",
-            }}
-          >
-            <span className="text-[9px] sm:text-[10px] md:text-xs lg:text-sm" style={{ color: "#666", letterSpacing: 2, fontFamily: "'Cinzel', serif" }}>WAITING</span>
-          </div>
+      <div className="flex flex-col items-center gap-1 relative seat-arrive">
+        <div
+          className="w-16 h-16 sm:w-20 sm:h-20 md:w-24 md:h-24 lg:w-28 lg:h-28 rounded-xl lg:rounded-2xl overflow-hidden open-seat"
+          style={{ border: "3px dashed #71717a", background: "#27272a", boxShadow: "0 4px 12px rgba(0,0,0,0.45)" }}
+        >
+          <ImageWithFallback src={avatarUrl || DEFAULT_AVATAR_URL} alt="" className="w-full h-full object-cover" />
         </div>
-        <span className="text-xs sm:text-sm" style={{ color: "#555" }}>---</span>
+        <span className="text-xs sm:text-sm" style={{ color: "#a1a1aa", letterSpacing: 2, fontFamily: "'Cinzel', serif" }}>WAITING</span>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col items-center gap-1 relative">
+    <div className="flex flex-col items-center gap-1 relative seat-arrive">
       {/* DASH label */}
       {hasDash && (
         <div
@@ -99,7 +94,7 @@ export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, av
             fontFamily: "'Cinzel', serif",
           }}
         >
-          <span className="text-[8px] sm:text-[10px] md:text-xs">DASH</span>
+          <span className="text-xs md:text-sm">DASH</span>
         </div>
       )}
 
@@ -109,7 +104,7 @@ export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, av
           className="absolute -top-5 sm:-top-6 md:-top-7 left-1/2 -translate-x-1/2 px-2 sm:px-3 py-0.5 rounded-md z-20 animate-pulse"
           style={{ background: "#dc2626", color: "#fff", letterSpacing: 2, border: "1px solid #fca5a5", fontFamily: "'Cinzel', serif" }}
         >
-          <span className="text-[8px] sm:text-[10px] md:text-xs">AVOID</span>
+          <span className="text-xs md:text-sm">AVOID</span>
         </div>
       )}
       {away && (
@@ -118,7 +113,7 @@ export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, av
           className="absolute -bottom-1 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md z-20"
           style={{ background: "#52525b", color: "#e4e4e7", letterSpacing: 2, border: "1px solid #a1a1aa", fontFamily: "'Cinzel', serif" }}
         >
-          <span className="text-[8px] sm:text-[10px] md:text-xs">AWAY</span>
+          <span className="text-xs md:text-sm">AWAY</span>
         </div>
       )}
       <div className="relative">

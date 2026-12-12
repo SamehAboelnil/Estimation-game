@@ -56,11 +56,10 @@ describe('PlayerAvatar', () => {
 
   it('shows_waiting_placeholder_when_isWaiting_true', () => {
     const { container } = render(
-      <PlayerAvatar name="Alice" score={0} isWaiting={true} />,
+      <PlayerAvatar name="Alice" score={0} isWaiting={true} avatarUrl="avatar://alice" />,
     )
     expect(screen.getByText('WAITING')).toBeTruthy()
-    // No avatar image rendered in waiting state
-    expect(container.querySelector('img')).toBeNull()
+    expect(container.querySelector('img')).toBeTruthy()
   })
 
   it('active_player_has_pulse_animation', () => {

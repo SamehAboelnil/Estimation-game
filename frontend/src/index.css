@@ -56,3 +56,37 @@ body { background: #0d0d0d; }
   80% { translate: 3px 0; }
 }
 .card-shake { animation: card-shake 0.35s ease-in-out; }
+
+@keyframes seat-arrive {
+  from { opacity: 0; transform: translateY(8px) scale(0.92); }
+  to { opacity: 1; transform: none; }
+}
+.seat-arrive { animation: seat-arrive 0.45s ease-out both; }
+
+@keyframes open-seat {
+  0%, 100% { opacity: 0.72; }
+  50% { opacity: 1; }
+}
+.open-seat { animation: open-seat 2.4s ease-in-out infinite; }
+
+@keyframes result-in {
+  from { opacity: 0; transform: translateY(18px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+.result-in { animation: result-in 0.4s ease-out both; }
+
+@keyframes row-rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+.row-rise { animation: row-rise 0.35s ease-out both; }
+
+@keyframes card-land {
+  from { opacity: 0; transform: translateY(-16px) scale(0.88); }
+  to { opacity: 1; transform: none; }
+}
+.card-land { animation: card-land 0.22s ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .seat-arrive, .open-seat, .result-in, .row-rise, .card-land, .card-shake { animation: none; }
+}

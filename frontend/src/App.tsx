@@ -38,6 +38,8 @@ import { InviteBanner } from './components/friends/InviteBanner'
 import WeeklyScreen from './components/weekly/WeeklyScreen'
 import { OnlineLeave } from './components/OnlineLeave'
 import { useAppResume } from './hooks/useAppResume'
+import { UNWIRED_UI } from './config/features'
+import LockerScreen from './components/screens/LockerScreen'
 
 // ── Protected route ───────────────────────────────────────────────────────────
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
@@ -236,6 +238,7 @@ export default function App() {
         <Route path="/sameh"   element={<SamehScreen />} />
         <Route path="/leaderboard" element={<Leaderboard />} />
         <Route path="/store"   element={<Store />} />
+        {UNWIRED_UI && <Route path="/locker" element={<ProtectedRoute><LockerScreen /></ProtectedRoute>} />}
         {import.meta.env.DEV && (
           <Route path="/dev/avatars" element={<AvatarShowcase />} />
         )}

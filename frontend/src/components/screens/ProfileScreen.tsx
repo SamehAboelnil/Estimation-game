@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { Pencil, Settings, Crown, X, LogOut, Trash2, Check, Link as LinkIcon } from "lucide-react";
 import { useAuthStore } from "../../store/authStore";
-import { api } from "../../lib/api";
+import { saveMyAvatar } from "../../lib/avatarSave";
 import { useQueryClient } from "@tanstack/react-query";
 import { endLocalSession } from "../../lib/endSession";
 import { PROFILE_TEXT } from "../../config/profileText";
@@ -43,10 +43,7 @@ export function ProfileScreen() {
 
   /** Stores only face and colour, then shows it at once. A failure throws so the sheet stays open. */
   const saveAvatar = async (choice: AvatarChoice) => {
-    const token = await useAuthStore.getState().getFreshAccessToken();
-    if (!user || !token) throw new Error("not signed in");
-    await api.users.update(user.id, { avatar_config: { face: choice.face, color: choice.color } }, token);
-    useAuthStore.setState({ user: { ...user, avatar: { face: choice.face, color: choice.color } } });
+    await saveMyAvatar(choice);
     setSavedNote(true);
   };
 

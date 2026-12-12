@@ -5,6 +5,8 @@ interface ImportMetaEnv {
   readonly VITE_SERVER_URL?: string
   /** Address put into invite links; unset means the page's origin. */
   readonly VITE_PUBLIC_URL?: string
+  /** 'true' turns on the built-but-unwired UI (locker, emotes, rematch, ...); unset or anything else keeps it off. */
+  readonly VITE_UNWIRED_UI?: string
 }
 
 interface ImportMeta {

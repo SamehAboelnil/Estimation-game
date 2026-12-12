@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import { Trophy, Plus, Zap, BookOpen, ShoppingCart, User, Bot } from "lucide-react";
+import { Trophy, Plus, Zap, BookOpen, ShoppingCart, User, Bot, Shirt } from "lucide-react";
 import { useRoomStore, rememberedRoomId, adoptRememberedRoom } from "../../store/roomStore";
 import { avatarUrl, defaultAvatarFor } from "../../lib/avatars";
 import { CLUB_TEXT } from "../../config/clubText";
@@ -8,16 +8,20 @@ import { useAuthStore } from "../../store/authStore";
 import { ClubsTile } from "../clubs/ClubsTile";
 import { WeeklyTile } from "../weekly/WeeklyTile";
 import { FriendsTile } from "../friends/FriendsTile";
+import { UNWIRED_UI } from "../../config/features";
 import { joinErrorText, normalizeInviteCode, stashJoinError, peekJoinError, clearJoinError } from "../../lib/joinCode";
 
 const PLAY_BUTTON = "flex-1 rounded-xl py-4 flex items-center justify-center gap-3";
 const PLAY_STYLE = { background: "#1a1a1a", border: "1px solid #333", cursor: "pointer" } as const;
 
-const LINKS = [
+/** The icon links beside the play buttons. */
+const links = () => [
   { icon: <Trophy className="w-5 h-5" />, label: "Ranks", path: "/leaderboard" },
   { icon: <BookOpen className="w-5 h-5" />, label: "Rules", path: "/rules" },
   { icon: <ShoppingCart className="w-5 h-5" />, label: "Shop", path: "/store" },
   { icon: <User className="w-5 h-5" />, label: "Profile", path: "/profile" },
+  // The avatar locker is built but not wired to the server yet (D70): no link while the flag is off.
+  ...(UNWIRED_UI ? [{ icon: <Shirt className="w-5 h-5" />, label: "Locker", path: "/locker" }] : []),
 ];
 
 export function HomeScreen() {
@@ -144,8 +148,8 @@ export function HomeScreen() {
         </div>
 
         {/* Links: a row of four on phones, a column beside the play area on desktop */}
-        <div className="grid grid-cols-4 md:flex md:flex-col gap-2 shrink-0">
-          {LINKS.map((item) => (
+        <div className={`grid ${UNWIRED_UI ? "grid-cols-5" : "grid-cols-4"} md:flex md:flex-col gap-2 shrink-0`}>
+          {links().map((item) => (
             <button key={item.label} onClick={() => navigate(item.path)} className="md:w-24 py-3 rounded-xl flex flex-col items-center justify-center gap-1" style={{ background: "#1a1a1a", border: "1px solid #2a2a2a", color: "#a1a1aa", cursor: "pointer", fontSize: 12 }}>
               {item.icon}
               <span>{item.label}</span>

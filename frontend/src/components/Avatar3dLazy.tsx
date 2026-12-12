@@ -1,5 +1,5 @@
 import { Component, lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { lookFor } from '../lib/avatarLook'
+import { lookFor, type AvatarLook } from '../lib/avatarLook'
 import type { AvatarChoice } from '../lib/avatarArt'
 import { webglAvailable } from '../lib/webgl'
 import { useAvatar3dHealth } from '../lib/avatar3dHealth'
@@ -111,7 +111,10 @@ export function SeatPicture({ seat, choice, tricks, made, fallback }: SeatPictur
 }
 
 interface AvatarStageProps {
-  choice: AvatarChoice
+  look: AvatarLook
+  /** Action to play whenever `runId` changes. */
+  action?: Action
+  runId?: number
   className?: string
   /** The 2D picture shown while loading and if 3D fails. */
   fallback: ReactNode
@@ -120,13 +123,12 @@ interface AvatarStageProps {
 }
 
 /** A full-length 3D character with its own canvas, for Home and the locker (only one of these is mounted at a time). */
-export function AvatarStage({ choice, className, fallback, orbit = false }: AvatarStageProps) {
+export function AvatarStage({ look, action = 'wave', runId = 0, className, fallback, orbit = false }: AvatarStageProps) {
   const reduce = useReduceMotion()
-  const look = useMemo(() => lookFor(choice), [choice])
   return (
     <Avatar3dBoundary fallback={fallback}>
       <Suspense fallback={fallback}>
-        <Scene look={look} action={reduce ? 'idle' : 'wave'} runId={0} className={className} orbit={orbit} />
+        <Scene look={look} action={reduce ? 'idle' : action} runId={runId} className={className} orbit={orbit} />
       </Suspense>
     </Avatar3dBoundary>
   )

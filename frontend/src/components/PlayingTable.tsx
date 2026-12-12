@@ -3,6 +3,7 @@ import { PlayingCard } from './game/PlayingCard'
 import { TrumpIndicator } from './game/TrumpIndicator'
 import { ScoreWidget } from './game/ScoreWidget'
 import { TableShell } from './TableShell'
+import type { CardMetrics } from '../lib/cardMetrics'
 import { useTableStore } from '../store/tableStore'
 import { cardKey, playableKeys } from '../lib/legal'
 import { serverCardToCardData } from '../lib/cardSort'
@@ -11,10 +12,12 @@ import type { Card } from '../types/generated/Card'
 import { PLAY_TEXT, SUIT_COLOR, SUIT_GLYPH, SUIT_WORD } from '../config/playText'
 import type { PlayedCard } from '../types/generated/PlayedCard'
 
-// Grid cell per position relative to the viewer: 0 bottom (me), 1 right, 2 top, 3 left.
-const POT_CELL = [
-  'col-start-2 row-start-3', 'col-start-3 row-start-2', 'col-start-2 row-start-1', 'col-start-1 row-start-2',
+// Slot offset from the pot centre per position relative to the viewer: 0 bottom (me), 1 right, 2 top, 3 left.
+const POT_OFFSET: ReadonlyArray<(m: CardMetrics) => { x: number; y: number }> = [
+  (m) => ({ x: 0, y: m.tv }), (m) => ({ x: m.tx, y: 0 }), (m) => ({ x: 0, y: -m.tv }), (m) => ({ x: -m.tx, y: 0 }),
 ]
+/** Where a played card slides in from, per position: the side of its seat. */
+const POT_FROM: ReadonlyArray<{ x: number; y: number }> = [{ x: 0, y: 240 }, { x: 200, y: -20 }, { x: 0, y: -200 }, { x: -200, y: -20 }]
 
 /** Re-renders once when the sweep window of the finished trick ends. */
 function useSweepActive(until: number | null): boolean {
@@ -143,19 +146,31 @@ export function PlayingTable() {
     </>
   )
 
+  const winnerSeat = sweeping && sweep !== null ? sweep.trick.winner : null
+
   return (
     <TableShell testId="playing-table" playable={playable} onCardClick={onCardClick} lastTrick={view.last_trick} extras={extras} shakeCard={shake}>
-      <div ref={potRef} className="absolute max-sm:flex max-sm:flex-col" style={{ left: '50%', top: '50%', transform: `translate(-50%, calc(-50% + ${potShift}px))` }}>
-        <div data-testid="pot" className="grid grid-cols-3 grid-rows-3 gap-1 place-items-center w-max mx-auto [@media(max-height:560px)]:scale-[0.5]">
+      {(m) => (
+      <div ref={potRef} className="absolute max-sm:flex max-sm:flex-col" style={{ left: '50%', top: m.tTop ?? '50%', transform: `translate(-50%, calc(-50% + ${potShift}px))` }}>
+        <div data-testid="pot" className="relative mx-auto" style={{ width: m.tw + 2 * m.tx, height: m.th + 2 * m.tv }}>
           {[0, 1, 2, 3].map((rel) => {
             const seat = (mySeat + rel) % 4
             const played = potCards.find((p) => p.seat === seat)
+            const off = POT_OFFSET[rel](m)
+            const won = played !== undefined && winnerSeat === seat
             return (
-              <div key={rel} data-testid={`pot-slot-${rel}`} className={`${POT_CELL[rel]} w-14 h-20 flex items-center justify-center rounded-lg`}
-                style={played ? undefined : { border: '2px dashed rgba(255,255,255,0.2)' }}>
+              <div key={rel} data-testid={`pot-slot-${rel}`} className="absolute flex items-center justify-center rounded-[9px]"
+                style={{
+                  width: m.tw, height: m.th, left: (m.tw + 2 * m.tx - m.tw) / 2 + off.x, top: (m.th + 2 * m.tv - m.th) / 2 + off.y,
+                  ...(played ? {} : { border: '1px dashed rgba(255,255,255,0.18)' }),
+                  ...(won ? { transform: 'scale(1.08)', zIndex: 2, boxShadow: '0 0 0 2px #E8C96A, 0 0 26px rgba(232,201,106,0.6)' } : {}),
+                }}>
                 {played && (
-                  <div key={cardKey(played.card)} className="card-land">
-                    <PlayingCard card={serverCardToCardData(played.card)} small />
+                  <div key={cardKey(played.card)} className="card-land rounded-[9px]"
+                    style={{
+                      ['--from-x' as string]: `${POT_FROM[rel].x}px`, ['--from-y' as string]: `${POT_FROM[rel].y}px`,
+                    }}>
+                    <PlayingCard card={serverCardToCardData(played.card)} widthPx={m.tw} />
                   </div>
                 )}
               </div>
@@ -164,7 +179,7 @@ export function PlayingTable() {
         </div>
         <div className="max-sm:order-first max-sm:mb-1">
         {mine && (
-          <p data-testid="your-turn" className="text-center mt-2 text-xs whitespace-nowrap" style={{ color: '#22c55e', fontFamily: 'var(--font-display)', letterSpacing: 2 }}>
+          <p data-testid="your-turn" className="text-center mt-2 text-xs whitespace-nowrap font-display" style={{ color: '#22c55e', letterSpacing: 2 }}>
             {PLAY_TEXT.yourTurn}
             {following && ledSuit !== null
               ? <> - {PLAY_TEXT.play(SUIT_WORD[ledSuit])}<span data-testid="led-suit" style={{ color: SUIT_COLOR[ledSuit] }}> {SUIT_GLYPH[ledSuit]}</span></>
@@ -176,6 +191,7 @@ export function PlayingTable() {
         )}
         </div>
       </div>
+      )}
     </TableShell>
   )
 }

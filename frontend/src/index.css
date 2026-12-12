@@ -100,11 +100,12 @@ body { background: #0d0d0d; font-family: var(--font-body); }
 }
 .row-rise { animation: row-rise 0.35s ease-out both; }
 
+/* A played card slides in from the side of its seat (--from-x / --from-y), 0.28 s. */
 @keyframes card-land {
-  from { opacity: 0; transform: translateY(-16px) scale(0.88); }
+  from { opacity: 0; transform: translate(var(--from-x, 0px), var(--from-y, -16px)) scale(0.9); }
   to { opacity: 1; transform: none; }
 }
-.card-land { animation: card-land 0.22s ease-out both; }
+.card-land { animation: card-land 0.28s ease-out both; }
 
 @media (prefers-reduced-motion: reduce) {
   .seat-arrive, .open-seat, .result-in, .row-rise, .card-land, .card-shake { animation: none; }

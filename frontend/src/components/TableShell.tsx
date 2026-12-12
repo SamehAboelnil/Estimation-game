@@ -6,7 +6,7 @@ import { ChatPanel } from './ChatPanel'
 import { PhraseBubble } from './PhraseBubble'
 import { serverCardToCardData, serverHandToSorted } from '../lib/cardSort'
 import { cardKey } from '../lib/legal'
-import { cardMetrics } from '../lib/cardMetrics'
+import { cardMetrics, type CardMetrics } from '../lib/cardMetrics'
 import { useElementSize } from '../hooks/useElementSize'
 import type { Card } from '../types/generated/Card'
 import type { CompletedTrick } from '../types/generated/CompletedTrick'
@@ -37,8 +37,8 @@ const formatTime = (s: number) =>
 
 interface TableShellProps {
   testId: string
-  /** Panel drawn in the middle of the table. */
-  children?: ReactNode
+  /** Panel drawn in the middle of the table; a function receives the card metrics (so the trick can be sized to the free felt). */
+  children?: ReactNode | ((m: CardMetrics) => ReactNode)
   /** Overlays that cover the top 65% of the root (modals). */
   overlay?: ReactNode
   /** Draw the viewer's hand (needs a view). */
@@ -170,7 +170,7 @@ export function TableShell({ testId, children, overlay, showHand = true, roundLa
         {players.filter((p) => p.seat !== mySeat).map((p) => renderSeat(p, SLOT_CLASS[((p.seat - mySeat + 4) % 4) - 1]))}
 
         <div data-testid="table-center" className={`absolute inset-0 ${TABLE_LAYER.center} flex items-center justify-center ${popup === 'low' ? 'max-sm:items-start max-sm:pt-[calc((var(--app-h)-160px)*0.45)] sm:pt-14' : popup ? 'max-sm:items-start max-sm:pt-[92px] sm:pt-14' : ''} pointer-events-none [&>*]:pointer-events-auto`}>
-          {children}
+          {typeof children === 'function' ? children(m) : children}
         </div>
       </div>
 

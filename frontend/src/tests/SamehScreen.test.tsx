@@ -11,7 +11,6 @@ function game(id: string, outcome: GameRecord['outcome'], date: string, source: 
     rounds: [{ round: 1, trump: 'Hearts', hand: [{ suit: 'Spades', rank: 'Ace' }], actions: [{ type: 'Pass' }], result: null }],
     final_result: outcome === 'Unfinished' ? null : { scores: [1, 9, 2, 3], winners: outcome === 'Tie' ? [1, 2] : [1] },
     outcome,
-    bot_styles: [null, null, null, null],
   }
 }
 

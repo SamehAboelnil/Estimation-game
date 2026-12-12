@@ -7,7 +7,7 @@ import { CoachTips } from './game/CoachTips'
 import { buzz } from '../lib/haptics'
 import { useSettingsStore } from '../store/settingsStore'
 import { InstructionLine } from './game/InstructionLine'
-import { TICK_STAGGER_MS, type ScoreEffect } from './game/ScoreTicker'
+import { tickDelay, type ScoreEffect } from './game/ScoreTicker'
 import { RoundEndScoreboard } from './game/RoundEndScoreboard'
 import { ROUND_TEXT } from '../config/roundText'
 import type { CardMetrics } from '../lib/cardMetrics'
@@ -118,12 +118,14 @@ export function PlayingTable({ testId = 'playing-table', roundEnd }: PlayingTabl
   const scoreEffects = useMemo(() => {
     const out = new Map<number, ScoreEffect>()
     if (result === null) return out
-    result.players.forEach((p, i) => {
+    // The viewer counts first, then the others clockwise (D78); to and delta are the server's numbers.
+    const me = view?.seat ?? 0
+    result.players.forEach((p) => {
       if (p.total === 0) return
-      out.set(p.seat, { to: result.scores_after[p.seat] ?? 0, delta: p.total, made: p.made, delay: i * TICK_STAGGER_MS })
+      out.set(p.seat, { to: result.scores_after[p.seat] ?? 0, delta: p.total, made: p.made, delay: tickDelay(p.seat, me) })
     })
     return out
-  }, [result])
+  }, [result, view?.seat])
   // A short buzz when it becomes the viewer's turn to play (settings: vibration).
   const myPlayTurn = view !== null && roundEnd === undefined && isMyTurn(view) && view.phase.type === 'Playing'
   useEffect(() => { if (myPlayTurn) buzz(30) }, [myPlayTurn])
@@ -184,9 +186,11 @@ export function PlayingTable({ testId = 'playing-table', roundEnd }: PlayingTabl
 
   const mineScore = result?.players.find((p) => p.seat === mySeat)
   const detailsButton = (
-    <button type="button" data-testid="round-details" onClick={() => setDetails(true)} className="min-h-11 shrink-0 rounded-full border border-white/20 px-3 text-sm font-semibold text-chalk">
-      {ROUND_TEXT.details}
-    </button>
+    <span data-testid="round-details" className="inline-flex shrink-0">
+      <button type="button" data-testid="round-scores-button" onClick={() => setDetails(true)} className="min-h-11 shrink-0 rounded-full border border-white/20 px-3 text-sm font-semibold text-chalk">
+        {ROUND_TEXT.details}
+      </button>
+    </span>
   )
   const roundLine = roundEnd === undefined ? null : result === null ? (
     <InstructionLine tone="info" text={ROUND_TEXT.void(view.round)} action={detailsButton} />

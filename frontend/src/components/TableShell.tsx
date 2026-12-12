@@ -165,6 +165,7 @@ export function TableShell({ testId, children, overlay, panel, showHand = true, 
           showSeconds={isActing && p.seat === mySeat}
           compact={p.seat === mySeat && hasHand}
           scoreEffect={scoreEffects?.get(p.seat)}
+          scoreTestId={`seat-${p.seat}-score`}
           visual={avatars3d && p.avatar !== null && p.hasJoined ? (
             <SeatPicture seat={p.seat} choice={p.avatar} tricks={view ? p.tricks : undefined} made={scoreEffects?.get(p.seat)?.made} fallback={<ImageWithFallback src={p.avatarUrl} alt={p.name} className="w-full h-full object-cover" />} />
           ) : undefined}

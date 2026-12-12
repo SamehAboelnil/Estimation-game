@@ -38,11 +38,13 @@ interface PlayerAvatarProps {
   compact?: boolean;
   /** A round has just been scored: the chip counts in place and the seat glows (made) or dims (missed). */
   scoreEffect?: ScoreEffect;
+  /** Test id of the ticking score chip (`seat-<seat>-score`, D78). */
+  scoreTestId?: string;
   /** Replaces the 2D picture (a 3D bust drawn into the table's shared canvas); the frame turns see-through. */
   visual?: ReactNode;
 }
 
-export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, avatarUrl, isWaiting, bidState, bidAmount, bidSuit, hasAvoid, standing, away, deadlineAt, deadlineTotalMs = 10_000, showSeconds, compact, scoreEffect, visual }: PlayerAvatarProps) {
+export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, avatarUrl, isWaiting, bidState, bidAmount, bidSuit, hasAvoid, standing, away, deadlineAt, deadlineTotalMs = 10_000, showSeconds, compact, scoreEffect, scoreTestId = "seat-score", visual }: PlayerAvatarProps) {
   const secondsLeft = useDeadlineSeconds(deadlineAt ?? null, showSeconds === true);
   // Helper function to get suit symbol
   const getSuitSymbol = (suit?: Suit) => {
@@ -77,7 +79,7 @@ export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, av
   const chipClass = compact
     ? "min-w-8 h-8 px-1.5 rounded-md flex items-center justify-center shrink-0"
     : "absolute -top-2 -right-2 sm:-top-3 sm:-right-3 min-w-7 h-7 sm:min-w-8 sm:h-8 md:min-w-10 md:h-10 lg:min-w-11 lg:h-11 land:!min-w-7 land:!h-7 px-1 rounded-md md:rounded-lg flex items-center justify-center z-10";
-  const scoreChip = scoreEffect !== undefined ? <ScoreTicker effect={scoreEffect} className={chipClass} /> : (
+  const scoreChip = scoreEffect !== undefined ? <ScoreTicker effect={scoreEffect} className={chipClass} testId={scoreTestId} /> : (
     <div
       data-testid="score-chip"
       className={chipClass}

@@ -17,11 +17,18 @@ export interface ScoreEffect {
 
 /** Stagger between seats (ms). */
 export const TICK_STAGGER_MS = 180
+/** Start delay (ms) of a seat's ticker: the viewer first, then the others clockwise (D78). */
+export function tickDelay(seat: number, mySeat: number): number {
+  return ((seat - mySeat + 4) % 4) * TICK_STAGGER_MS
+}
+
 const COUNT_MS = 1100
 const LEAD_MS = 250
 
 interface ScoreTickerProps {
   effect: ScoreEffect
+  /** Test id of the chip (`seat-<seat>-score` or `my-seat-score`); the floating delta gets `<testId>-delta` (D78). */
+  testId: string
   /** Position and size of the chip (the caller owns where it sits). */
   className: string
 }
@@ -31,7 +38,7 @@ interface ScoreTickerProps {
  * shakes and floats "−N". Display of two server numbers only (to and delta); nothing is scored here. The chip text
  * is at least 14 px bold (D61).
  */
-export function ScoreTicker({ effect, className }: ScoreTickerProps) {
+export function ScoreTicker({ effect, className, testId }: ScoreTickerProps) {
   const reduce = useReduceMotion()
   const { to, delta, made, delay } = effect
   const v = useTween(to - delta, to, COUNT_MS, delay + LEAD_MS, reduce)
@@ -42,7 +49,7 @@ export function ScoreTicker({ effect, className }: ScoreTickerProps) {
     : { background: 'linear-gradient(180deg, #dc2626, #7f1d1d)', border: '2px solid #f87171', boxShadow: '0 0 12px rgba(255,107,107,0.55)' }
   return (
     <motion.div
-      data-testid="score-chip"
+      data-testid={testId}
       data-result={win ? 'win' : 'loss'}
       role="status"
       aria-label={`${sign} points, total ${to}`}
@@ -52,9 +59,9 @@ export function ScoreTicker({ effect, className }: ScoreTickerProps) {
       className={`${className} relative`}
       style={{ ...style, color: '#fff' }}
     >
-      <span className="text-sm font-bold md:text-base lg:text-lg">{v}</span>
+      <span data-testid="score-chip" data-result={win ? 'win' : 'loss'} className="text-sm font-bold md:text-base lg:text-lg">{v}</span>
       <motion.span
-        data-testid="score-delta"
+        data-testid={`${testId}-delta`}
         aria-hidden
         initial={reduce ? false : { opacity: 0, y: 4, scale: 0.8 }}
         animate={reduce ? undefined : { opacity: [0, 1, 1, 0], y: [4, -14, -22, -34], scale: [0.8, 1.15, 1, 1] }}
@@ -62,7 +69,7 @@ export function ScoreTicker({ effect, className }: ScoreTickerProps) {
         className="pointer-events-none absolute -top-3 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap text-base font-bold drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]"
         style={{ color: delta >= 0 ? '#4ADE80' : '#FF6B6B' }}
       >
-        {sign}
+        <span data-testid="score-delta">{sign}</span>
       </motion.span>
     </motion.div>
   )

@@ -93,22 +93,22 @@ export function HomeScreen() {
             <button onClick={() => navigateToCreateGame()} className={PLAY_BUTTON} style={PLAY_STYLE}>
               <Plus className="w-8 h-8" style={{ color: "#22c55e" }} />
               <div className="text-left">
-                <p style={{ fontSize: 11, color: "#a1a1aa" }}>Online</p>
-                <p style={{ fontSize: 17, fontFamily: "'Cinzel', serif" }}>New Game</p>
+                <p style={{ fontSize: 12, color: "#a1a1aa" }}>Online</p>
+                <p style={{ fontSize: 17, fontFamily: 'var(--font-display)' }}>New Game</p>
               </div>
             </button>
             <button onClick={() => void quickJoin(username, user?.id)} className={PLAY_BUTTON} style={PLAY_STYLE}>
               <Zap className="w-8 h-8" style={{ color: "#eab308" }} />
               <div className="text-left">
-                <p style={{ fontSize: 11, color: "#a1a1aa" }}>Online</p>
-                <p style={{ fontSize: 17, fontFamily: "'Cinzel', serif" }}>Quick Join</p>
+                <p style={{ fontSize: 12, color: "#a1a1aa" }}>Online</p>
+                <p style={{ fontSize: 17, fontFamily: 'var(--font-display)' }}>Quick Join</p>
               </div>
             </button>
             <button data-testid="play-vs-bots" onClick={() => navigate("/offline")} className={PLAY_BUTTON} style={PLAY_STYLE}>
               <Bot className="w-8 h-8" style={{ color: "#60a5fa" }} />
               <div className="text-left">
-                <p style={{ fontSize: 11, color: "#a1a1aa" }}>Offline</p>
-                <p style={{ fontSize: 17, fontFamily: "'Cinzel', serif" }}>Play vs Bots</p>
+                <p style={{ fontSize: 12, color: "#a1a1aa" }}>Offline</p>
+                <p style={{ fontSize: 17, fontFamily: 'var(--font-display)' }}>Play vs Bots</p>
               </div>
             </button>
           </div>

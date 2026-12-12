@@ -24,7 +24,7 @@ export default function NoRoomsScreen() {
           <span style={{ fontSize: 28 }}>🔍</span>
         </div>
 
-        <h2 style={{ fontFamily: "'Cinzel', serif", color: "#fff", fontSize: 20, letterSpacing: 1 }}>
+        <h2 style={{ fontFamily: 'var(--font-display)', color: "#fff", fontSize: 20, letterSpacing: 1 }}>
           No Rooms Found
         </h2>
         <p style={{ color: "#a1a1aa", fontSize: 13, marginTop: 6, textAlign: "center" }}>
@@ -35,14 +35,14 @@ export default function NoRoomsScreen() {
           <button
             onClick={navigateToCreateGame}
             className="flex-1 py-3 rounded-xl"
-            style={{ background: "linear-gradient(135deg, #eab308, #ca8a04)", color: "#000", fontSize: 14, fontFamily: "'Cinzel', serif", border: "none", cursor: "pointer" }}
+            style={{ background: "linear-gradient(135deg, #eab308, #ca8a04)", color: "#000", fontSize: 14, fontFamily: 'var(--font-display)', border: "none", cursor: "pointer" }}
           >
             CREATE GAME
           </button>
           <button
             onClick={() => void quickJoin(username)}
             className="flex-1 py-3 rounded-xl"
-            style={{ background: "#2a2a2a", color: "#a1a1aa", fontSize: 14, fontFamily: "'Cinzel', serif", border: "1px solid #444", cursor: "pointer" }}
+            style={{ background: "#2a2a2a", color: "#a1a1aa", fontSize: 14, fontFamily: 'var(--font-display)', border: "1px solid #444", cursor: "pointer" }}
           >
             TRY AGAIN
           </button>

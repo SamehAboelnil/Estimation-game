@@ -22,7 +22,7 @@ export function RoundEndScoreboard({ round, totalRounds, result, voided, names, 
       <div className="result-in rounded-2xl flex flex-col overflow-hidden" style={{ background: '#1a1a1a', maxWidth: 500, width: '94%', boxShadow: '0 24px 80px rgba(0,0,0,0.75)' }}>
         <div className="pt-5 pb-2 px-5 text-center">
           <span style={{ color: '#a1a1aa', fontSize: 12, letterSpacing: 2, textTransform: 'uppercase' }}>Round {round} of {totalRounds}</span>
-          <h2 style={{ fontFamily: "'Cinzel', serif", color: '#fff', fontSize: 22, letterSpacing: 1, marginTop: 4 }}>
+          <h2 style={{ fontFamily: 'var(--font-display)', color: '#fff', fontSize: 22, letterSpacing: 1, marginTop: 4 }}>
             {result === null ? 'Round Void' : 'Round Complete'}
           </h2>
           {result !== null && result.multiplier > 1 && (
@@ -41,7 +41,7 @@ export function RoundEndScoreboard({ round, totalRounds, result, voided, names, 
 
         {result !== null && result.saaydeh && (
           <div data-testid="saaydeh-banner" className="mx-5 mb-3 py-2 rounded-lg text-center" style={{ background: 'linear-gradient(135deg, #b91c1c, #991b1b)', border: '1px solid #dc2626' }}>
-            <span style={{ color: '#fca5a5', fontSize: 13, fontFamily: "'Cinzel', serif", letterSpacing: 2 }}>SA'AYDEH — everyone missed, no points</span>
+            <span style={{ color: '#fca5a5', fontSize: 13, fontFamily: 'var(--font-display)', letterSpacing: 2 }}>SA'AYDEH — everyone missed, no points</span>
           </div>
         )}
 
@@ -67,7 +67,7 @@ export function RoundEndScoreboard({ round, totalRounds, result, voided, names, 
                   <span className="text-center" style={{ color: '#a1a1aa', fontSize: 13 }}>{r.estimate}</span>
                   <span className="text-center" style={{ color: '#a1a1aa', fontSize: 13 }}>{r.tricks}</span>
                   <span data-testid={`round-points-${r.seat}`} className="text-center" style={{ color: r.total >= 0 ? '#22c55e' : '#ef4444', fontSize: 13 }}>{r.total >= 0 ? '+' : ''}{r.total}</span>
-                  <span className="text-center" style={{ color: '#eab308', fontSize: 13, fontFamily: "'Cinzel', serif" }}>{r.scoreAfter}</span>
+                  <span className="text-center" style={{ color: '#eab308', fontSize: 13, fontFamily: 'var(--font-display)' }}>{r.scoreAfter}</span>
                 </div>
               ))}
             </div>
@@ -83,7 +83,7 @@ export function RoundEndScoreboard({ round, totalRounds, result, voided, names, 
             Verify deal
           </button>
         )}
-        <p className="px-5 pb-5 text-center" style={{ color: '#666', fontSize: 11 }}>Next round starts automatically…</p>
+        <p className="px-5 pb-5 text-center" style={{ color: '#666', fontSize: 12 }}>Next round starts automatically…</p>
       </div>
     </div>
   )

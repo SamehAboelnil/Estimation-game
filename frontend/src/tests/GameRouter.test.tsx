@@ -215,6 +215,6 @@ describe('GameRouter (switch on uiPhaseOf)', () => {
     render(<GameRouter />)
     const { act } = await import('@testing-library/react')
     act(() => { useTableStore.getState().ingest({ type: 'Error', payload: { code: 'NotYourTurn', message: 'nope' } }) })
-    expect(screen.getByTestId('server-error').textContent).toContain('NotYourTurn')
+    expect(screen.getByTestId('server-error').textContent).toContain("It's not your turn yet.")
   })
 })

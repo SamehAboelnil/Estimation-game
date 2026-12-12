@@ -101,7 +101,7 @@ export function ProfileScreen() {
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3" style={{ background: "rgba(26,26,26,0.9)", borderBottom: "1px solid #2a2a2a" }}>
         <button onClick={() => navigate(-1)} className="p-2 rounded-lg" style={{ color: "#a1a1aa" }}><X className="w-5 h-5" /></button>
-        <h1 style={{ fontFamily: "'Cinzel', serif", fontSize: 20, color: "#eab308", letterSpacing: 1 }}>Profile</h1>
+        <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 20, color: "#eab308", letterSpacing: 1 }}>Profile</h1>
         <button data-testid="profile-signout" onClick={() => void handleLogout()} className="px-2 min-h-[44px] rounded-lg flex items-center gap-1" style={{ color: "#a1a1aa", fontSize: 13 }}>
           <LogOut className="w-4 h-4" /> Sign out
         </button>
@@ -113,12 +113,12 @@ export function ProfileScreen() {
           <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 mb-5">
             <ProfileAvatar avatar={avatar} name={username} onEdit={() => { setSavedNote(false); setSheetOpen(true); }} />
             <div className="flex-1 text-center sm:text-left space-y-2">
-              <h2 style={{ fontSize: 26, fontFamily: "'Cinzel', serif" }}>{username}</h2>
+              <h2 style={{ fontSize: 26, fontFamily: 'var(--font-display)' }}>{username}</h2>
               {savedNote && <p role="status" data-testid="avatar-saved" style={{ fontSize: 13, color: "#22c55e" }}>{AVATAR_TEXT.saved}</p>}
               {stats.isSubscribed && <span data-testid="profile-tier" style={{ fontSize: 12, color: "#eab308" }}>Subscriber</span>}
               <div className="flex items-center justify-center sm:justify-start gap-3">
                 <div className="flex items-center gap-2 px-4 py-2 rounded-lg" style={{ background: "rgba(234,179,8,0.15)", border: "1px solid rgba(234,179,8,0.3)" }}>
-                  <Crown className="w-5 h-5" style={{ color: "#eab308" }} /><span style={{ fontSize: 22, color: "#eab308", fontFamily: "'Cinzel', serif" }}>{stats.level}</span>
+                  <Crown className="w-5 h-5" style={{ color: "#eab308" }} /><span style={{ fontSize: 22, color: "#eab308", fontFamily: 'var(--font-display)' }}>{stats.level}</span>
                 </div>
               </div>
             </div>
@@ -129,11 +129,11 @@ export function ProfileScreen() {
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-2">
                 <div className="w-10 h-10 rounded-full flex items-center justify-center" style={{ background: "#222", border: "2px solid #333" }}>
-                  <span data-testid="profile-level-mark" style={{ fontSize: 14, fontFamily: "'Cinzel', serif" }}>{stats.level}</span>
+                  <span data-testid="profile-level-mark" style={{ fontSize: 14, fontFamily: 'var(--font-display)' }}>{stats.level}</span>
                 </div>
                 <div>
-                  <p style={{ fontSize: 20, color: "#eab308", fontFamily: "'Cinzel', serif" }}>{stats.totalPoints.toLocaleString()}</p>
-                  <p style={{ fontSize: 10, color: "#666" }}>{stats.totalPoints.toLocaleString()}/{stats.maxPoints.toLocaleString()}</p>
+                  <p style={{ fontSize: 20, color: "#eab308", fontFamily: 'var(--font-display)' }}>{stats.totalPoints.toLocaleString()}</p>
+                  <p style={{ fontSize: 12, color: "#666" }}>{stats.totalPoints.toLocaleString()}/{stats.maxPoints.toLocaleString()}</p>
                 </div>
               </div>
             </div>
@@ -152,14 +152,14 @@ export function ProfileScreen() {
               <div key={s.label} className="rounded-xl p-3 flex items-center justify-between" style={{ background: "#111", border: "1px solid #2a2a2a" }}>
                 <span style={{ fontSize: 13, color: "#a1a1aa" }}>{s.label}</span>
                 <div className="flex items-center gap-2">
-                  <span style={{ fontSize: 20, fontFamily: "'Cinzel', serif" }}>{s.value}</span>
+                  <span style={{ fontSize: 20, fontFamily: 'var(--font-display)' }}>{s.value}</span>
                 </div>
               </div>
             ))}
           </div>
 
           <button onClick={() => setShowManageAccount(true)} className="w-full py-3 rounded-xl flex items-center justify-center gap-2"
-            style={{ background: "#222", color: "#e4e4e7", fontSize: 14, fontFamily: "'Cinzel', serif", border: "1px solid #333", cursor: "pointer" }}>
+            style={{ background: "#222", color: "#e4e4e7", fontSize: 14, fontFamily: 'var(--font-display)', border: "1px solid #333", cursor: "pointer" }}>
             <Settings className="w-4 h-4" /> Manage Account
           </button>
         </div>
@@ -172,7 +172,7 @@ export function ProfileScreen() {
         <div className="fixed inset-0 flex items-center justify-center p-4 z-50" style={{ background: "rgba(0,0,0,0.85)", backdropFilter: "blur(4px)" }}>
           <div className="rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto" style={{ background: "#1a1a1a", border: "1px solid #333" }}>
             <div className="sticky top-0 px-6 py-4" style={{ background: "#1a1a1a", borderBottom: "1px solid #2a2a2a" }}>
-              <h2 className="text-center" style={{ fontSize: 20, fontFamily: "'Cinzel', serif", color: "#eab308" }}>Manage Account</h2>
+              <h2 className="text-center" style={{ fontSize: 20, fontFamily: 'var(--font-display)', color: "#eab308" }}>Manage Account</h2>
             </div>
             <div className="p-6">
               <div className="flex flex-col sm:flex-row gap-6 mb-6">

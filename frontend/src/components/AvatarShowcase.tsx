@@ -17,7 +17,7 @@ export function AvatarShowcase() {
         className="text-2xl sm:text-3xl md:text-4xl mb-2"
         style={{
           color: "#d4af37",
-          fontFamily: "'Cinzel', serif",
+          fontFamily: 'var(--font-display)',
           letterSpacing: 4
         }}
       >
@@ -30,7 +30,7 @@ export function AvatarShowcase() {
           className="text-lg sm:text-xl md:text-2xl mb-6 text-center"
           style={{
             color: "#e4e4e7",
-            fontFamily: "'Cinzel', serif",
+            fontFamily: 'var(--font-display)',
             letterSpacing: 2
           }}
         >
@@ -64,7 +64,7 @@ export function AvatarShowcase() {
           className="text-lg sm:text-xl md:text-2xl mb-6 text-center"
           style={{
             color: "#888",
-            fontFamily: "'Cinzel', serif",
+            fontFamily: 'var(--font-display)',
             letterSpacing: 2
           }}
         >
@@ -98,7 +98,7 @@ export function AvatarShowcase() {
           className="text-lg sm:text-xl md:text-2xl mb-6 text-center"
           style={{
             color: "#e4e4e7",
-            fontFamily: "'Cinzel', serif",
+            fontFamily: 'var(--font-display)',
             letterSpacing: 2
           }}
         >
@@ -159,7 +159,7 @@ export function AvatarShowcase() {
           className="text-lg sm:text-xl md:text-2xl mb-6 text-center"
           style={{
             color: "#d4af37",
-            fontFamily: "'Cinzel', serif",
+            fontFamily: 'var(--font-display)',
             letterSpacing: 2
           }}
         >
@@ -220,7 +220,7 @@ export function AvatarShowcase() {
           className="text-lg sm:text-xl md:text-2xl mb-6 text-center"
           style={{
             color: "#e4e4e7",
-            fontFamily: "'Cinzel', serif",
+            fontFamily: 'var(--font-display)',
             letterSpacing: 2
           }}
         >

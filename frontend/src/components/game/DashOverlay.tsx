@@ -47,13 +47,13 @@ export default function DashOverlay({ onDash, onNoDash, timeoutSeconds }: DashOv
           textAlign: 'center',
         }}
       >
-        <div style={{ fontFamily: "'Cinzel', serif", fontSize: 18, color: '#c9a84c', marginBottom: 6, letterSpacing: 1 }}>
+        <div style={{ fontFamily: 'var(--font-display)', fontSize: 18, color: '#c9a84c', marginBottom: 6, letterSpacing: 1 }}>
           Dash Declaration
         </div>
         <div style={{ fontSize: 15, color: 'rgba(255,255,255,0.45)', marginBottom: 8, fontStyle: 'italic', lineHeight: 1.5 }}>
           Before bidding begins — do you want to declare a Dash?
         </div>
-        <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.28)', marginBottom: 22, fontFamily: "'Cinzel', serif", letterSpacing: 0.5 }}>
+        <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.28)', marginBottom: 22, fontFamily: 'var(--font-display)', letterSpacing: 0.5 }}>
           A Dash means you bid zero before seeing others' bids
         </div>
 
@@ -62,7 +62,7 @@ export default function DashOverlay({ onDash, onNoDash, timeoutSeconds }: DashOv
             onClick={onNoDash}
             style={{
               flex: 1, background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.2)',
-              borderRadius: 8, padding: 14, fontFamily: "'Cinzel', serif", fontSize: 14,
+              borderRadius: 8, padding: 14, fontFamily: 'var(--font-display)', fontSize: 14,
               color: 'rgba(255,255,255,0.7)', cursor: 'pointer', letterSpacing: 1,
             }}
           >
@@ -72,7 +72,7 @@ export default function DashOverlay({ onDash, onNoDash, timeoutSeconds }: DashOv
             onClick={onDash}
             style={{
               flex: 1, background: 'rgba(140,80,200,0.18)', border: '1px solid rgba(140,80,200,0.45)',
-              borderRadius: 8, padding: 14, fontFamily: "'Cinzel', serif", fontSize: 14,
+              borderRadius: 8, padding: 14, fontFamily: 'var(--font-display)', fontSize: 14,
               color: '#c090f0', cursor: 'pointer', letterSpacing: 1,
             }}
           >

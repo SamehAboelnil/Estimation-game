@@ -52,9 +52,9 @@ export default function CreateGameScreen({ onBack, onStartGame }: CreateGameScre
       <div className="relative flex items-center justify-center px-4 py-4 sm:py-5 md:py-6" style={{ borderBottom: "1px solid #222" }}>
         <button onClick={onBack} className="absolute left-4 flex items-center gap-2 px-3 py-2 sm:px-4 sm:py-2 rounded-lg transition-all" style={{ background: "rgba(212,175,55,0.1)", border: "1px solid #d4af37", color: "#d4af37" }}>
           <ArrowLeft className="w-4 h-4 sm:w-5 sm:h-5" />
-          <span className="text-xs sm:text-sm md:text-base" style={{ fontFamily: "'Cinzel', serif" }}>BACK</span>
+          <span className="text-xs sm:text-sm md:text-base" style={{ fontFamily: 'var(--font-display)' }}>BACK</span>
         </button>
-        <h1 className="text-xl sm:text-2xl md:text-3xl" style={{ color: "#fff", fontFamily: "'Cinzel', serif", letterSpacing: 4, fontWeight: 600 }}>NEW GAME</h1>
+        <h1 className="text-xl sm:text-2xl md:text-3xl" style={{ color: "#fff", fontFamily: 'var(--font-display)', letterSpacing: 4, fontWeight: 600 }}>NEW GAME</h1>
       </div>
 
       {/* Content */}
@@ -62,7 +62,7 @@ export default function CreateGameScreen({ onBack, onStartGame }: CreateGameScre
         <div className="max-w-3xl mx-auto space-y-3 sm:space-y-4 md:space-y-5">
           {/* Game Mode */}
           <div>
-            <h2 className="text-xs sm:text-sm md:text-base mb-3 sm:mb-4" style={{ color: "#888", textTransform: "uppercase", letterSpacing: 2, fontFamily: "'Cinzel', serif" }}>GAME MODE</h2>
+            <h2 className="text-xs sm:text-sm md:text-base mb-3 sm:mb-4" style={{ color: "#888", textTransform: "uppercase", letterSpacing: 2, fontFamily: 'var(--font-display)' }}>GAME MODE</h2>
             <div className="flex gap-3 sm:gap-4 mb-3">
               {["FULL", "SINGLE"].map((label) => (
                 <div key={label} data-testid="mode-pill" className="flex-1 py-3 sm:py-4 rounded-lg text-center" style={{
@@ -70,7 +70,7 @@ export default function CreateGameScreen({ onBack, onStartGame }: CreateGameScre
                   border: "2px solid #6b5a1f",
                   color: "#d4d4d8",
                   fontSize: "clamp(14px, 1.3vw, 18px)",
-                  fontFamily: "'Cinzel', serif",
+                  fontFamily: 'var(--font-display)',
                   fontWeight: 700,
                 }}>
                   {label}
@@ -84,10 +84,10 @@ export default function CreateGameScreen({ onBack, onStartGame }: CreateGameScre
 
           {/* Visibility */}
           <div>
-            <h2 className="text-xs sm:text-sm md:text-base mb-3 sm:mb-4" style={{ color: "#888", textTransform: "uppercase", letterSpacing: 2, fontFamily: "'Cinzel', serif" }}>VISIBILITY</h2>
+            <h2 className="text-xs sm:text-sm md:text-base mb-3 sm:mb-4" style={{ color: "#888", textTransform: "uppercase", letterSpacing: 2, fontFamily: 'var(--font-display)' }}>VISIBILITY</h2>
             <div className="rounded-lg px-4 py-4 sm:px-5 sm:py-5 md:px-6 md:py-6 flex items-center justify-between" style={{ background: "#1a1a1a", border: "1px solid #333" }}>
               <div>
-                <p className="text-base sm:text-lg md:text-xl mb-1" style={{ color: "#fff", fontFamily: "'Cinzel', serif", fontWeight: 600 }}>{isPublic ? "PUBLIC GAME" : "PRIVATE GAME"}</p>
+                <p className="text-base sm:text-lg md:text-xl mb-1" style={{ color: "#fff", fontFamily: 'var(--font-display)', fontWeight: 600 }}>{isPublic ? "PUBLIC GAME" : "PRIVATE GAME"}</p>
                 <p className="text-xs sm:text-sm" style={{ color: "#666" }}>{isPublic ? "Anyone can join via Quick Join" : "Friends join with a code. You'll get a code to share next."}</p>
               </div>
               <button data-testid="visibility-toggle" onClick={() => setIsPublic(!isPublic)} className="relative flex-shrink-0 rounded-full transition-all" style={{ width: "clamp(52px, 6vw, 64px)", height: "clamp(28px, 3.2vw, 36px)", background: isPublic ? "#22c55e" : "#333", border: "2px solid #444" }}>
@@ -103,14 +103,14 @@ export default function CreateGameScreen({ onBack, onStartGame }: CreateGameScre
 
           {/* Time Per Turn */}
           <div>
-            <h2 className="text-xs sm:text-sm md:text-base mb-3 sm:mb-4" style={{ color: "#888", textTransform: "uppercase", letterSpacing: 2, fontFamily: "'Cinzel', serif" }}>TIME PER TURN</h2>
+            <h2 className="text-xs sm:text-sm md:text-base mb-3 sm:mb-4" style={{ color: "#888", textTransform: "uppercase", letterSpacing: 2, fontFamily: 'var(--font-display)' }}>TIME PER TURN</h2>
             <div className="rounded-lg px-6 py-3 sm:px-8 sm:py-4 flex items-center justify-center gap-6 sm:gap-8 md:gap-12" style={{ background: "#1a1a1a", border: "1px solid #333" }}>
               <button data-testid="time-decrease" onClick={decrementTime} disabled={timePerTurn <= 5} className="w-10 h-10 sm:w-12 sm:h-12 md:w-14 md:h-14 rounded-lg flex items-center justify-center transition-all" style={{ background: "#2a2a2a", border: "1px solid #444", color: "#d4af37" }}>
                 <Minus className="w-5 h-5 sm:w-6 sm:h-6 md:w-7 md:h-7" />
               </button>
               <div className="flex flex-col items-center">
                 <div data-testid="time-value" className="flex items-center gap-2 mb-1">
-                  <span className="text-4xl sm:text-5xl" style={{ color: "#fff", fontFamily: "'Cinzel', serif", fontWeight: 700 }}>{timePerTurn}</span>
+                  <span className="text-4xl sm:text-5xl" style={{ color: "#fff", fontFamily: 'var(--font-display)', fontWeight: 700 }}>{timePerTurn}</span>
                   <Zap className="w-6 h-6 sm:w-8 sm:h-8 md:w-10 md:h-10" style={{ color: "#eab308", fill: "#eab308" }} />
                 </div>
                 <p data-testid="time-unit" className="text-xs sm:text-sm md:text-base" style={{ color: "#888", textTransform: "uppercase", letterSpacing: 3 }}>SECONDS</p>
@@ -141,11 +141,11 @@ export default function CreateGameScreen({ onBack, onStartGame }: CreateGameScre
       <div className="p-3 sm:p-4 md:p-5" style={{ borderTop: "1px solid #222" }}>
         <button data-testid="start-game" onClick={handleStartGame} disabled={loading} className="w-full py-3 sm:py-4 rounded-xl flex items-center justify-center gap-3 transition-all" style={{ background: loading ? "rgba(34,197,94,0.5)" : "linear-gradient(135deg, #22c55e, #16a34a)", border: "none", cursor: loading ? "default" : "pointer" }}>
           {loading ? (
-            <span style={{ color: "#fff", fontFamily: "'Cinzel', serif", fontWeight: 700, letterSpacing: 2, fontSize: "clamp(16px, 1.5vw, 22px)" }}>Creating...</span>
+            <span style={{ color: "#fff", fontFamily: 'var(--font-display)', fontWeight: 700, letterSpacing: 2, fontSize: "clamp(16px, 1.5vw, 22px)" }}>Creating...</span>
           ) : (
             <>
               <Play className="w-5 h-5 sm:w-6 sm:h-6 md:w-7 md:h-7" style={{ color: "#fff", fill: "#fff" }} />
-              <span className="text-lg sm:text-xl md:text-2xl" style={{ color: "#fff", fontFamily: "'Cinzel', serif", fontWeight: 700, letterSpacing: 2 }}>START GAME</span>
+              <span className="text-lg sm:text-xl md:text-2xl" style={{ color: "#fff", fontFamily: 'var(--font-display)', fontWeight: 700, letterSpacing: 2 }}>START GAME</span>
             </>
           )}
         </button>

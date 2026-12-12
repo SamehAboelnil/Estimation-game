@@ -42,7 +42,7 @@ export function WinnerConfirmModal({ call, confirm, raises, deadlineAt, onAct }:
     >
       <div className="rounded-2xl flex flex-col overflow-hidden" style={{ background: "#1a1a1a", maxWidth: 400, width: "94%", boxShadow: "0 20px 60px rgba(0,0,0,0.7)" }}>
         <div className="pt-5 pb-1 px-5 text-center">
-          <h2 style={{ fontFamily: "'Cinzel', serif", color: "#fff", fontSize: 21, letterSpacing: 1 }}>You won! Confirm or raise?</h2>
+          <h2 style={{ fontFamily: 'var(--font-display)', color: "#fff", fontSize: 21, letterSpacing: 1 }}>You won! Confirm or raise?</h2>
         </div>
 
         <div className="px-4 py-3">
@@ -58,7 +58,7 @@ export function WinnerConfirmModal({ call, confirm, raises, deadlineAt, onAct }:
                   onClick={() => setSelected(i)}
                   className="rounded-lg transition-all duration-150 flex items-center justify-center"
                   style={{
-                    aspectRatio: "1", fontSize: 15, fontFamily: "'Cinzel', serif",
+                    aspectRatio: "1", fontSize: 15, fontFamily: 'var(--font-display)',
                     cursor: enabled ? "pointer" : "not-allowed",
                     background: isSel ? "#fff" : enabled ? "#333" : "#222",
                     color: isSel ? "#000" : enabled ? "#e4e4e7" : "#444",
@@ -90,7 +90,7 @@ export function WinnerConfirmModal({ call, confirm, raises, deadlineAt, onAct }:
             disabled={confirm === undefined}
             onClick={() => confirm && onAct(confirm)}
             className="flex-1 py-3 rounded-xl flex items-center justify-center gap-2"
-            style={{ background: confirm ? "linear-gradient(135deg, #eab308, #ca8a04)" : "#2a2a2a", color: confirm ? "#000" : "#555", fontSize: 14, fontFamily: "'Cinzel', serif", border: "none", cursor: confirm ? "pointer" : "not-allowed" }}
+            style={{ background: confirm ? "linear-gradient(135deg, #eab308, #ca8a04)" : "#2a2a2a", color: confirm ? "#000" : "#555", fontSize: 14, fontFamily: 'var(--font-display)', border: "none", cursor: confirm ? "pointer" : "not-allowed" }}
           >
             ✓ CONFIRM
           </button>
@@ -99,7 +99,7 @@ export function WinnerConfirmModal({ call, confirm, raises, deadlineAt, onAct }:
             disabled={raiseFor === undefined}
             onClick={() => raiseFor && onAct(raiseFor)}
             className="flex-1 py-3 rounded-xl flex items-center justify-center gap-2"
-            style={{ background: raiseFor ? "linear-gradient(135deg, #ef4444, #dc2626)" : "#2a2a2a", color: raiseFor ? "#fff" : "#555", fontSize: 14, fontFamily: "'Cinzel', serif", border: "none", cursor: raiseFor ? "pointer" : "not-allowed" }}
+            style={{ background: raiseFor ? "linear-gradient(135deg, #ef4444, #dc2626)" : "#2a2a2a", color: raiseFor ? "#fff" : "#555", fontSize: 14, fontFamily: 'var(--font-display)', border: "none", cursor: raiseFor ? "pointer" : "not-allowed" }}
           >
             ↑ RAISE
           </button>
@@ -107,7 +107,7 @@ export function WinnerConfirmModal({ call, confirm, raises, deadlineAt, onAct }:
 
         {seconds !== null && (
           <div className="px-4 pb-4 text-center">
-            <span data-testid="confirm-timer" style={{ color: urgent ? "#ef4444" : "#6b7280", fontFamily: "'Cinzel', serif", fontSize: 12 }}>{seconds}s</span>
+            <span data-testid="confirm-timer" style={{ color: urgent ? "#ef4444" : "#6b7280", fontFamily: 'var(--font-display)', fontSize: 12 }}>{seconds}s</span>
           </div>
         )}
       </div>

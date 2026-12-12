@@ -7,7 +7,7 @@ export function LandscapeNotice() {
       data-testid="turn-phone"
       role="alert"
       className="turn-phone fixed inset-0 items-center justify-center text-center px-6"
-      style={{ zIndex: 3000, background: '#0d0d0d', color: '#e4e4e7', fontFamily: "'Cinzel', serif", fontSize: 16 }}
+      style={{ zIndex: 3000, background: '#0d0d0d', color: '#e4e4e7', fontFamily: 'var(--font-display)', fontSize: 16 }}
     >
       {MOBILE_TEXT.turnPhone}
     </div>

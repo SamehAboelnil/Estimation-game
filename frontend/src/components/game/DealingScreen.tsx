@@ -38,7 +38,7 @@ export function DealingScreen({ secondsRemaining: initialSeconds, onComplete }: 
             fontSize: 13,
             letterSpacing: 3,
             textTransform: "uppercase",
-            fontFamily: "'Cinzel', serif",
+            fontFamily: 'var(--font-display)',
           }}
         >
           Review Your Cards
@@ -57,7 +57,7 @@ export function DealingScreen({ secondsRemaining: initialSeconds, onComplete }: 
         >
           <span
             style={{
-              fontFamily: "'Cinzel', serif",
+              fontFamily: 'var(--font-display)',
               fontSize: 44,
               color: isUrgent ? "#ef4444" : "#ffffff",
               transition: "color 300ms",

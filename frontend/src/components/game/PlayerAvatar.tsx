@@ -75,7 +75,7 @@ export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, av
         >
           <ImageWithFallback src={avatarUrl || DEFAULT_AVATAR_URL} alt="" className="w-full h-full object-cover" />
         </div>
-        <span className="text-xs sm:text-sm" style={{ color: "#a1a1aa", letterSpacing: 2, fontFamily: "'Cinzel', serif" }}>WAITING</span>
+        <span className="text-xs sm:text-sm" style={{ color: "#a1a1aa", letterSpacing: 2, fontFamily: 'var(--font-display)' }}>WAITING</span>
       </div>
     );
   }
@@ -91,7 +91,7 @@ export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, av
             color: "#fbbf24",
             letterSpacing: 3,
             border: "1px solid #d97706",
-            fontFamily: "'Cinzel', serif",
+            fontFamily: 'var(--font-display)',
           }}
         >
           <span className="text-xs md:text-sm">DASH</span>
@@ -102,7 +102,7 @@ export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, av
         <div
           data-testid="avoid-badge"
           className="absolute -top-5 sm:-top-6 md:-top-7 left-1/2 -translate-x-1/2 px-2 sm:px-3 py-0.5 rounded-md z-20 animate-pulse"
-          style={{ background: "#dc2626", color: "#fff", letterSpacing: 2, border: "1px solid #fca5a5", fontFamily: "'Cinzel', serif" }}
+          style={{ background: "#dc2626", color: "#fff", letterSpacing: 2, border: "1px solid #fca5a5", fontFamily: 'var(--font-display)' }}
         >
           <span className="text-xs md:text-sm">AVOID</span>
         </div>
@@ -111,7 +111,7 @@ export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, av
         <div
           data-testid="away-badge"
           className="absolute -bottom-1 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md z-20"
-          style={{ background: "#52525b", color: "#e4e4e7", letterSpacing: 2, border: "1px solid #a1a1aa", fontFamily: "'Cinzel', serif" }}
+          style={{ background: "#52525b", color: "#e4e4e7", letterSpacing: 2, border: "1px solid #a1a1aa", fontFamily: 'var(--font-display)' }}
         >
           <span className="text-xs md:text-sm">AWAY</span>
         </div>
@@ -129,10 +129,10 @@ export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, av
           >
             <X className="w-3 h-3 sm:w-3.5 sm:h-3.5 md:w-4 md:h-4" style={{ color: "#888" }} />
             <span
-              className="text-[10px] sm:text-xs md:text-sm"
+              className="text-xs sm:text-xs md:text-sm"
               style={{
                 color: "#888",
-                fontFamily: "'Cinzel', serif",
+                fontFamily: 'var(--font-display)',
                 letterSpacing: 1,
               }}
             >
@@ -184,7 +184,7 @@ export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, av
               style={{
                 color: "#000",
                 fontWeight: 700,
-                fontFamily: "'Cinzel', serif",
+                fontFamily: 'var(--font-display)',
               }}
             >
               {bidAmount}
@@ -210,7 +210,7 @@ export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, av
               minWidth: "1.25rem",
             }}
           >
-            <span className="text-[10px] sm:text-xs md:text-sm leading-none">
+            <span className="text-xs sm:text-xs md:text-sm leading-none">
               {bidAmount !== undefined && bidAmount !== null
                 ? `${tricks}/${bidAmount}`
                 : tricks}
@@ -300,7 +300,7 @@ function DeadlineRing({ deadlineAt, totalMs, seconds }: { deadlineAt: number; to
         <circle cx="18" cy="18" r="16" fill="none" stroke={urgent ? "#ef4444" : "#eab308"} strokeWidth="2" strokeDasharray={`${fraction * 100.5} 100.5`} />
       </svg>
       {seconds !== null && (
-        <span data-testid="deadline-seconds" className="absolute right-full mr-1.5 top-1/2 -translate-y-1/2 text-xs sm:text-sm" style={{ color: urgent ? "#ef4444" : "#e4e4e7", fontFamily: "'Cinzel', serif" }}>{seconds}s</span>
+        <span data-testid="deadline-seconds" className="absolute right-full mr-1.5 top-1/2 -translate-y-1/2 text-xs sm:text-sm" style={{ color: urgent ? "#ef4444" : "#e4e4e7", fontFamily: 'var(--font-display)' }}>{seconds}s</span>
       )}
     </div>
   );

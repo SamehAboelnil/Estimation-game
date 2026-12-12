@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { api, parsePriceUsd, type StoreItem } from '../lib/api'
+import { api, ApiError, parsePriceUsd, type StoreItem } from '../lib/api'
+import { errorText } from '../config/errorText'
 import { useAuthStore } from '../store/authStore'
 
 const TYPE_LABEL: Record<string, string> = {
@@ -98,7 +99,7 @@ export default function Store() {
       setToast(`Purchased "${item.name}"!`)
       setTimeout(() => setToast(''), 3000)
     } catch (e) {
-      setToast(e instanceof Error ? e.message : 'Purchase failed')
+      setToast(errorText(e instanceof ApiError ? e.code : null))
       setTimeout(() => setToast(''), 3000)
     } finally {
       setBuying(null)

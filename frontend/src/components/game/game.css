@@ -2,8 +2,7 @@
 
 /* ── CSS custom properties ──────────────────────────────────────────────────── */
 :root {
-  --gold: #c9a84c;
-  --gold-light: #e8c96a;
+  --gold-light: var(--gold);
   --red: #c0392b;
   --dark: #1a1a2e;
 }
@@ -37,9 +36,9 @@
 }
 
 .score-bar .si { display: flex; align-items: center; gap: 5px; }
-.score-bar .sn { font-family: 'Cinzel', serif; font-size: 10px; color: rgba(255, 255, 255, 0.4); letter-spacing: 0.5px; }
-.score-bar .sv { font-family: 'Cinzel', serif; font-size: 13px; color: var(--gold); font-weight: 600; }
-.score-bar .trick-label { margin-left: auto; font-family: 'Cinzel', serif; font-size: 10px; color: rgba(255, 255, 255, 0.28); letter-spacing: 2px; }
+.score-bar .sn { font-family: var(--font-display); font-size: 12px; color: rgba(255, 255, 255, 0.4); letter-spacing: 0.5px; }
+.score-bar .sv { font-family: var(--font-display); font-size: 13px; color: var(--gold-muted); font-weight: 600; }
+.score-bar .trick-label { margin-left: auto; font-family: var(--font-display); font-size: 12px; color: rgba(255, 255, 255, 0.28); letter-spacing: 2px; }
 
 /* ── Round box ───────────────────────────────────────────────────────────────  */
 .round-box {
@@ -54,8 +53,8 @@
   border: 2px solid rgba(255, 255, 255, 0.25);
   text-align: center;
 }
-.round-box .rn { font-family: 'Cinzel', serif; font-size: 20px; font-weight: 700; color: #fff; line-height: 1; }
-.round-box .rl { font-size: 9px; color: rgba(255, 255, 255, 0.6); letter-spacing: 1px; font-family: 'Cinzel', serif; }
+.round-box .rn { font-family: var(--font-display); font-size: 20px; font-weight: 700; color: #fff; line-height: 1; }
+.round-box .rl { font-size: 12px; color: rgba(255, 255, 255, 0.6); letter-spacing: 1px; font-family: var(--font-display); }
 
 /* ── Last-played tracker ─────────────────────────────────────────────────────  */
 .last4-box {
@@ -68,7 +67,7 @@
   border-radius: 8px;
   padding: 6px 8px;
 }
-.last4-title { font-family: 'Cinzel', serif; font-size: 8px; color: rgba(255, 255, 255, 0.3); letter-spacing: 1px; margin-bottom: 4px; text-align: center; }
+.last4-title { font-family: var(--font-display); font-size: 12px; color: rgba(255, 255, 255, 0.3); letter-spacing: 1px; margin-bottom: 4px; text-align: center; }
 .last4-cards { display: flex; gap: 3px; }
 
 /* ── Phase label ─────────────────────────────────────────────────────────────  */
@@ -78,8 +77,8 @@
   left: 50%;
   transform: translateX(-50%);
   z-index: 15;
-  font-family: 'Cinzel', serif;
-  font-size: 9px;
+  font-family: var(--font-display);
+  font-size: 12px;
   color: rgba(201, 168, 76, 0.45);
   letter-spacing: 3px;
   text-transform: uppercase;
@@ -99,11 +98,11 @@
   height: 34px;
   border-radius: 50%;
   flex-shrink: 0;
-  background: linear-gradient(135deg, var(--gold), #8B6914);
+  background: linear-gradient(135deg, var(--gold-muted), #8B6914);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-family: 'Cinzel', serif;
+  font-family: var(--font-display);
   font-size: 12px;
   font-weight: 700;
   color: #1a1a2e;
@@ -118,8 +117,8 @@
 /* ── Player info ─────────────────────────────────────────────────────────────  */
 .pinfo { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .pinfo.c { justify-content: center; }
-.pname { font-family: 'Cinzel', serif; font-size: 12px; color: var(--gold); font-weight: 600; }
-.psub { font-size: 11px; color: rgba(255, 255, 255, 0.4); margin-top: 2px; min-height: 16px; }
+.pname { font-family: var(--font-display); font-size: 12px; color: var(--gold-muted); font-weight: 600; }
+.psub { font-size: 12px; color: rgba(255, 255, 255, 0.4); margin-top: 2px; min-height: 16px; }
 
 /* ── Bid tags ────────────────────────────────────────────────────────────────  */
 .pass-tag {
@@ -127,8 +126,8 @@
   background: #c9a84c;
   border-radius: 4px;
   padding: 1px 7px;
-  font-family: 'Cinzel', serif;
-  font-size: 10px;
+  font-family: var(--font-display);
+  font-size: 12px;
   color: #1a1a2e;
   font-weight: 700;
 }
@@ -138,8 +137,8 @@
   border: 1px solid rgba(192, 57, 43, 0.45);
   border-radius: 4px;
   padding: 1px 7px;
-  font-family: 'Cinzel', serif;
-  font-size: 10px;
+  font-family: var(--font-display);
+  font-size: 12px;
   color: #e07060;
 }
 .dash-tag {
@@ -148,8 +147,8 @@
   border: 1px solid rgba(140, 80, 200, 0.4);
   border-radius: 4px;
   padding: 1px 7px;
-  font-family: 'Cinzel', serif;
-  font-size: 10px;
+  font-family: var(--font-display);
+  font-size: 12px;
   color: #c090f0;
 }
 
@@ -171,8 +170,8 @@
   bottom: -22px;
   left: 50%;
   transform: translateX(-50%);
-  font-family: 'Cinzel', serif;
-  font-size: 9px;
+  font-family: var(--font-display);
+  font-size: 12px;
   color: rgba(201, 168, 76, 0.4);
   letter-spacing: 2px;
   white-space: nowrap;
@@ -200,9 +199,9 @@
   width: min(440px, 94%);
 }
 .modal-title {
-  font-family: 'Cinzel', serif;
+  font-family: var(--font-display);
   font-size: 12px;
-  color: var(--gold);
+  color: var(--gold-muted);
   letter-spacing: 2px;
   text-transform: uppercase;
   margin-bottom: 16px;
@@ -217,14 +216,14 @@
   border: 1px solid rgba(255, 255, 255, 0.13);
   border-radius: 6px;
   padding: 10px 4px;
-  font-family: 'Cinzel', serif;
+  font-family: var(--font-display);
   font-size: 15px;
   color: rgba(255, 255, 255, 0.75);
   cursor: pointer;
   text-align: center;
   transition: all 0.12s;
 }
-.nb:hover { background: rgba(201, 168, 76, 0.15); border-color: var(--gold); color: var(--gold); }
+.nb:hover { background: rgba(201, 168, 76, 0.15); border-color: var(--gold-muted); color: var(--gold-muted); }
 .nb.sel { background: rgba(201, 168, 76, 0.25); border-color: var(--gold-light); color: var(--gold-light); }
 .nb.dis { opacity: 0.25; cursor: not-allowed; pointer-events: none; }
 
@@ -244,7 +243,7 @@
 .sb:hover { background: rgba(201, 168, 76, 0.12); border-color: rgba(201, 168, 76, 0.35); }
 .sb.sel { background: rgba(201, 168, 76, 0.2); border-color: var(--gold-light); box-shadow: 0 0 10px rgba(201, 168, 76, 0.25); }
 .sb .si2 { font-size: 22px; line-height: 1; }
-.sb .sl { font-family: 'Cinzel', serif; font-size: 8px; color: rgba(255, 255, 255, 0.38); margin-top: 4px; letter-spacing: 1px; }
+.sb .sl { font-family: var(--font-display); font-size: 12px; color: rgba(255, 255, 255, 0.38); margin-top: 4px; letter-spacing: 1px; }
 
 /* ── Bid action row ──────────────────────────────────────────────────────────  */
 .action-row { display: flex; gap: 8px; }
@@ -254,7 +253,7 @@
   border: none;
   border-radius: 8px;
   padding: 13px;
-  font-family: 'Cinzel', serif;
+  font-family: var(--font-display);
   font-size: 15px;
   font-weight: 700;
   color: #1a1a2e;
@@ -269,7 +268,7 @@
   border: none;
   border-radius: 8px;
   padding: 13px;
-  font-family: 'Cinzel', serif;
+  font-family: var(--font-display);
   font-size: 15px;
   font-weight: 700;
   color: #fff;
@@ -302,8 +301,8 @@
   border: 1px solid #e07060;
   border-radius: 4px;
   padding: 2px 5px;
-  font-family: 'Cinzel', serif;
-  font-size: 8px;
+  font-family: var(--font-display);
+  font-size: 12px;
   font-weight: 700;
   color: #fff;
   letter-spacing: 1px;
@@ -329,14 +328,14 @@
 }
 .t-fill {
   height: 100%;
-  background: var(--gold);
+  background: var(--gold-muted);
   border-radius: 2px;
   transition: width 0.9s linear, background 0.3s;
 }
 .t-fill.warn { background: var(--red); }
 .t-secs {
-  font-family: 'Cinzel', serif;
-  font-size: 11px;
+  font-family: var(--font-display);
+  font-size: 12px;
   color: rgba(201, 168, 76, 0.6);
   min-width: 18px;
   text-align: right;
@@ -360,17 +359,17 @@
   min-width: 160px;
 }
 .pc-label {
-  font-family: 'Cinzel', serif;
-  font-size: 8px;
+  font-family: var(--font-display);
+  font-size: 12px;
   color: rgba(201, 168, 76, 0.55);
   letter-spacing: 2px;
   margin-bottom: 4px;
 }
 .pc-num {
-  font-family: 'Cinzel', serif;
+  font-family: var(--font-display);
   font-size: 32px;
   font-weight: 700;
-  color: var(--gold);
+  color: var(--gold-muted);
   line-height: 1;
   margin-bottom: 8px;
   transition: color 0.3s;
@@ -384,7 +383,7 @@
 }
 .pc-fill {
   height: 100%;
-  background: var(--gold);
+  background: var(--gold-muted);
   border-radius: 2px;
   transition: width 0.9s linear, background 0.3s;
 }
@@ -411,16 +410,16 @@
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 .sw-header span {
-  font-family: 'Cinzel', serif;
-  font-size: 8px;
+  font-family: var(--font-display);
+  font-size: 12px;
   color: rgba(255, 255, 255, 0.3);
   letter-spacing: 1px;
 }
 .sw-col-name { flex: 1; }
 .sw-col { width: 28px; text-align: center; }
 .sw-pill {
-  font-family: 'Cinzel', serif;
-  font-size: 7px;
+  font-family: var(--font-display);
+  font-size: 12px;
   font-weight: 700;
   border-radius: 3px;
   padding: 1px 5px;
@@ -436,17 +435,17 @@
 }
 .sw-name {
   flex: 1;
-  font-family: 'Cinzel', serif;
-  font-size: 9px;
-  color: var(--gold);
+  font-family: var(--font-display);
+  font-size: 12px;
+  color: var(--gold-muted);
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .sw-row .sw-col {
-  font-family: 'Cinzel', serif;
-  font-size: 10px;
+  font-family: var(--font-display);
+  font-size: 12px;
   color: rgba(255, 255, 255, 0.65);
   text-align: center;
 }
@@ -472,8 +471,8 @@
 }
 
 .opp-name {
-  font-family: 'Cinzel', serif;
-  font-size: 10px;
+  font-family: var(--font-display);
+  font-size: 12px;
   font-weight: 600;
   color: rgba(255, 255, 255, 0.75);
   letter-spacing: 0.5px;
@@ -490,10 +489,10 @@
 }
 
 .opp-score {
-  font-family: 'Cinzel', serif;
+  font-family: var(--font-display);
   font-size: 16px;
   font-weight: 700;
-  color: var(--gold);
+  color: var(--gold-muted);
   background: rgba(0, 0, 0, 0.4);
   border-radius: 6px;
   padding: 2px 8px;

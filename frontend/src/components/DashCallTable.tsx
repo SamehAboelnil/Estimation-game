@@ -22,7 +22,7 @@ export function DashCallTable() {
     <TableShell testId="dash-call-table" popup="low" decidingSeat={turn}>
       {mine ? (
         <div className="rounded-xl p-2 sm:p-6 md:p-8 text-center max-sm:w-[255px]" style={{ background: 'rgba(26,26,26,0.95)', border: '1px solid #333', boxShadow: '0 20px 60px rgba(0,0,0,0.7)' }}>
-          <p className="text-lg sm:text-xl md:text-2xl lg:text-3xl mb-1 flex items-baseline justify-center gap-2" style={{ color: '#fff', fontFamily: "'Cinzel', serif" }}>
+          <p className="text-lg sm:text-xl md:text-2xl lg:text-3xl mb-1 flex items-baseline justify-center gap-2" style={{ color: '#fff', fontFamily: 'var(--font-display)' }}>
             Dash Call?
             {seconds !== null && (
               <span data-testid="dash-timer" className="text-sm" style={{ color: seconds <= 3 ? '#ef4444' : '#6b7280' }}>{seconds}s</span>
@@ -39,7 +39,7 @@ export function DashCallTable() {
           </div>
         </div>
       ) : (
-        <div data-testid="dash-waiting" className="text-center" style={{ color: 'rgba(255,255,255,0.5)', fontFamily: "'Cinzel', serif", letterSpacing: 2 }}>
+        <div data-testid="dash-waiting" className="text-center" style={{ color: 'rgba(255,255,255,0.5)', fontFamily: 'var(--font-display)', letterSpacing: 2 }}>
           <p className="text-sm sm:text-base md:text-lg">DASH DECISION</p>
           <p className="text-xs mt-1" style={{ color: 'rgba(255,255,255,0.3)' }}>{who} is deciding</p>
         </div>

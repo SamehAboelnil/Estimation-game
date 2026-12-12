@@ -37,7 +37,7 @@ export function MembersSheet({ open, onOpenChange, page, meId, onAction, inviteL
         className="max-h-[85%] overflow-y-auto gap-0 p-4 max-w-xl mx-auto sm:rounded-t-2xl"
         style={{ background: '#141414', color: '#e4e4e7', borderTop: '1px solid #333' }}
       >
-        <SheetTitle style={{ fontFamily: "'Cinzel', serif", fontSize: 18 }}>
+        <SheetTitle style={{ fontFamily: 'var(--font-display)', fontSize: 18 }}>
           {CLUB_TEXT.membersTitle} ({page.members.length})
         </SheetTitle>
         <SheetDescription className="sr-only">{CLUB_TEXT.membersTitle}</SheetDescription>

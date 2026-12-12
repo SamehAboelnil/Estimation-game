@@ -31,7 +31,7 @@ export default function StatusPopup({ title, body, visible }: StatusPopupProps) 
         >
           <h3
             style={{
-              fontFamily: "'Cinzel', serif",
+              fontFamily: 'var(--font-display)',
               color: '#c9a84c',
               fontSize: 16,
               marginBottom: 4,

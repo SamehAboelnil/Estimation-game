@@ -47,7 +47,7 @@ export function WaitingTable({ provisional }: WaitingTableProps) {
   return (
     <TableShell testId="waiting-table" showHand={false} roundLabel="Round 1" chat={false} popup="low" roomOverride={provisional ?? null}>
       <div className="flex flex-col items-center gap-2 max-sm:mt-4">
-        <p data-testid={connected ? 'waiting-line' : 'connecting-note'} className="text-base sm:text-xl md:text-2xl text-center" style={{ color: 'rgba(255,255,255,0.75)', fontFamily: "'Cinzel', serif", letterSpacing: 1 }}>{line}</p>
+        <p data-testid={connected ? 'waiting-line' : 'connecting-note'} className="text-base sm:text-xl md:text-2xl text-center" style={{ color: 'rgba(255,255,255,0.75)', fontFamily: 'var(--font-display)', letterSpacing: 1 }}>{line}</p>
         {connected && code !== null && (
           <div data-testid="invite-code-row" className="flex items-center gap-2">
             <span data-testid="invite-code" style={{ fontFamily: 'monospace', fontSize: 16, fontWeight: 700, color: '#eab308', letterSpacing: 3, background: 'rgba(0,0,0,0.4)', padding: '4px 10px', borderRadius: 6, border: '1px solid #444' }}>{code}</span>

@@ -26,6 +26,7 @@ import { VerifyDealDialog } from './game/VerifyDealDialog'
 import { auditDealBrowser } from '../wasm/engine'
 
 import { TABLE_TEXT } from '../config/tableText'
+import { errorText } from '../config/errorText'
 import { avatarUrlFor } from '../lib/avatars'
 
 const ERROR_TOAST_MS = 4000
@@ -107,7 +108,7 @@ function provisionalRoom(roomId: string | null, mySlot: number | null, me: { id:
 function ConnectingScreen() {
   const navigate = useNavigate()
   return (
-    <div data-testid="connecting" className="w-full h-full flex flex-col items-center justify-center" style={{ background: '#0f1f0d', color: '#a1a1aa', fontFamily: "'Cinzel', serif", letterSpacing: 2 }}>
+    <div data-testid="connecting" className="w-full h-full flex flex-col items-center justify-center" style={{ background: '#0f1f0d', color: '#a1a1aa', fontFamily: 'var(--font-display)', letterSpacing: 2 }}>
       CONNECTING…
       <button data-testid="connecting-home" onClick={() => { useRoomStore.getState().reset(); navigate('/') }}
         className="mt-6 px-6 py-2 rounded-lg text-sm" style={{ background: '#333', border: '1px solid #555', color: '#e4e4e7', cursor: 'pointer' }}>
@@ -121,7 +122,7 @@ function ConnectingScreen() {
 function EndedNotice() {
   const navigate = useNavigate()
   return (
-    <div data-testid="game-ended" className="w-full h-full flex flex-col items-center justify-center gap-3 text-center px-6" style={{ background: '#0f1f0d', color: '#e4e4e7', fontFamily: "'Cinzel', serif" }}>
+    <div data-testid="game-ended" className="w-full h-full flex flex-col items-center justify-center gap-3 text-center px-6" style={{ background: '#0f1f0d', color: '#e4e4e7', fontFamily: 'var(--font-display)' }}>
       <p className="text-lg font-bold">{TABLE_TEXT.endedTitle}</p>
       <p className="text-sm" style={{ color: '#a1a1aa' }}>{TABLE_TEXT.endedBody}</p>
       <button data-testid="ended-home" onClick={() => { useRoomStore.getState().reset(); navigate('/') }}
@@ -157,7 +158,7 @@ export function GameRouter() {
   const [toast, setToast] = useState<string | null>(null)
   useEffect(() => {
     if (error === null || error.code === 'NOT_IN_ROOM') return
-    setToast(`${error.code}: ${error.message}`)
+    setToast(errorText(error.code))
     const t = setTimeout(() => setToast(null), ERROR_TOAST_MS)
     return () => clearTimeout(t)
   }, [error])

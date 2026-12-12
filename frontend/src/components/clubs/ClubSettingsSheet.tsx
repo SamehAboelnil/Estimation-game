@@ -72,14 +72,14 @@ export function ClubSettingsSheet({ open, onOpenChange, initial, onSubmit }: Pro
         className="max-h-[96%] overflow-y-auto gap-0 p-4 max-w-xl mx-auto sm:rounded-t-2xl"
         style={{ background: '#141414', color: '#e4e4e7', borderTop: '1px solid #333' }}
       >
-        <SheetTitle style={{ fontFamily: "'Cinzel', serif", fontSize: 18 }}>
+        <SheetTitle style={{ fontFamily: 'var(--font-display)', fontSize: 18 }}>
           {editing ? CLUB_TEXT.settingsTitle : CLUB_TEXT.createTitle}
         </SheetTitle>
         <SheetDescription className="sr-only">{CLUB_TEXT.nameLabel}</SheetDescription>
 
         <div className="mt-3 flex flex-col items-center gap-2">
           <Emblem id={s.emblem} size={56} />
-          <p data-testid="club-preview" style={{ fontFamily: "'Cinzel', serif", fontSize: 20 }}>{clubName(s)}</p>
+          <p data-testid="club-preview" style={{ fontFamily: 'var(--font-display)', fontSize: 20 }}>{clubName(s)}</p>
           <div className="flex items-center gap-2">
             <button
               type="button" data-testid="shuffle" onClick={() => setS({ ...s, ...suggestion(s.join_mode), number: s.number })}

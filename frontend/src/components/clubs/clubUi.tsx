@@ -62,7 +62,7 @@ export function ClubHeader({ title, onBack, right }: { title: string; onBack: ()
       >
         ←
       </button>
-      <h1 className="flex-1 truncate" style={{ fontSize: 18, fontFamily: "'Cinzel', serif" }}>{title}</h1>
+      <h1 className="flex-1 truncate" style={{ fontSize: 18, fontFamily: 'var(--font-display)' }}>{title}</h1>
       {right}
     </div>
   )
@@ -80,7 +80,7 @@ export function PrimaryButton({
       className="w-full rounded-xl flex items-center justify-center"
       style={{
         minHeight: 52, background: 'linear-gradient(135deg, #22c55e, #16a34a)', color: '#fff',
-        fontFamily: "'Cinzel', serif", fontWeight: 700, letterSpacing: 1, opacity: disabled ? 0.5 : 1,
+        fontFamily: 'var(--font-display)', fontWeight: 700, letterSpacing: 1, opacity: disabled ? 0.5 : 1,
       }}
     >
       {children}
@@ -127,7 +127,7 @@ export function ClubIdentity({ card, detail }: { card: ClubCard; detail?: string
     <div className="flex items-center gap-3 min-w-0">
       <Emblem id={card.emblem} />
       <div className="min-w-0">
-        <p className="truncate" style={{ fontSize: 16, fontFamily: "'Cinzel', serif" }}>{clubName(card)}</p>
+        <p className="truncate" style={{ fontSize: 16, fontFamily: 'var(--font-display)' }}>{clubName(card)}</p>
         {detail && <p className="truncate" style={{ fontSize: 12, color: '#a1a1aa' }}>{detail}</p>}
       </div>
     </div>

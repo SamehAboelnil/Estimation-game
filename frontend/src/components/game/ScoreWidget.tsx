@@ -23,16 +23,16 @@ export function ScoreWidget({ round, totalRounds, overUnder, rows }: ScoreWidget
     <div data-testid="score-widget" className="rounded-xl overflow-hidden"
       style={{ background: 'rgba(26,26,26,0.92)', border: '1px solid #333', backdropFilter: 'blur(4px)', minWidth: 180, maxWidth: 230 }}>
       <div className="px-3 py-1.5 flex items-center justify-between gap-2" style={{ borderBottom: '1px solid #2a2a2a' }}>
-        <span style={{ color: '#eab308', fontSize: 12, fontFamily: "'Cinzel', serif", letterSpacing: 1 }}>R{round}/{totalRounds}</span>
+        <span style={{ color: '#eab308', fontSize: 12, fontFamily: 'var(--font-display)', letterSpacing: 1 }}>R{round}/{totalRounds}</span>
         {overUnder !== null && (
           <span data-testid="over-under-pill" className="px-2 rounded-full"
-            style={{ fontSize: 11, letterSpacing: 1, color: '#fff', background: overUnder === 'Over' ? '#b91c1c' : '#1d4ed8' }}>
+            style={{ fontSize: 12, letterSpacing: 1, color: '#fff', background: overUnder === 'Over' ? '#b91c1c' : '#1d4ed8' }}>
             {overUnder === 'Over' ? 'OVER' : 'UNDER'}
           </span>
         )}
       </div>
       <div className="px-2 py-1">
-        <div className="flex items-center justify-between gap-2 px-1 whitespace-nowrap" style={{ color: '#888', fontSize: 11, letterSpacing: 1 }}>
+        <div className="flex items-center justify-between gap-2 px-1 whitespace-nowrap" style={{ color: '#888', fontSize: 12, letterSpacing: 1 }}>
           <span>PLAYER</span><span>BID · WON · SCORE</span>
         </div>
         {rows.map((p) => (

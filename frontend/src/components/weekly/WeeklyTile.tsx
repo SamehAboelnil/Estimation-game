@@ -18,14 +18,14 @@ export function WeeklyTile({ onOpen }: { onOpen: () => void }) {
     >
       <Trophy className="w-8 h-8 shrink-0" style={{ color: '#eab308' }} />
       <div className="text-left">
-        <p style={{ fontSize: 17, fontFamily: "'Cinzel', serif" }}>{WEEKLY_TEXT.tile}</p>
+        <p style={{ fontSize: 17, fontFamily: 'var(--font-display)' }}>{WEEKLY_TEXT.tile}</p>
         {q.data && (
-          <p data-testid="weekly-tile-line" style={{ fontSize: 11, color: '#a1a1aa' }}>
+          <p data-testid="weekly-tile-line" style={{ fontSize: 12, color: '#a1a1aa' }}>
             {amount ? WEEKLY_TEXT.endsIn(amount) : WEEKLY_TEXT.ended}
           </p>
         )}
         {q.data && q.data.champions.length > 0 && (
-          <p data-testid="weekly-tile-champion" className="truncate" style={{ fontSize: 11, color: '#eab308', maxWidth: 120 }}>
+          <p data-testid="weekly-tile-champion" className="truncate" style={{ fontSize: 12, color: '#eab308', maxWidth: 120 }}>
             {WEEKLY_TEXT.tileChampion(q.data.champions)}
           </p>
         )}

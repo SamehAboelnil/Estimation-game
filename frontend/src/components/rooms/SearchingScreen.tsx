@@ -27,7 +27,7 @@ export default function SearchingScreen() {
           }}
         />
 
-        <h2 style={{ fontFamily: "'Cinzel', serif", color: "#fff", fontSize: 20, letterSpacing: 1 }}>
+        <h2 style={{ fontFamily: 'var(--font-display)', color: "#fff", fontSize: 20, letterSpacing: 1 }}>
           Searching for a Game…
         </h2>
         <p style={{ color: "#a1a1aa", fontSize: 13, marginTop: 6 }}>{searchElapsed}s elapsed</p>
@@ -40,7 +40,7 @@ export default function SearchingScreen() {
         <button
           onClick={() => void leaveRoom()}
           className="mt-5 px-8 py-2.5 rounded-xl"
-          style={{ background: "#2a2a2a", color: "#a1a1aa", fontSize: 14, fontFamily: "'Cinzel', serif", border: "1px solid #444", cursor: "pointer" }}
+          style={{ background: "#2a2a2a", color: "#a1a1aa", fontSize: 14, fontFamily: 'var(--font-display)', border: "1px solid #444", cursor: "pointer" }}
         >
           CANCEL
         </button>

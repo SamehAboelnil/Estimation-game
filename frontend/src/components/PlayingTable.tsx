@@ -164,7 +164,7 @@ export function PlayingTable() {
         </div>
         <div className="max-sm:order-first max-sm:mb-1">
         {mine && (
-          <p data-testid="your-turn" className="text-center mt-2 text-xs whitespace-nowrap" style={{ color: '#22c55e', fontFamily: "'Cinzel', serif", letterSpacing: 2 }}>
+          <p data-testid="your-turn" className="text-center mt-2 text-xs whitespace-nowrap" style={{ color: '#22c55e', fontFamily: 'var(--font-display)', letterSpacing: 2 }}>
             {PLAY_TEXT.yourTurn}
             {following && ledSuit !== null
               ? <> - {PLAY_TEXT.play(SUIT_WORD[ledSuit])}<span data-testid="led-suit" style={{ color: SUIT_COLOR[ledSuit] }}> {SUIT_GLYPH[ledSuit]}</span></>

@@ -29,7 +29,7 @@ export function AvoidBadge({ visible, position }: AvoidBadgeProps) {
           animation: "avoidPulse 1.2s ease-in-out infinite",
         }}
       >
-        <span style={{ fontSize: 11, color: "#fff", whiteSpace: "nowrap" }}>
+        <span style={{ fontSize: 12, color: "#fff", whiteSpace: "nowrap" }}>
           ⚠ AVOID
         </span>
       </div>

@@ -54,7 +54,7 @@ export function GameEndScoreboard({ result, names, mySeat, onHome, onPlayAgain, 
       <div className="result-in rounded-2xl flex flex-col overflow-hidden" style={{ background: '#1a1a1a', maxWidth: 440, width: '94%', boxShadow: '0 24px 80px rgba(0,0,0,0.75), 0 0 0 1px rgba(234,179,8,0.25)' }}>
         <div className="pt-5 pb-1 text-center px-5">
           <span style={{ color: '#a1a1aa', fontSize: 12, letterSpacing: 2, textTransform: 'uppercase' }}>Game Over</span>
-          <h2 data-testid="result-headline" style={{ fontFamily: "'Cinzel', serif", color: '#eab308', fontSize: 28, letterSpacing: 1, marginTop: 4 }}>{resultHeadline(rows)}</h2>
+          <h2 data-testid="result-headline" style={{ fontFamily: 'var(--font-display)', color: '#eab308', fontSize: 28, letterSpacing: 1, marginTop: 4 }}>{resultHeadline(rows)}</h2>
           {me && <p data-testid="result-place" style={{ color: '#e4e4e7', fontSize: 14, marginTop: 4 }}>{TABLE_TEXT.youFinished(placeWord(me.rank))}</p>}
         </div>
         <div className="px-5 py-4 flex flex-col gap-2">
@@ -72,19 +72,19 @@ export function GameEndScoreboard({ result, names, mySeat, onHome, onPlayAgain, 
                   </span>
                 </div>
                 {!r.isMe && renderAction?.(r.seat)}
-                <span style={{ color: s.accent, fontSize: 18, fontFamily: "'Cinzel', serif" }}>{r.score}</span>
+                <span style={{ color: s.accent, fontSize: 18, fontFamily: 'var(--font-display)' }}>{r.score}</span>
               </div>
             )
           })}
         </div>
         {verifiable !== undefined && verifiable.length > 0 && onVerify && (
           <div data-testid="verify-rounds" className="px-5 pb-3">
-            <div style={{ color: '#a1a1aa', fontSize: 11, letterSpacing: 1, textTransform: 'uppercase' }}>Verify deals</div>
+            <div style={{ color: '#a1a1aa', fontSize: 12, letterSpacing: 1, textTransform: 'uppercase' }}>Verify deals</div>
             <div className="flex flex-wrap gap-1 mt-1">
               {verifiable.map((r) => (
                 <button key={r.round} type="button" data-testid={`verify-round-${r.round}`} onClick={() => onVerify(r.round)}
                   className="px-2 py-1 rounded" title={r.void ? 'Void round' : undefined}
-                  style={{ background: '#2a2a2a', border: '1px solid #444', color: '#e4e4e7', fontSize: 11, cursor: 'pointer' }}>
+                  style={{ background: '#2a2a2a', border: '1px solid #444', color: '#e4e4e7', fontSize: 12, cursor: 'pointer' }}>
                   R{r.round}{r.void ? ' (void)' : ''}
                 </button>
               ))}
@@ -94,12 +94,12 @@ export function GameEndScoreboard({ result, names, mySeat, onHome, onPlayAgain, 
         <div className="px-5 pb-5 flex flex-col gap-2">
           {onPlayAgain && (
             <button data-testid="game-end-play-again" onClick={onPlayAgain} className="w-full py-3 rounded-xl"
-              style={{ background: 'linear-gradient(135deg, #22c55e, #16a34a)', color: '#fff', fontSize: 14, fontFamily: "'Cinzel', serif", border: 'none', cursor: 'pointer' }}>
+              style={{ background: 'linear-gradient(135deg, #22c55e, #16a34a)', color: '#fff', fontSize: 14, fontFamily: 'var(--font-display)', border: 'none', cursor: 'pointer' }}>
               PLAY AGAIN
             </button>
           )}
           <button data-testid="game-end-home" onClick={onHome} className="w-full py-3 rounded-xl"
-            style={{ background: '#2a2a2a', color: '#a1a1aa', fontSize: 14, fontFamily: "'Cinzel', serif", border: '1px solid #444', cursor: 'pointer' }}>
+            style={{ background: '#2a2a2a', color: '#a1a1aa', fontSize: 14, fontFamily: 'var(--font-display)', border: '1px solid #444', cursor: 'pointer' }}>
             HOME
           </button>
         </div>

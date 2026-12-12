@@ -138,7 +138,7 @@ export function TableShell({ testId, children, overlay, showHand = true, roundLa
       <div className="relative z-10 shrink-0 flex items-center justify-center gap-4 pt-2 md:pt-3">
         <div data-testid="round-pill" className="px-3 py-1 md:px-4 md:py-1.5 rounded-lg flex items-center gap-2" style={{ background: 'rgba(26,26,26,0.7)', border: '1px solid #333' }}>
           <Calendar className="w-4 h-4 md:w-5 md:h-5" style={{ color: '#22c55e' }} />
-          <span data-testid="round-label" className="text-xs sm:text-sm md:text-base" style={{ color: '#e4e4e7', fontFamily: "'Cinzel', serif" }}>
+          <span data-testid="round-label" className="text-xs sm:text-sm md:text-base" style={{ color: '#e4e4e7', fontFamily: 'var(--font-display)' }}>
             {roundLabel ?? `Round ${view?.round ?? 1}`}
           </span>
         </div>
@@ -147,7 +147,7 @@ export function TableShell({ testId, children, overlay, showHand = true, roundLa
       {lastTrick && (
       <div data-testid="last-trick-box" className="absolute top-2 right-2 sm:right-4 z-10 origin-top-right scale-50 sm:scale-100">
         <div className="rounded-lg md:rounded-xl p-1.5 sm:p-2 md:p-3" style={{ background: 'rgba(26,26,26,0.8)', border: '1px solid #333' }}>
-          <p className="text-xs md:text-sm" style={{ color: '#22c55e', textAlign: 'center', letterSpacing: 2, fontFamily: "'Cinzel', serif" }}>LAST TRICK</p>
+          <p className="text-xs md:text-sm" style={{ color: '#22c55e', textAlign: 'center', letterSpacing: 2, fontFamily: 'var(--font-display)' }}>LAST TRICK</p>
           {(
             <div className="flex -space-x-1 sm:-space-x-2 mt-1">
               {lastTrick.cards.map((pc, i) => (
@@ -190,7 +190,7 @@ export function TableShell({ testId, children, overlay, showHand = true, roundLa
           </div>
         ) : (
           handNote ? (
-          <p data-testid="cards-placeholder" className="text-center" style={{ color: 'rgba(255,255,255,0.2)', fontSize: 12, fontFamily: "'Cinzel', serif", letterSpacing: 2 }}>
+          <p data-testid="cards-placeholder" className="text-center" style={{ color: 'rgba(255,255,255,0.2)', fontSize: 12, fontFamily: 'var(--font-display)', letterSpacing: 2 }}>
             CARDS DEALT WHEN GAME STARTS
           </p>
           ) : null

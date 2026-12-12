@@ -19,7 +19,7 @@ export default function ExitConfirmModal({ onLeft }: { onLeft?: () => void } = {
       position: 'fixed', inset: 0, zIndex: 2000,
       background: 'rgba(0,0,0,0.7)',
       display: 'flex', alignItems: 'center', justifyContent: 'center',
-      fontFamily: "'Cinzel', serif",
+      fontFamily: 'var(--font-display)',
     }}>
       <div style={{
         background: 'linear-gradient(135deg,#0d1b6e,#1a2fa0)',
@@ -48,7 +48,7 @@ export default function ExitConfirmModal({ onLeft }: { onLeft?: () => void } = {
               background: 'rgba(255,255,255,0.1)',
               border: '1px solid rgba(255,255,255,0.2)',
               borderRadius: 10, color: '#fff',
-              fontFamily: "'Cinzel', serif", fontSize: 13, fontWeight: 700,
+              fontFamily: 'var(--font-display)', fontSize: 13, fontWeight: 700,
               cursor: 'pointer', letterSpacing: 1,
             }}
             onMouseEnter={(e) => (e.currentTarget.style.background = 'rgba(255,255,255,0.2)')}
@@ -63,7 +63,7 @@ export default function ExitConfirmModal({ onLeft }: { onLeft?: () => void } = {
               background: 'rgba(231,76,60,0.2)',
               border: '1px solid rgba(231,76,60,0.5)',
               borderRadius: 10, color: '#e74c3c',
-              fontFamily: "'Cinzel', serif", fontSize: 13, fontWeight: 700,
+              fontFamily: 'var(--font-display)', fontSize: 13, fontWeight: 700,
               cursor: 'pointer', letterSpacing: 1,
             }}
             onMouseEnter={(e) => (e.currentTarget.style.background = 'rgba(231,76,60,0.35)')}

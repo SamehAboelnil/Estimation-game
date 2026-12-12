@@ -12,6 +12,7 @@ import { ACCESSORIES } from '../../config/accessories'
 import { AVATAR_TEXT } from '../../config/avatarText'
 import { LOCKER_TEXT } from '../../config/lockerText'
 import { AvatarStage, useAvatars3d } from '../Avatar3dLazy'
+import { MajlisBackdrop } from '../MajlisBackdrop'
 import { webglAvailable } from '../../lib/webgl'
 import type { Action } from '../avatar3d/Character'
 
@@ -96,8 +97,8 @@ export default function LockerScreen({ owned }: LockerScreenProps) {
       </div>
 
       <div className="mx-auto grid w-full max-w-5xl flex-1 grid-cols-1 gap-4 p-3 lg:grid-cols-[1fr_380px]">
-        <div data-testid="locker-stage" className="relative h-[46svh] min-h-[300px] overflow-hidden rounded-2xl bg-cover bg-center" style={{ backgroundImage: "url('/art/majlis.webp')", border: '1px solid rgba(232,201,106,0.2)' }}>
-          <div className="pointer-events-none absolute inset-0" style={{ background: 'radial-gradient(ellipse at 50% 35%, transparent 30%, rgba(5,10,7,0.55) 100%)' }} />
+        <div data-testid="locker-stage" className="relative h-[46svh] min-h-[300px] overflow-hidden rounded-2xl" style={{ border: '1px solid rgba(232,201,106,0.2)' }}>
+          <MajlisBackdrop />
           {avatars3d ? (
             <>
               <AvatarStage look={look} action={play.action} runId={play.runId} orbit className="absolute inset-0" fallback={<div className="absolute inset-0 grid place-items-center">{fallback2d}</div>} />
@@ -166,11 +167,15 @@ export default function LockerScreen({ owned }: LockerScreenProps) {
                 const item = shopItemFor(items, a.id)
                 const has = item !== null && owned?.has(a.id) === true
                 const on = equipped.includes(a.id)
-                const status = on ? LOCKER_TEXT.equipped : has ? LOCKER_TEXT.owned : item !== null ? LOCKER_TEXT.inShop : LOCKER_TEXT.comingSoon
+                // Price and ownership come from the existing shop only (D79); a priced card is a link to it, never a buy button.
+                const priced = !has && item !== null && item.price_coins !== null
+                const status = on ? LOCKER_TEXT.equipped : has ? LOCKER_TEXT.owned : priced ? LOCKER_TEXT.coins(item.price_coins ?? 0) : item !== null ? LOCKER_TEXT.inShop : LOCKER_TEXT.comingSoon
+                const linkable = !has && item !== null
                 return (
-                  <button key={a.id} type="button" data-testid={`locker-acc-${a.id}`} aria-pressed={on} disabled={!has}
-                    onClick={() => toggle(a.id)} className="relative overflow-hidden rounded-xl text-left"
-                    style={{ border: `2px solid ${on ? GOLD : 'rgba(232,201,106,0.2)'}`, background: '#123a26', opacity: has ? 1 : 0.6 }}>
+                  <button key={a.id} type="button" data-testid={`locker-acc-${a.id}`} aria-pressed={on} disabled={!has && !linkable}
+                    aria-label={`${a.label}, ${status}`}
+                    onClick={() => (has ? toggle(a.id) : navigate('/store'))} className="relative overflow-hidden rounded-xl text-left"
+                    style={{ border: `2px solid ${on ? GOLD : 'rgba(232,201,106,0.2)'}`, background: '#123a26', opacity: has || linkable ? 1 : 0.6 }}>
                     <img src={a.art} alt="" loading="lazy" className="aspect-square w-full object-cover" />
                     {on && <span className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full bg-gold text-ink"><Check className="h-4 w-4" strokeWidth={3} /></span>}
                     <div className="px-2 py-1.5" style={{ background: 'rgba(0,0,0,0.45)' }}>

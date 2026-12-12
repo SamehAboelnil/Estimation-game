@@ -1,4 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AvatarStage, useAvatars3d } from "../Avatar3dLazy";
+import { MajlisBackdrop } from "../MajlisBackdrop";
+import { lookFor } from "../../lib/avatarLook";
+import type { AvatarChoice } from "../../lib/avatarArt";
 import { useNavigate } from "react-router";
 import { Trophy, Plus, Zap, BookOpen, ShoppingCart, User, Bot, Shirt, SlidersHorizontal } from "lucide-react";
 import { useRoomStore, rememberedRoomId, adoptRememberedRoom } from "../../store/roomStore";
@@ -27,6 +31,23 @@ const links = (): { icon: React.ReactNode; label: string; path: string }[] => [
   ...(UNWIRED_UI ? [{ icon: <Shirt className="w-5 h-5" />, label: "Locker", path: "/locker" }] : []),
 ];
 
+/** The viewer's saved avatar standing in the majlis picture: live 3D when allowed, the 2D portrait otherwise. Face and colour only, no accessories (AD63e). */
+function HomeAvatarPanel({ choice, name }: { choice: AvatarChoice; name: string }) {
+  const avatars3d = useAvatars3d();
+  const look = useMemo(() => lookFor(choice), [choice]);
+  const portrait = <img data-testid="home-portrait" src={avatarUrl(choice)} alt={name} className="h-32 w-32 rounded-2xl object-cover" style={{ border: "3px solid rgba(255,255,255,0.3)" }} />;
+  return (
+    <div data-testid="home-avatar-panel" className="relative h-[200px] overflow-hidden rounded-3xl md:h-[260px]" style={{ border: "1px solid rgba(232,201,106,0.2)" }}>
+      <MajlisBackdrop />
+      {avatars3d ? (
+        <AvatarStage look={look} action="idle" className="absolute inset-0" fallback={<div className="absolute inset-0 grid place-items-center">{portrait}</div>} />
+      ) : (
+        <div className="absolute inset-0 grid place-items-center">{portrait}</div>
+      )}
+    </div>
+  );
+}
+
 export function HomeScreen() {
   const navigate = useNavigate();
   const navigateToCreateGame = useRoomStore((s) => s.navigateToCreateGame);
@@ -34,6 +55,7 @@ export function HomeScreen() {
   const joinByInviteCode = useRoomStore((s) => s.joinByInviteCode);
   const user = useAuthStore((s) => s.user);
   const username = user?.username ?? 'Player';
+  const myAvatar = user?.avatar ?? defaultAvatarFor(user?.id ?? "");
   const [code, setCode] = useState("");
   // A table remembered by this device (the phone may have closed the app): offered, never rejoined by itself.
   const [rememberedRoom] = useState(() => rememberedRoomId(user?.id));
@@ -142,6 +164,9 @@ export function HomeScreen() {
             </div>
             {codeError && <p role="alert" data-testid="join-code-error" style={{ fontSize: 13, color: "#f87171" }}>{codeError}</p>}
           </form>
+
+          {/* Your avatar in the majlis: a picture of your saved face and colour, opens nothing (D79). */}
+          <HomeAvatarPanel choice={myAvatar} name={username} />
 
           {/* Clubs and Weekly: two tiles per row */}
           <div className="grid grid-cols-2 gap-3">

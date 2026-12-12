@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import LockerScreen, { shopItemFor } from '../components/screens/LockerScreen'
 import { HomeScreen } from '../components/screens/HomeScreen'
@@ -54,12 +54,40 @@ describe('LockerScreen', () => {
     await waitFor(() => expect(mockItems).toHaveBeenCalled())
   })
 
-  it('says "In the shop" for a catalogue item that is not owned, and still does not equip it', async () => {
-    mockItems.mockResolvedValue([shisha])
-    renderLocker()
-    await waitFor(() => expect(screen.getByTestId('locker-acc-shisha-status').textContent).toBe('In the shop'))
-    fireEvent.click(screen.getByTestId('locker-acc-shisha'))
+  it('shows the existing shop price ("N coins") for a catalogue item that is not owned; the card opens the shop and never equips', async () => {
+    mockItems.mockResolvedValue([shisha, { ...shisha, id: 'c1', price_coins: 1500, metadata: { accessory: 'cigar' } }, { ...shisha, id: 'u1', price_coins: null, metadata: { accessory: 'tea' } }])
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/locker']}>
+          <Routes><Route path="/locker" element={<LockerScreen />} /><Route path="/store" element={<p data-testid="shop-page">shop</p>} /></Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    await waitFor(() => expect(screen.getByTestId('locker-acc-shisha-status').textContent).toBe('750 coins'))
+    expect(screen.getByTestId('locker-acc-cigar-status').textContent).toBe('1,500 coins')
+    expect(screen.getByTestId('locker-acc-tea-status').textContent).toBe('In the shop')
+    expect(screen.getByTestId('locker-acc-misbaha-status').textContent).toBe('Coming soon')
     expect(screen.getByTestId('locker-acc-shisha').getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(screen.getByTestId('locker-acc-shisha'))
+    expect(screen.getByTestId('shop-page')).toBeTruthy()
+    expect(mockSave).not.toHaveBeenCalled()
+  })
+
+  it('draws the majlis picture behind the stage and one picture card per accessory, in three columns, with a gold tick on the equipped one', async () => {
+    mockItems.mockResolvedValue([shisha])
+    renderLocker(new Set(['shisha']))
+    const stage = screen.getByTestId('locker-stage')
+    expect(within(stage).getByTestId('majlis-art').getAttribute('style')).toContain('/art/majlis.webp')
+    await waitFor(() => expect(screen.getByTestId('locker-acc-shisha-status').textContent).toBe('Owned'))
+    const card = screen.getByTestId('locker-acc-shisha')
+    expect(card.parentElement?.className).toContain('grid-cols-3')
+    expect(card.querySelector('img')?.getAttribute('src')).toBe('/art/shisha.webp')
+    expect(card.textContent).toContain('Shisha')
+    expect(card.querySelector('svg')).toBeNull()
+    fireEvent.click(card)
+    expect(screen.getByTestId('locker-acc-shisha-status').textContent).toBe('Equipped')
+    expect(card.querySelector('svg')).not.toBeNull()
   })
 
   it('equips an owned catalogue item, keeping one item per hand', async () => {
@@ -99,6 +127,15 @@ describe('LockerScreen', () => {
 })
 
 describe('the flag', () => {
+  it('Home shows the majlis behind the avatar with the flag OFF (D79); it opens nothing', () => {
+    flag.on = false
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><HomeScreen /></MemoryRouter></QueryClientProvider>)
+    const panel = screen.getByTestId('home-avatar-panel')
+    expect(within(panel).getByTestId('majlis-art').getAttribute('style')).toContain('/art/majlis.webp')
+    expect(within(panel).getByTestId('home-portrait')).toBeTruthy()
+    expect(panel.querySelector('button, a')).toBeNull()
+  })
+
   const home = () => render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><HomeScreen /></MemoryRouter></QueryClientProvider>)
 
   it('adds a Locker link on Home only when on', () => {

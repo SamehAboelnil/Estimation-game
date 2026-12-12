@@ -13,6 +13,7 @@ export const LOCKER_TEXT = {
   oneItemPerHand: 'One item per hand: shisha or cigar on the right, tea or beads on the left.',
   comingSoon: 'Coming soon',
   inShop: 'In the shop',
+  coins: (n: number): string => `${n.toLocaleString('en-US')} coins`,
   equipped: 'Equipped',
   owned: 'Owned',
   actions: 'Try it',

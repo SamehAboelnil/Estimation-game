@@ -70,10 +70,12 @@ interface SeatPictureProps {
   made?: boolean
   /** The 2D picture, shown while the 3D chunk loads and if it fails. */
   fallback: ReactNode
+  /** Camera pulled back for the viewer's big sideways seat card (D80). */
+  wide?: boolean
 }
 
 /** A human seat's picture drawn as a 3D bust inside the shared canvas (the placeholder takes the size of its frame). */
-export function SeatPicture({ seat, choice, tricks, made, fallback }: SeatPictureProps) {
+export function SeatPicture({ seat, choice, tricks, made, fallback, wide = false }: SeatPictureProps) {
   const reduce = useReduceMotion()
   const look = useMemo(() => lookFor(choice), [choice])
   const [play, setPlay] = useState<{ action: Action; runId: number }>({ action: 'idle', runId: 0 })
@@ -104,7 +106,7 @@ export function SeatPicture({ seat, choice, tricks, made, fallback }: SeatPictur
   return (
     <Avatar3dBoundary fallback={fallback}>
       <Suspense fallback={fallback}>
-        <Bust look={look} action={reduce ? 'idle' : play.action} runId={play.runId} className="w-full h-full" />
+        <Bust look={look} action={reduce ? 'idle' : play.action} runId={play.runId} className="w-full h-full" wide={wide} />
       </Suspense>
     </Avatar3dBoundary>
   )

@@ -166,7 +166,7 @@ describe('TableShell top-left corner (#10)', () => {
     render(<TableShell testId="t" />)
     const left = screen.getByTestId('seat-3').className
     const right = screen.getByTestId('seat-1').className
-    const tops = (c: string) => c.split(' ').filter((x) => x.includes('top-[')).sort()
+    const tops = (c: string) => c.split(' ').filter((x) => x.includes('top-[') && !x.startsWith('land:')).sort()
     expect(tops(left)).toEqual(tops(right))
     expect(left).not.toMatch(/top-\[1[0-9]%\]/)
   })
@@ -181,7 +181,9 @@ describe('TableShell landscape (D68)', () => {
     expect(screen.getByTestId('table-topbar').className).toContain('land:absolute')
     expect(screen.getByTestId('table-strip').className).toContain('land:absolute')
     expect(screen.getByTestId('seat-1').className).toContain('land:top-[22%]')
-    expect(screen.getByTestId('seat-3').className).toContain('land:top-[22%]')
+    // The west seat sits lower and further right so it clears your seat card and the top-bar column (D80).
+    expect(screen.getByTestId('seat-3').className).toContain('land:top-[58%]')
+    expect(screen.getByTestId('seat-3').className).toContain('land:left-[146px]')
   })
 
   it('draws hand cards from cardMetrics: one scaled card per card, in one row', async () => {

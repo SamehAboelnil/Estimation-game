@@ -44,6 +44,23 @@ describe('cardMetrics', () => {
     expect(m.tw).toBeLessThanOrEqual(54)
   })
 
+  it('landscape spreads the hand edge to edge: step = min((width - 32 - cw) / 12, 0.96 cw); portrait keeps the 0.62 cap (D80)', () => {
+    for (const box of [{ widthPx: 844, heightPx: 390 }, { widthPx: 667, heightPx: 375 }, { widthPx: 932, heightPx: 430 }]) {
+      for (const size of SIZES) {
+        const m = cardMetrics(box, size)
+        expect(m.land).toBe(true)
+        expect(m.step).toBeCloseTo(Math.min((box.widthPx - 32 - m.cw) / 12, m.cw * 0.96), 9)
+        expect(m.cw + 12 * m.step).toBeLessThanOrEqual(box.widthPx - 32 + 1e-9)
+      }
+    }
+    // Wide enough that the 0.96 cap, not the width, decides: cards nearly touch edge to edge.
+    const wide = cardMetrics({ widthPx: 1127, heightPx: 509 })
+    expect(wide.step).toBeCloseTo(wide.cw * 0.96, 9)
+    const portrait = cardMetrics({ widthPx: 1280, heightPx: 800 })
+    expect(portrait.land).toBe(false)
+    expect(portrait.step).toBeCloseTo(portrait.cw * 0.62, 9)
+  })
+
   it('portrait and tall-wide windows are not landscape', () => {
     expect(isLandscape({ widthPx: 390, heightPx: 844 })).toBe(false)
     expect(isLandscape({ widthPx: 1280, heightPx: 800 })).toBe(false)

@@ -72,7 +72,8 @@ export function cardMetrics(box: TableBox, size: CardSize = 'normal'): CardMetri
   const byWidth = avail / (1 + 12 * reveal)
   const byHeight = (heightPx * (land ? lf : hf)) / CARD_RATIO
   const cw = Math.max(MIN_CARD_PX, Math.floor(Math.min(byWidth, byHeight, cap)))
-  const step = Math.min((avail - cw) / 12, cw * 0.62)
+  // Sideways the hand spreads edge to edge (D80); upright it keeps the overlapped fan.
+  const step = Math.min((avail - cw) / 12, cw * (land ? 0.96 : 0.62))
   const ch = Math.round(cw * CARD_RATIO)
   if (land) {
     const tw = Math.round(Math.min(cw * 0.78, 54))

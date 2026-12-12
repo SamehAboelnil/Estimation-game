@@ -175,7 +175,7 @@ export function PlayingTable({ testId = 'playing-table', roundEnd }: PlayingTabl
         />
       </div>
       {trump !== null && (
-        <div className="absolute top-24 sm:top-32 md:top-36 right-2 sm:right-4 land:top-11 z-20">
+        <div className="absolute top-24 sm:top-32 md:top-36 right-2 sm:right-4 land:left-[142px] land:right-auto land:top-[68px] z-20">
           <TrumpIndicator trump={trump} overUnder={bal?.over_under ?? null} n={bal?.n ?? null} />
         </div>
       )}

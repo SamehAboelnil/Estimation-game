@@ -102,15 +102,16 @@ describe('settings', () => {
     expect(card.style.width).toBe(`${m.cw}px`)
   })
 
-  it('left-handed mirrors the control row and the top bar, nothing else', async () => {
+  it('left-handed mirrors the control row, nothing else', async () => {
     await seedTable(makeView(playing(0)), makeRoom('InProgress'))
     const { rerender } = render(<TableShell testId="t" />)
     expect(screen.getByTestId('table-strip').className).toContain('land:flex-row-reverse')
-    expect(screen.getByTestId('table-topbar').className).toContain('land:justify-start')
+    expect(screen.getByTestId('table-topbar').className).toContain('land:pl-[142px]')
     act(() => useSettingsStore.setState({ leftHanded: true }))
     rerender(<TableShell testId="t" />)
     expect(screen.getByTestId('table-strip').className).toContain('land:flex-row ')
-    expect(screen.getByTestId('table-topbar').className).toContain('land:justify-end')
+    // The top bar column stays beside your seat card (top-left); only the control row mirrors (D80).
+    expect(screen.getByTestId('table-topbar').className).toContain('land:pl-[142px]')
     // Seat order is untouched.
     expect(screen.getByTestId('seat-2')).toBeTruthy()
   })

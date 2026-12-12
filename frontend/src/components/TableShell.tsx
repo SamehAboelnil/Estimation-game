@@ -12,6 +12,8 @@ import { SHEET_TEXT } from '../config/sheetText'
 import { EmoteBar } from './game/EmoteBar'
 import { UNWIRED_UI } from '../config/features'
 import { SeatConnectionBanner } from './game/SeatConnectionBanner'
+import { MySeatCard } from './game/MySeatCard'
+import { useLandscape } from '../hooks/useLandscape'
 import { useSeatConnection } from '../hooks/useSeatConnection'
 import { PhraseBubble } from './PhraseBubble'
 import { serverCardToCardData, serverHandToSorted } from '../lib/cardSort'
@@ -32,7 +34,7 @@ import type { RoomStateMsg } from '../types/generated/RoomStateMsg'
 const SLOT_CLASS = [
   'absolute right-4 sm:right-8 md:right-16 lg:right-24 xl:right-32 top-[30%] sm:top-[32%] md:top-[35%] land:right-3 land:top-[22%]',
   'absolute top-1 sm:top-2 md:top-4 left-1/2 -translate-x-1/2 land:top-0',
-  'absolute left-4 sm:left-8 md:left-16 lg:left-24 xl:left-32 top-[30%] sm:top-[32%] md:top-[35%] land:left-3 land:top-[22%]',
+  'absolute left-4 sm:left-8 md:left-16 lg:left-24 xl:left-32 top-[30%] sm:top-[32%] md:top-[35%] land:left-[146px] land:top-[58%]',
 ]
 
 /** Stacking order inside the table (literal class names so Tailwind keeps them). */
@@ -130,6 +132,8 @@ export function TableShell({ testId, children, overlay, panel, showHand = true, 
   const cardSize = useSettingsStore((s) => s.cardSize)
   const avatars3d = useAvatars3d()
   const leftHanded = useSettingsStore((s) => s.leftHanded)
+  // The land: media query as state: only it decides where the viewer's 3D picture is drawn (card or strip).
+  const landscape = useLandscape()
   // In-table sheets live in the overlay layer and give way as soon as it is the viewer's turn (AD64f).
   const [sheet, setSheet] = useState<'scores' | 'last' | null>(null)
   const m = cardMetrics({ widthPx: size.width, heightPx: size.height }, cardSize)
@@ -166,7 +170,7 @@ export function TableShell({ testId, children, overlay, panel, showHand = true, 
           compact={p.seat === mySeat && hasHand}
           scoreEffect={scoreEffects?.get(p.seat)}
           scoreTestId={`seat-${p.seat}-score`}
-          visual={avatars3d && p.avatar !== null && p.hasJoined ? (
+          visual={avatars3d && p.avatar !== null && p.hasJoined && !(landscape && p.seat === mySeat && hasHand) ? (
             <SeatPicture seat={p.seat} choice={p.avatar} tricks={view ? p.tricks : undefined} made={scoreEffects?.get(p.seat)?.made} fallback={<ImageWithFallback src={p.avatarUrl} alt={p.name} className="w-full h-full object-cover" />} />
           ) : undefined}
         />
@@ -175,6 +179,10 @@ export function TableShell({ testId, children, overlay, panel, showHand = true, 
     )
   }
   const me = players.find((p) => p.seat === mySeat)
+  // The viewer's big seat card (land: only, D80): 3D when on, drawn only while it is visible so the shared canvas holds one View for the viewer.
+  const myLive = me !== undefined && avatars3d && me.avatar !== null && me.hasJoined
+    ? (landscape ? <SeatPicture seat={me.seat} choice={me.avatar} wide tricks={view ? me.tricks : undefined} made={scoreEffects?.get(me.seat)?.made} fallback={<ImageWithFallback src={me.avatarUrl} alt={me.name} className="w-full h-full object-cover" />} /> : <span />)
+    : null
   const myTurn = view !== null && acting === mySeat
   useEffect(() => { if (myTurn) setSheet(null) }, [myTurn, view])
   const counter = view ? trickCounter(view) : null
@@ -191,8 +199,8 @@ export function TableShell({ testId, children, overlay, panel, showHand = true, 
       {avatars3d && players.some((p) => p.avatar !== null && p.hasJoined) && <SeatCanvas eventSource={rootEl} />}
 
       {/* Top bar: a row above the felt; in landscape it floats over the felt (D68). */}
-      <div data-testid="table-topbar" className={`relative z-10 shrink-0 flex items-center justify-center gap-4 pt-2 md:pt-3 land:absolute land:inset-x-0 land:top-0 ${leftHanded ? "land:justify-end land:pr-3" : "land:justify-start land:pl-3"} land:pt-1.5 land:pointer-events-none`}>
-        <div className="flex flex-col items-center gap-0.5 land:flex-row land:gap-2">
+      <div data-testid="table-topbar" className={`relative z-10 shrink-0 flex items-center justify-center gap-4 pt-2 md:pt-3 land:absolute land:inset-x-0 land:top-0 land:flex-col land:items-start land:gap-1 land:pl-[142px] land:pt-1.5 land:pointer-events-none`}>
+        <div className="flex flex-col items-center gap-0.5 land:items-start land:gap-1">
         <div data-testid="round-pill" className="px-3 py-1 md:px-4 md:py-1.5 rounded-lg flex items-center gap-2" style={{ background: 'rgba(26,26,26,0.7)', border: '1px solid #333' }}>
           <Calendar className="w-4 h-4 md:w-5 md:h-5" style={{ color: '#22c55e' }} />
           <span data-testid="round-label" className="text-xs sm:text-sm md:text-base font-display" style={{ color: '#e4e4e7' }}>
@@ -202,7 +210,7 @@ export function TableShell({ testId, children, overlay, panel, showHand = true, 
         {counter !== null && <span data-testid="trick-counter" className="text-xs text-sage land:rounded-lg land:bg-black/50 land:px-2 land:py-1">{SHEET_TEXT.trick(counter.n, counter.total)}</span>}
         </div>
         {view !== null && (
-          <div className="hidden land:flex items-center gap-2 pointer-events-auto">
+          <div className="hidden land:flex land:absolute land:right-3 land:top-1.5 items-center gap-2 pointer-events-auto">
             <button type="button" data-testid="open-scores" onClick={() => setSheet(sheet === 'scores' ? null : 'scores')} className="min-h-11 rounded-lg bg-black/50 px-3 text-xs text-chalk" style={{ border: '1px solid #333' }}>{SHEET_TEXT.scores}</button>
             {lastTrick && <button type="button" data-testid="open-last-trick" onClick={() => setSheet(sheet === 'last' ? null : 'last')} className="min-h-11 rounded-lg bg-black/50 px-3 text-xs text-chalk" style={{ border: '1px solid #333' }}>{SHEET_TEXT.lastTrick}</button>}
           </div>
@@ -240,6 +248,10 @@ export function TableShell({ testId, children, overlay, panel, showHand = true, 
           </div>
         )}
 
+        {hasHand && me !== undefined && (
+          <MySeatCard player={me} turn={myTurn} deadlineAt={myTurn ? deadlineAt : null} scoreEffect={scoreEffects?.get(me.seat)} live={myLive} />
+        )}
+
         {panel !== undefined && panel !== null && panel !== false && (
           <div data-testid="table-panel" className={`absolute inset-x-0 bottom-0 ${TABLE_LAYER.center} flex justify-center px-2 pb-1 pointer-events-none [&>*]:pointer-events-auto`} style={{ maxHeight: 'calc(100% - 8px)' }}>
             <div className="w-full max-w-[440px] max-h-full overflow-y-auto rounded-2xl">{panel}</div>
@@ -252,7 +264,7 @@ export function TableShell({ testId, children, overlay, panel, showHand = true, 
         {hasHand ? (
           <div data-testid="table-strip" className={`flex w-full flex-col items-center gap-1.5 ${leftHanded ? "land:flex-row" : "land:flex-row-reverse"} land:absolute land:inset-x-0 land:bottom-full land:mb-1 land:items-center land:gap-3 land:px-3`}>
             <div className="min-w-0 land:flex-1" data-testid="instruction-slot">{instruction}</div>
-            {me && renderSeat(me, 'shrink-0 flex items-center rounded-full bg-black/30 px-3 py-1 land:px-2')}
+            {me && renderSeat(me, 'shrink-0 flex items-center rounded-full bg-black/30 px-3 py-1 land:hidden')}
           </div>
         ) : (
           me && renderSeat(me, 'shrink-0')

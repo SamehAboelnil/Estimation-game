@@ -28,18 +28,24 @@ export function SeatStage({ eventSource }: { eventSource: HTMLElement }) {
   )
 }
 
-/** Aims the seat camera at the character's head so a short frame shows a bust, not the feet. */
-function BustCamera() {
-  return <PerspectiveCamera makeDefault position={[0, 1.62, 2.15]} fov={30} onUpdate={(c) => c.lookAt(0, 1.55, 0)} />
+/** Camera of a normal seat: close on the head. */
+const BUST_CAMERA = { position: [0, 1.62, 2.15], look: 1.55 } as const
+/** Camera of the viewer's big sideways seat card (D80): pulled back so head, shoulders and the hands show. */
+const WIDE_CAMERA = { position: [0, 1.5, 3.6], look: 1.3 } as const
+
+/** Aims the seat camera at the character's head so a short frame shows a bust, not the feet. wide pulls it back. */
+function BustCamera({ wide }: { wide: boolean }) {
+  const cam = wide ? WIDE_CAMERA : BUST_CAMERA
+  return <PerspectiveCamera makeDefault position={[...cam.position]} fov={30} onUpdate={(c) => c.lookAt(0, cam.look, 0)} />
 }
 
 /** One seat's head-and-shoulders bust. `action` plays whenever `runId` changes; the placeholder div takes the className. */
-export function SeatBust({ look, action, runId, className }: { look: AvatarLook; action: Action; runId: number; className?: string }) {
+export function SeatBust({ look, action, runId, className, wide = false }: { look: AvatarLook; action: Action; runId: number; className?: string; wide?: boolean }) {
   return (
     // Transparent track: the canvas under the seats paints the bust; scene background fills the hole.
     <View className={className} style={{ background: 'transparent' }}>
       <color attach="background" args={['#142616']} />
-      <BustCamera />
+      <BustCamera wide={wide} />
       <hemisphereLight args={['#fff6e0', '#0f2a1a', 0.8]} />
       <directionalLight position={[2, 4, 4]} intensity={1.5} color="#fff1d6" />
       <directionalLight position={[-3, 2, -2]} intensity={1} color="#E8C96A" />

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { ImageWithFallback } from "./figma/ImageWithFallback";
 import { ArrowDown, Crown, X } from "lucide-react";
 import { useDeadlineSeconds } from "../../hooks/useDeadline";
@@ -37,9 +38,11 @@ interface PlayerAvatarProps {
   compact?: boolean;
   /** A round has just been scored: the chip counts in place and the seat glows (made) or dims (missed). */
   scoreEffect?: ScoreEffect;
+  /** Replaces the 2D picture (a 3D bust drawn into the table's shared canvas); the frame turns see-through. */
+  visual?: ReactNode;
 }
 
-export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, avatarUrl, isWaiting, bidState, bidAmount, bidSuit, hasAvoid, standing, away, deadlineAt, deadlineTotalMs = 10_000, showSeconds, compact, scoreEffect }: PlayerAvatarProps) {
+export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, avatarUrl, isWaiting, bidState, bidAmount, bidSuit, hasAvoid, standing, away, deadlineAt, deadlineTotalMs = 10_000, showSeconds, compact, scoreEffect, visual }: PlayerAvatarProps) {
   const secondsLeft = useDeadlineSeconds(deadlineAt ?? null, showSeconds === true);
   // Helper function to get suit symbol
   const getSuitSymbol = (suit?: Suit) => {
@@ -279,11 +282,13 @@ export function PlayerAvatar({ name, score, tricks, isCurrentPlayer, hasDash, av
             animation: isCurrentPlayer ? "pulse-border 1.5s ease-in-out infinite" : undefined,
           }}
         >
-          <ImageWithFallback
-            src={avatarUrl || ""}
-            alt={name}
-            className="w-full h-full object-cover"
-          />
+          {visual ?? (
+            <ImageWithFallback
+              src={avatarUrl || ""}
+              alt={name}
+              className="w-full h-full object-cover"
+            />
+          )}
         </div>
       </div>
 

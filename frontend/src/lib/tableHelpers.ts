@@ -2,7 +2,8 @@ import type { PlayerView } from '../types/generated/PlayerView'
 import type { RoomStateMsg } from '../types/generated/RoomStateMsg'
 import type { Trump } from '../types/generated/Trump'
 import type { Standing } from '../types/generated/Standing'
-import { avatarUrlFor } from './avatars'
+import type { AvatarChoice } from './avatarArt'
+import { avatarChoiceFor, avatarUrlFor } from './avatars'
 import { occupantName } from './seatLabels'
 
 export interface TablePlayer {
@@ -26,6 +27,8 @@ export interface SeatPlayer extends TablePlayer {
   avoid: boolean
   /** Picture of whoever sits here: the person's avatar, the bot's robot, or the neutral empty seat. */
   avatarUrl: string
+  /** The person's avatar choice (drawn in 3D when that is on); null for bots and empty seats, which stay 2D. */
+  avatar: AvatarChoice | null
   /** King or Kouz by the running totals (D61). */
   standing: Standing | null
   passed: boolean
@@ -57,6 +60,7 @@ export function playersFromRoom(room: RoomStateMsg | null): SeatPlayer[] {
       away: typeof o === 'object' && !o.Human.connected,
       avoid: false,
       avatarUrl: avatarUrlFor(o, seat),
+      avatar: avatarChoiceFor(o),
       standing: null,
       passed: false,
       bidState: 'waiting',

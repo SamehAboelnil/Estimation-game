@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Calendar } from 'lucide-react'
 import { PlayingCard } from './game/PlayingCard'
 import { PlayerAvatar } from './game/PlayerAvatar'
 import type { ScoreEffect } from './game/ScoreTicker'
 import { ChatPanel } from './ChatPanel'
+import { SeatCanvas, SeatPicture, useAvatars3d } from './Avatar3dLazy'
+import { ImageWithFallback } from './game/figma/ImageWithFallback'
 import { PhraseBubble } from './PhraseBubble'
 import { serverCardToCardData, serverHandToSorted } from '../lib/cardSort'
 import { cardKey } from '../lib/legal'
@@ -15,6 +17,7 @@ import { playersFromView, playersFromRoom, type SeatPlayer } from '../lib/tableH
 import { turnSeat } from '../lib/viewSelectors'
 import { useTableStore } from '../store/tableStore'
 import { useAuthStore } from '../store/authStore'
+import { useSettingsStore } from '../store/settingsStore'
 import type { RoomStateMsg } from '../types/generated/RoomStateMsg'
 
 // Absolute slot classes of the three opponents, indexed by position relative to the viewer
@@ -109,9 +112,17 @@ export function TableShell({ testId, children, overlay, panel, showHand = true, 
   const acting = view ? turnSeat(view) : null
   const hand = useMemo(() => serverHandToSorted(view?.hand ?? []), [view])
   const turnMs = (room?.turn_seconds ?? 10) * 1000
-  const rootRef = useRef<HTMLDivElement>(null)
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  // The root element is also state: the shared 3D canvas needs it as its event source once it exists.
+  const [rootEl, setRootEl] = useState<HTMLDivElement | null>(null)
+  const setRoot = useCallback((el: HTMLDivElement | null) => {
+    rootRef.current = el
+    setRootEl(el)
+  }, [])
   const size = useElementSize(rootRef)
-  const m = cardMetrics({ widthPx: size.width, heightPx: size.height }, 'normal')
+  const cardSize = useSettingsStore((s) => s.cardSize)
+  const avatars3d = useAvatars3d()
+  const m = cardMetrics({ widthPx: size.width, heightPx: size.height }, cardSize)
 
   const hasHand = showHand && view !== null
   const liftPx = Math.round(LIFT_SHARE * m.ch)
@@ -144,6 +155,9 @@ export function TableShell({ testId, children, overlay, panel, showHand = true, 
           showSeconds={isActing && p.seat === mySeat}
           compact={p.seat === mySeat && hasHand}
           scoreEffect={scoreEffects?.get(p.seat)}
+          visual={avatars3d && p.avatar !== null && p.hasJoined ? (
+            <SeatPicture seat={p.seat} choice={p.avatar} tricks={view ? p.tricks : undefined} made={scoreEffects?.get(p.seat)?.made} fallback={<ImageWithFallback src={p.avatarUrl} alt={p.name} className="w-full h-full object-cover" />} />
+          ) : undefined}
         />
         </div>
       </div>
@@ -152,8 +166,9 @@ export function TableShell({ testId, children, overlay, panel, showHand = true, 
   const me = players.find((p) => p.seat === mySeat)
 
   return (
-    <div ref={rootRef} data-testid={testId} data-table-root className="w-full h-full relative overflow-hidden select-none flex flex-col" style={{ background: 'radial-gradient(ellipse at center, #2d5a27 0%, #1a3a15 50%, #0f1f0d 100%)' }}>
+    <div ref={setRoot} data-testid={testId} data-table-root className="w-full h-full relative overflow-hidden select-none flex flex-col" style={{ background: 'radial-gradient(ellipse at center, #2d5a27 0%, #1a3a15 50%, #0f1f0d 100%)' }}>
       <div className="absolute inset-0 opacity-15" style={{ backgroundImage: 'repeating-conic-gradient(#1a3a15 0% 25%, transparent 0% 50%)', backgroundSize: '4px 4px' }} />
+      {avatars3d && players.some((p) => p.avatar !== null && p.hasJoined) && <SeatCanvas eventSource={rootEl} />}
 
       {/* Top bar: a row above the felt; in landscape it floats over the felt (D68). */}
       <div data-testid="table-topbar" className="relative z-10 shrink-0 flex items-center justify-center gap-4 pt-2 md:pt-3 land:absolute land:inset-x-0 land:top-0 land:justify-start land:pl-3 land:pt-1.5 land:pointer-events-none">

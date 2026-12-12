@@ -5,3 +5,8 @@ import '@testing-library/jest-dom'
 if (typeof window !== 'undefined') {
   window.HTMLElement.prototype.scrollIntoView = () => {}
 }
+
+// JSDOM has no canvas: 3D avatars stay off, so unit tests never load the three.js chunk.
+if (typeof window !== 'undefined') {
+  Object.defineProperty(window.HTMLCanvasElement.prototype, 'getContext', { value: () => null, configurable: true })
+}

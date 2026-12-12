@@ -44,8 +44,10 @@ interface TableShellProps {
   testId: string
   /** Panel drawn in the middle of the table; a function receives the card metrics (so the trick can be sized to the free felt). */
   children?: ReactNode | ((m: CardMetrics) => ReactNode)
-  /** Overlays that cover the top 65% of the root (modals). */
+  /** Overlays that cover the top 65% of the root (the game-end sheet, in-table sheets). Phase panels use panel instead. */
   overlay?: ReactNode
+  /** A phase panel (dash, auction, confirm, estimation): docks to the bottom of the felt and never covers the hand (D68). */
+  panel?: ReactNode
   /** Draw the viewer's hand (needs a view). */
   showHand?: boolean
   /** Round label override (lobby shows Round 1). */
@@ -79,7 +81,7 @@ interface TableShellProps {
  * (rotated so the viewer is at the bottom), the viewer's hand, chat. Reads tableStore;
  * decides nothing about the game.
  */
-export function TableShell({ testId, children, overlay, showHand = true, roundLabel, playable, onCardClick, lastTrick, extras, chat = true, popup = false, shakeCard = null, roomOverride = null, decidingSeat = null, handNote = true, instruction }: TableShellProps) {
+export function TableShell({ testId, children, overlay, panel, showHand = true, roundLabel, playable, onCardClick, lastTrick, extras, chat = true, popup = false, shakeCard = null, roomOverride = null, decidingSeat = null, handNote = true, instruction }: TableShellProps) {
   const view = useTableStore((s) => s.view)
   const storeRoom = useTableStore((s) => s.room)
   const room = storeRoom ?? roomOverride
@@ -178,6 +180,12 @@ export function TableShell({ testId, children, overlay, showHand = true, roundLa
         <div data-testid="table-center" className={`absolute inset-0 ${TABLE_LAYER.center} flex items-center justify-center ${popup === 'low' ? 'max-sm:items-start max-sm:pt-[calc((var(--app-h)-160px)*0.45)] sm:pt-14' : popup ? 'max-sm:items-start max-sm:pt-[92px] sm:pt-14' : ''} pointer-events-none [&>*]:pointer-events-auto`}>
           {typeof children === 'function' ? children(m) : children}
         </div>
+
+        {panel !== undefined && panel !== null && panel !== false && (
+          <div data-testid="table-panel" className={`absolute inset-x-0 bottom-0 ${TABLE_LAYER.center} flex justify-center px-2 pb-1 pointer-events-none [&>*]:pointer-events-auto`} style={{ maxHeight: 'calc(100% - 8px)' }}>
+            <div className="w-full max-w-[440px] max-h-full overflow-y-auto rounded-2xl">{panel}</div>
+          </div>
+        )}
       </div>
 
       {/* Band: one instruction line and the viewer's seat strip (side by side in landscape), then the hand. */}

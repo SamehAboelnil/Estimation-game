@@ -235,7 +235,7 @@ export function GameRouter() {
       const call = view?.high_call ?? null
       return withChrome(
         <BiddingTable
-          overlay={mine && call !== null ? (
+          panel={mine && call !== null ? (
             <WinnerConfirmModal key={view?.round} call={call} confirm={choices.confirm} raises={choices.raises} deadlineAt={deadlineAt} onAct={act} />
           ) : undefined}
         />,
@@ -248,7 +248,7 @@ export function GameRouter() {
       const callerNum = view !== null && view.caller !== null ? (view.high_call?.num ?? view.seats[view.caller]?.estimate ?? null) : null
       return withChrome(
         <BiddingTable
-          overlay={mine ? (
+          panel={mine ? (
             <EstimationModal key={view?.round} trump={view?.trump ?? view?.preset_trump ?? null} callerNum={callerNum} options={est.options} superCalls={est.superCalls} deadlineAt={deadlineAt} onAct={act} />
           ) : undefined}
         />,

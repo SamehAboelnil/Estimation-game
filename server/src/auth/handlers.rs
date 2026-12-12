@@ -373,6 +373,7 @@ pub async fn login(
         return Err(AppError::Unauthorized);
     };
 
+    crate::auth::gate(&state.pool, user.id).await?;
     let tokens = issue_tokens(&state, user.id).await?;
     let payload = build_user_payload(&state.pool, user.id).await?;
     Ok(Json(json!({ "data": { "tokens": tokens, "user": payload }, "error": null })))
@@ -418,6 +419,13 @@ pub async fn refresh(
         .is_none() {
         delete_refresh_token(&state.redis, &body.refresh_token).await?;
         return Err(AppError::Unauthorized);
+    }
+
+    if let Err(e) = crate::auth::gate(&state.pool, user_id).await {
+        if matches!(e, AppError::Forbidden(_)) {
+            delete_refresh_token(&state.redis, &body.refresh_token).await?;
+        }
+        return Err(e);
     }
 
     let access_token = crate::auth::jwt::issue(
@@ -637,6 +645,7 @@ pub async fn oauth(
         uid
     };
 
+    crate::auth::gate(&state.pool, user_id).await?;
     let tokens = issue_tokens(&state, user_id).await?;
     let user = build_user_payload(&state.pool, user_id).await?;
     Ok(Json(json!({ "data": { "tokens": tokens, "user": user }, "error": null })))

@@ -127,6 +127,8 @@ pub struct TestApp {
     pub db: PgPool,
     /// Pre-built HTTP client for REST calls.
     pub http: Client,
+    /// The server's state, for tests that call server functions directly (e.g. `auth::end_sessions`).
+    pub state: AppState,
 }
 
 impl TestApp {
@@ -208,8 +210,9 @@ impl TestApp {
             metrics,
         };
 
+        let served = state.clone();
         tokio::spawn(async move {
-            axum::serve(listener, create_app(state).into_make_service_with_connect_info::<std::net::SocketAddr>())
+            axum::serve(listener, create_app(served).into_make_service_with_connect_info::<std::net::SocketAddr>())
                 .await
                 .unwrap();
         });
@@ -222,6 +225,7 @@ impl TestApp {
             ws_address: format!("ws://127.0.0.1:{port}"),
             db,
             http: Client::new(),
+            state,
         }
     }
 }

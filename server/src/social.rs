@@ -52,6 +52,13 @@ impl Social {
         self.inner.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// Drops `user`'s presence and every invite to or from them (suspension, deletion).
+    pub fn forget(&self, user: Uuid) {
+        let mut g = self.lock();
+        g.present.remove(&user);
+        g.invites.retain(|(_, to), i| *to != user && i.from != user);
+    }
+
     /// Marks `user` present. One entry per account, so any number of tabs works.
     pub fn pulse(&self, user: Uuid, now: Instant) {
         let mut g = self.lock();
@@ -158,6 +165,19 @@ mod tests {
 
     fn id() -> Uuid {
         Uuid::new_v4()
+    }
+
+    #[test]
+    fn forget_drops_presence_and_invites_both_ways() {
+        let s = Social::default();
+        let (a, b, room, t0) = (id(), id(), id(), Instant::now());
+        s.pulse(a, t0);
+        s.pulse(b, t0);
+        s.invite(room, b, a, t0);
+        s.invite(id(), a, b, t0);
+        s.forget(a);
+        assert!(!s.is_present(a, t0) && s.is_present(b, t0));
+        assert!(s.open_invites(b, t0).is_empty() && s.open_invites(a, t0).is_empty());
     }
 
     #[test]

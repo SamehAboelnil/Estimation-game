@@ -10,7 +10,7 @@ use axum::{
 use futures_util::{sink::SinkExt, stream::StreamExt};
 use serde::Deserialize;
 use std::sync::{
-    atomic::{AtomicBool, AtomicU64, Ordering},
+    atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering},
     Arc,
 };
 use tokio::sync::{mpsc, oneshot};
@@ -28,6 +28,9 @@ static NEXT_CONN_ID: AtomicU64 = AtomicU64::new(1);
 /// Close code sent to a connection replaced by a newer one of the same user (e.g. a second tab).
 /// The client treats it as terminal and does not reconnect, so two tabs never ping-pong.
 pub const CLOSE_REPLACED: u16 = 4001;
+
+/// Close code sent to a connection whose account was suspended or deleted. Final: the client does not reconnect.
+pub const CLOSE_SUSPENDED: u16 = 4003;
 
 
 /// Query string of `GET /ws`.
@@ -48,6 +51,9 @@ pub async fn jwt_auth_middleware(
 ) -> axum::response::Response {
     match jwt::verify(&params.token, &state.cfg.jwt_secret) {
         Ok(claims) => {
+            if let Err(e) = crate::auth::gate(&state.pool, claims.sub).await {
+                return e.into_response();
+            }
             req.extensions_mut().insert(claims.sub);
             next.run(req).await
         }
@@ -110,11 +116,17 @@ async fn handle_socket(
     let (tx, mut rx) = mpsc::unbounded_channel::<ServerMsg>();
     let conn_id = NEXT_CONN_ID.fetch_add(1, Ordering::Relaxed);
     let (reply, reply_rx) = oneshot::channel();
-    let replaced = Arc::new(AtomicBool::new(false));
+    let replaced = Arc::new(AtomicU16::new(0));
     let cmd = RoomCmd::Connect { user_id, conn: Conn { id: conn_id, tx: tx.clone(), replaced: replaced.clone() }, reply };
     let seated = handle.tx.send(cmd).await.is_ok() && matches!(reply_rx.await, Ok(Ok(_)));
     if !seated {
         return reject(socket, "NOT_IN_ROOM", "you do not hold a seat in this room").await;
+    }
+    // A suspend may have committed between the upgrade check and the seat: ask again now that the
+    // connection is attached, and have the room end it if so (closes the race with `end_sessions`).
+    if crate::auth::gate(&state.pool, user_id).await.is_err() {
+        let _ = handle.tx.send(RoomCmd::Kick { user_id }).await;
+        return reject(socket, "ACCOUNT_SUSPENDED", "This account is suspended.").await;
     }
 
     let _ws_count = crate::metrics::WsGuard::open();
@@ -162,8 +174,10 @@ async fn handle_socket(
                 }
             }
         }
-        if room_ended && replaced.load(Ordering::SeqCst) {
-            let frame = CloseFrame { code: CLOSE_REPLACED, reason: "replaced by a newer connection".into() };
+        let code = replaced.load(Ordering::SeqCst);
+        if room_ended && code != 0 {
+            let reason = if code == CLOSE_SUSPENDED { "account suspended" } else { "replaced by a newer connection" };
+            let frame = CloseFrame { code, reason: reason.into() };
             let _ = ws_tx.send(Message::Close(Some(frame))).await;
         }
         let _ = ws_tx.close().await;

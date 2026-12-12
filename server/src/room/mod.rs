@@ -51,8 +51,9 @@ pub struct Conn {
     pub id: u64,
     /// Outgoing message channel.
     pub tx: mpsc::UnboundedSender<ServerMsg>,
-    /// Set by the actor when a newer connection of the same user replaced this one.
-    pub replaced: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// Close code set by the actor when it ends this connection on purpose (0 = not ended): 4001 when a
+    /// newer connection of the same user replaced it, 4003 when the account was suspended.
+    pub replaced: std::sync::Arc<std::sync::atomic::AtomicU16>,
 }
 
 /// Commands accepted by the actor.
@@ -94,6 +95,12 @@ pub enum RoomCmd {
         /// Which connection closed.
         conn_id: u64,
     },
+    /// The account was suspended (or deleted): waiting or starting = leave; in a started game the
+    /// connection is dropped with close code 4003 and the seat goes Away (D13), never `leave`.
+    Kick {
+        /// The user.
+        user_id: Uuid,
+    },
     /// A parsed client message.
     Client {
         /// The sender.
@@ -116,6 +123,8 @@ pub struct Inspect {
     pub game: Option<game_core::Game>,
     /// Controller per seat: "Human", "Away" or "Bot".
     pub controllers: [&'static str; 4],
+    /// Seats whose human left a started game early (D27).
+    pub left_early: [bool; 4],
 }
 
 /// Why a join, leave or connect failed.

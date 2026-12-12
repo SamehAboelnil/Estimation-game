@@ -275,6 +275,7 @@ impl Actor {
                 let _ = reply.send(self.connect(user_id, conn));
             }
             RoomCmd::Disconnect { user_id, conn_id } => self.disconnect(user_id, conn_id),
+            RoomCmd::Kick { user_id } => self.kick(user_id),
             RoomCmd::Client { user_id, msg } => self.client(user_id, msg),
             #[cfg(test)]
             RoomCmd::Inspect { reply } => {
@@ -286,6 +287,7 @@ impl Actor {
                         self.controllers[2].name(),
                         self.controllers[3].name(),
                     ],
+                    left_early: self.left_early,
                 });
             }
         }
@@ -407,7 +409,7 @@ impl Actor {
         }
         // Replaces (and thereby closes) any earlier connection of this user.
         if let Some(old) = self.conns.insert(user_id, conn) {
-            old.replaced.store(true, std::sync::atomic::Ordering::SeqCst);
+            old.replaced.store(crate::ws::handler::CLOSE_REPLACED, std::sync::atomic::Ordering::SeqCst);
         }
         if self.status == RoomStatus::InProgress {
             self.controllers[i] = Controller::Human;
@@ -419,6 +421,23 @@ impl Actor {
             }
         }
         seat(i)
+    }
+
+    /// Ends a suspended or deleted account's part in this room. Waiting or starting: the seat is freed
+    /// (`leave`). Started: the connection closes with 4003 and the seat goes Away (D13); it is not a
+    /// leave, so `left_early` stays false. Not seated here: nothing.
+    fn kick(&mut self, user_id: Uuid) {
+        let Some(i) = self.seat_of(user_id) else { return };
+        if let Some(c) = self.conns.get(&user_id) {
+            c.replaced.store(crate::ws::handler::CLOSE_SUSPENDED, std::sync::atomic::Ordering::SeqCst);
+        }
+        if self.status != RoomStatus::InProgress {
+            let _ = self.leave(user_id);
+            return;
+        }
+        self.conns.remove(&user_id);
+        self.controllers[i] = Controller::Away { since: Instant::now() };
+        self.announce();
     }
 
     fn disconnect(&mut self, user_id: Uuid, conn_id: u64) {
@@ -2026,6 +2045,69 @@ mod tests {
         let until = Instant::now() + Duration::from_secs(30);
         let moved = drive(&mut t, &[0, 2, 3], 0, until, |_, v| !v.events.is_empty()).await;
         assert!(moved);
+    }
+
+    async fn kick(f: &Fixture, u: &SeatUser) {
+        f.handle.tx.send(RoomCmd::Kick { user_id: u.user_id }).await.expect("send");
+        settle().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn kick_in_waiting_frees_the_seat_and_closes_with_4003() {
+        let (a, b) = (user("a"), user("b"));
+        let f = room(&a, timings()).await;
+        join(&f, &b).await.expect("join");
+        let (_, mut rx) = connect(&f, &b, 1).await;
+        kick(&f, &b).await;
+        assert_eq!(f.handle.summary.borrow().player_count, 1);
+        drain(&mut rx);
+        assert!(matches!(rx.try_recv(), Err(mpsc::error::TryRecvError::Disconnected)));
+        // Not seated: nothing happens.
+        kick(&f, &b).await;
+        assert_eq!(f.handle.summary.borrow().player_count, 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn kick_sets_the_4003_close_code_on_the_connection() {
+        let (a, b) = (user("a"), user("b"));
+        let f = room(&a, timings()).await;
+        join(&f, &b).await.expect("join");
+        let (ctx, _crx) = mpsc::unbounded_channel();
+        let conn = Conn { id: 1, tx: ctx, replaced: Default::default() };
+        let code = conn.replaced.clone();
+        let (tx, rx) = oneshot::channel();
+        f.handle.tx.send(RoomCmd::Connect { user_id: b.user_id, conn, reply: tx }).await.expect("send");
+        rx.await.expect("reply").expect("seat");
+        kick(&f, &b).await;
+        assert_eq!(code.load(std::sync::atomic::Ordering::SeqCst), 4003);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn kick_during_starting_returns_to_waiting() {
+        let users: Vec<SeatUser> = (0..4).map(|i| user(&format!("u{i}"))).collect();
+        let f = room(&users[0], timings()).await;
+        let (_, mut rx0) = connect(&f, &users[0], 1).await;
+        for u in &users[1..] {
+            join(&f, u).await.expect("join");
+        }
+        settle().await;
+        assert_eq!(last_room_state(&drain(&mut rx0)).expect("rs").status, RoomStatus::Starting);
+        kick(&f, &users[2]).await;
+        let msgs = drain(&mut rx0);
+        let rs = last_room_state(&msgs).expect("rs");
+        assert_eq!((rs.status, rs.seats[2].clone()), (RoomStatus::Waiting, SeatOccupant::Empty));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn kick_in_a_started_game_goes_away_then_bot_without_a_leave() {
+        let mut t = table().await;
+        at(t.t0, 1000).await;
+        let u = t.users[1].clone();
+        kick(&t.f, &u).await;
+        assert_eq!(controllers(&t.f).await[1], "Away");
+        tokio::time::sleep(Duration::from_secs(61)).await;
+        assert_eq!(controllers(&t.f).await[1], "Bot");
+        assert_eq!(inspect(&t.f).await.left_early, [false; 4]);
     }
 
     #[tokio::test(start_paused = true)]

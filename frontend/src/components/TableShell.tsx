@@ -72,6 +72,8 @@ interface TableShellProps {
   roomOverride?: RoomStateMsg | null
   /** The "cards dealt when the game starts" line under an empty hand. Off once the game has been played. */
   handNote?: boolean
+  /** Seats that were just taken (waiting room): they pop in with a green ring. */
+  arrived?: ReadonlySet<number>
   /** Seat whose Dash Call turn it is: shows a small "deciding" cue on it (#45). */
   decidingSeat?: number | null
 }
@@ -81,7 +83,7 @@ interface TableShellProps {
  * (rotated so the viewer is at the bottom), the viewer's hand, chat. Reads tableStore;
  * decides nothing about the game.
  */
-export function TableShell({ testId, children, overlay, panel, showHand = true, roundLabel, playable, onCardClick, lastTrick, extras, chat = true, popup = false, shakeCard = null, roomOverride = null, decidingSeat = null, handNote = true, instruction }: TableShellProps) {
+export function TableShell({ testId, children, overlay, panel, showHand = true, roundLabel, playable, onCardClick, lastTrick, extras, chat = true, popup = false, shakeCard = null, roomOverride = null, decidingSeat = null, handNote = true, instruction, arrived }: TableShellProps) {
   const view = useTableStore((s) => s.view)
   const storeRoom = useTableStore((s) => s.room)
   const room = storeRoom ?? roomOverride
@@ -115,9 +117,11 @@ export function TableShell({ testId, children, overlay, panel, showHand = true, 
     return (
       <div key={p.seat} data-testid={`seat-${p.seat}`} className={`${className} ${TABLE_LAYER.seats}`}>
         <PhraseBubble seat={p.seat} />
+        {arrived?.has(p.seat) && <span data-testid={`seat-arrived-${p.seat}`} aria-hidden className="seat-ring pointer-events-none absolute -inset-1 rounded-2xl" />}
         {decidingSeat === p.seat && (
           <div data-testid="deciding-cue" className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 z-40 px-2 py-0.5 rounded-full whitespace-nowrap text-xs" style={{ background: 'rgba(234,179,8,0.9)', color: '#000' }}>deciding…</div>
         )}
+        <div className={arrived?.has(p.seat) ? 'seat-pop' : undefined}>
         <PlayerAvatar
           avatarUrl={p.avatarUrl}
           name={p.name || '---'}
@@ -137,6 +141,7 @@ export function TableShell({ testId, children, overlay, panel, showHand = true, 
           showSeconds={isActing && p.seat === mySeat}
           compact={p.seat === mySeat && hasHand}
         />
+        </div>
       </div>
     )
   }

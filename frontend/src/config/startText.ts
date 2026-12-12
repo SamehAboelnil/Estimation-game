@@ -9,6 +9,12 @@ export const START_TEXT = {
   botsJoin: (clock: string) => `Bots join in ${clock}`,
   /** "Waiting for friends (2 of 4)". */
   waitingForFriends: (humans: number) => `Waiting for friends (${humans} of 4)`,
+  /** Headline of the waiting room: how many seats are still open. */
+  waitingFor: (n: number) => (n === 1 ? 'Waiting for 1 more player' : `Waiting for ${n} more players`),
+  /** Headline once every seat is taken and the game is about to start. */
+  tableFull: 'All seats are taken',
+  /** Toast when someone takes a seat. */
+  satDown: (name: string) => `${name} sat down`,
   connecting: 'Connecting…',
   errors: {
     NOT_HOST: 'Only the host can start.',

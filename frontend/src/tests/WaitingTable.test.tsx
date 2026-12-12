@@ -59,6 +59,39 @@ describe('WaitingTable', () => {
     expect(screen.queryByTestId('start-now')).toBeNull()
   })
 
+  it('the headline counts the open seats', () => {
+    setRoom()
+    const { unmount } = show()
+    expect(screen.getByTestId('waiting-headline').textContent).toBe('Waiting for 3 more players')
+    unmount()
+    setRoom({ seats: [human('u0'), human('u1'), 'Bot', 'Empty'] })
+    show()
+    expect(screen.getByTestId('waiting-headline').textContent).toBe('Waiting for 1 more player')
+  })
+
+  it('a seat that fills pops with a green ring and a "sat down" toast; the first snapshot does not', () => {
+    vi.useFakeTimers()
+    setRoom({ seats: [human('u0'), human('u1'), 'Empty', 'Empty'] })
+    show()
+    expect(screen.queryByTestId('seat-arrived-1')).toBeNull()
+    expect(screen.queryByTestId('seat-toast')).toBeNull()
+    act(() => { setRoom({ seats: [human('u0'), human('u1'), human('u2'), 'Empty'] }) })
+    expect(screen.getByTestId('seat-arrived-2')).toBeTruthy()
+    expect(screen.queryByTestId('seat-arrived-1')).toBeNull()
+    expect(screen.getByTestId('seat-toast').textContent).toBe('u2 sat down')
+    act(() => { vi.advanceTimersByTime(1300) })
+    expect(screen.queryByTestId('seat-arrived-2')).toBeNull()
+    act(() => { vi.advanceTimersByTime(1300) })
+    expect(screen.queryByTestId('seat-toast')).toBeNull()
+  })
+
+  it('a bot taking a seat pops it but says nothing', () => {
+    setRoom()
+    show()
+    act(() => { setRoom({ seats: [human('u0'), 'Bot', 'Empty', 'Empty'] }) })
+    expect(screen.getByTestId('seat-arrived-1')).toBeTruthy()
+    expect(screen.queryByTestId('seat-toast')).toBeNull()
+  })
   it('a private table with a code shows the code row and Invite; a club table (no code) shows no Invite', () => {
     setRoom({ private: true, invite_code: 'K7X-92M' })
     const { unmount } = show()

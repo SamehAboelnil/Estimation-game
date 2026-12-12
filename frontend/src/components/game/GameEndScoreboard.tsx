@@ -1,4 +1,7 @@
 import type { ReactNode } from 'react'
+import { UNWIRED_UI } from '../../config/features'
+import { UNWIRED_TEXT } from '../../config/unwiredText'
+import { RewardsTally, type Rewards } from './RewardsTally'
 import { Crown } from 'lucide-react'
 import { useReduceMotion } from '../../hooks/useReduceMotion'
 import { useTween } from '../../hooks/useTween'
@@ -13,6 +16,10 @@ interface GameEndScoreboardProps {
   onHome: () => void
   /** Offline only: start a fresh game (D30). */
   onPlayAgain?: () => void
+  /** Not wired yet (D74): shown only with the unwired-UI flag on and a handler. */
+  onRematch?: () => void
+  /** Not wired yet (D74): coins and XP earned, shown only with the flag on. */
+  rewards?: Rewards
   /** Online only (D38): revealed rounds that can be verified, in order. */
   verifiable?: { round: number; void: boolean }[]
   onVerify?: (round: number) => void
@@ -82,7 +89,7 @@ function WinnerStage({ rows, avatars }: { rows: FinalRow[]; avatars?: string[] }
   )
 }
 /** Final standings from the server's FinalResult; tied seats share a rank (D8: ordering only). */
-export function GameEndScoreboard({ result, names, mySeat, onHome, onPlayAgain, verifiable, onVerify, renderAction, avatars }: GameEndScoreboardProps) {
+export function GameEndScoreboard({ result, names, mySeat, onHome, onPlayAgain, onRematch, rewards, verifiable, onVerify, renderAction, avatars }: GameEndScoreboardProps) {
   const rows = finalRows(result, names, mySeat)
   const me = rows.find((r) => r.isMe)
   return (
@@ -133,7 +140,14 @@ export function GameEndScoreboard({ result, names, mySeat, onHome, onPlayAgain, 
             </div>
           </div>
         )}
+        <RewardsTally rewards={rewards} />
         <div className="px-5 pb-5 flex flex-col gap-2">
+          {UNWIRED_UI && onRematch && (
+            <button data-testid="game-end-rematch" onClick={onRematch} className="w-full py-3 rounded-xl min-h-11"
+              style={{ background: 'linear-gradient(135deg, #22c55e, #16a34a)', color: '#fff', fontSize: 14, fontFamily: 'var(--font-display)', border: 'none', cursor: 'pointer' }}>
+              {UNWIRED_TEXT.rematch}
+            </button>
+          )}
           {onPlayAgain && (
             <button data-testid="game-end-play-again" onClick={onPlayAgain} className="w-full py-3 rounded-xl"
               style={{ background: 'linear-gradient(135deg, #22c55e, #16a34a)', color: '#fff', fontSize: 14, fontFamily: 'var(--font-display)', border: 'none', cursor: 'pointer' }}>

@@ -9,6 +9,10 @@ import { ImageWithFallback } from './game/figma/ImageWithFallback'
 import { ScoreSheet } from './game/ScoreSheet'
 import { LastTrickSheet } from './game/LastTrickSheet'
 import { SHEET_TEXT } from '../config/sheetText'
+import { EmoteBar } from './game/EmoteBar'
+import { UNWIRED_UI } from '../config/features'
+import { SeatConnectionBanner } from './game/SeatConnectionBanner'
+import { useSeatConnection } from '../hooks/useSeatConnection'
 import { PhraseBubble } from './PhraseBubble'
 import { serverCardToCardData, serverHandToSorted } from '../lib/cardSort'
 import { cardKey } from '../lib/legal'
@@ -174,6 +178,10 @@ export function TableShell({ testId, children, overlay, panel, showHand = true, 
   useEffect(() => { if (myTurn) setSheet(null) }, [myTurn, view])
   const counter = view ? trickCounter(view) : null
   const names = players.map((p) => p.name)
+  const connection = useSeatConnection(
+    players.map((p) => ({ seat: p.seat, name: p.name, away: p.away, isPerson: room !== null && typeof room.seats[p.seat] === 'object' })),
+    mySeat,
+  )
 
   return (
     <div ref={setRoot} data-testid={testId} data-table-root className="w-full h-full relative overflow-hidden select-none flex flex-col" style={{ background: 'radial-gradient(ellipse at center, #2d5a27 0%, #1a3a15 50%, #0f1f0d 100%)' }}>
@@ -224,6 +232,12 @@ export function TableShell({ testId, children, overlay, panel, showHand = true, 
           {typeof children === 'function' ? children(m) : children}
         </div>
 
+        {UNWIRED_UI && view !== null && (
+          <div data-testid="emote-slot" className="absolute bottom-1 right-2 ">
+            <EmoteBar />
+          </div>
+        )}
+
         {panel !== undefined && panel !== null && panel !== false && (
           <div data-testid="table-panel" className={`absolute inset-x-0 bottom-0 ${TABLE_LAYER.center} flex justify-center px-2 pb-1 pointer-events-none [&>*]:pointer-events-auto`} style={{ maxHeight: 'calc(100% - 8px)' }}>
             <div className="w-full max-w-[440px] max-h-full overflow-y-auto rounded-2xl">{panel}</div>
@@ -268,6 +282,7 @@ export function TableShell({ testId, children, overlay, panel, showHand = true, 
         )}
       </div>
       {extras}
+      <SeatConnectionBanner change={connection} />
       <div data-testid="table-overlay" className={`absolute inset-0 ${TABLE_LAYER.overlay} pointer-events-none [&>*]:pointer-events-auto`}>
         {overlay}
         {view !== null && sheet === 'scores' && <ScoreSheet view={view} names={names} onClose={() => setSheet(null)} />}

@@ -30,7 +30,7 @@ export function CountdownOverlay({ count, visible }: CountdownOverlayProps) {
           exit={{ scale: 2, opacity: 0 }}
           transition={{ duration: 0.4, ease: "easeOut" }}
           style={{
-            fontFamily: "'Cinzel', serif",
+            fontFamily: 'var(--font-display)',
             fontSize: count === 0 ? 72 : 96,
             color,
             textShadow: `0 0 40px ${color}66`,

@@ -31,11 +31,11 @@ function Mark({ ok }: { ok: boolean | null }) {
 function Copyable({ label, value, testId }: { label: string; value: string; testId: string }) {
   return (
     <div className="mt-2">
-      <div style={{ color: '#a1a1aa', fontSize: 11 }}>{label}</div>
+      <div style={{ color: '#a1a1aa', fontSize: 12 }}>{label}</div>
       <div className="flex items-center gap-2">
-        <code data-testid={testId} className="flex-1 break-all" style={{ fontSize: 11, color: '#e4e4e7' }}>{value}</code>
+        <code data-testid={testId} className="flex-1 break-all" style={{ fontSize: 12, color: '#e4e4e7' }}>{value}</code>
         <button type="button" onClick={() => { void navigator.clipboard?.writeText(value) }} className="px-2 py-1 rounded"
-          style={{ background: '#2a2a2a', border: '1px solid #444', color: '#e4e4e7', fontSize: 11 }}>
+          style={{ background: '#2a2a2a', border: '1px solid #444', color: '#e4e4e7', fontSize: 12 }}>
           Copy
         </button>
       </div>

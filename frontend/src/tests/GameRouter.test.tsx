@@ -177,6 +177,26 @@ describe('GameRouter (switch on uiPhaseOf)', () => {
     expect(screen.getByTestId('bidding-table')).toBeTruthy()
   })
 
+  it('the hand stays on screen, outside the phase panel, during dash, auction, confirm and estimation', async () => {
+    const confirmView = makeView({ type: 'Confirm', payload: { leader: 0 } }, [{ type: 'Confirm' }], { high_call: { num: 5, trump: 'Spades' }, high_seat: 0 })
+    const cases: Array<[string, PlayerView, string]> = [
+      ['dash', makeView(ph('Dash'), [{ type: 'DashDecision', payload: { dash: false } }]), 'dash-no'],
+      ['auction', makeView(ph('Auction'), [{ type: 'Pass' }]), 'bid-pass'],
+      ['confirm', confirmView, 'confirm-bid'],
+      ['estimation', makeView(ph('Estimation'), [est(3)], { caller: 1, trump: 'Spades', high_call: { num: 5, trump: 'Spades' } }), 'est-num-3'],
+    ]
+    for (const [name, view, control] of cases) {
+      await seedTable(view, run())
+      const { unmount } = render(<GameRouter />)
+      const panel = screen.getByTestId('table-panel')
+      expect(within(panel).getByTestId(control), name).toBeTruthy()
+      const hand = screen.getByTestId('my-hand')
+      expect(hand.children.length, name).toBeGreaterThan(0)
+      expect(panel.contains(hand), name).toBe(false)
+      expect(hand.contains(panel), name).toBe(false)
+      unmount()
+    }
+  })
   it('estimation modal: options from legal_actions only; Super Call only when legal; With label on the caller number', async () => {
     const view = makeView(ph('Estimation'), [est(3), est(5), est(4, 'Hearts')], {
       caller: 1, trump: 'Spades', high_call: { num: 5, trump: 'Spades' },
@@ -215,6 +235,6 @@ describe('GameRouter (switch on uiPhaseOf)', () => {
     render(<GameRouter />)
     const { act } = await import('@testing-library/react')
     act(() => { useTableStore.getState().ingest({ type: 'Error', payload: { code: 'NotYourTurn', message: 'nope' } }) })
-    expect(screen.getByTestId('server-error').textContent).toContain('NotYourTurn')
+    expect(screen.getByTestId('server-error').textContent).toContain("It's not your turn yet.")
   })
 })

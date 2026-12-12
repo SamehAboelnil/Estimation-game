@@ -22,14 +22,14 @@ export function ForgotPasswordScreen({ onBack }: ForgotPasswordScreenProps) {
         style={{ background: "#1a1a1a", maxWidth: 400, boxShadow: "0 20px 60px rgba(0,0,0,0.7)" }}
       >
         <div className="pt-6 pb-2 px-6 text-center">
-          <h2 style={{ fontFamily: "'Cinzel', serif", color: "#fff", fontSize: 22, letterSpacing: 1 }}>Reset Password</h2>
+          <h2 style={{ fontFamily: 'var(--font-display)', color: "#fff", fontSize: 22, letterSpacing: 1 }}>Reset Password</h2>
           <p data-testid="reset-unavailable" style={{ color: "#a1a1aa", fontSize: 13, marginTop: 10 }}>{RESET_UNAVAILABLE_TEXT}</p>
         </div>
         <div className="px-6 pb-6 pt-4">
           <button
             onClick={onBack}
             className="w-full py-3 rounded-xl"
-            style={{ background: "linear-gradient(135deg, #22c55e, #16a34a)", color: "#fff", fontSize: 14, fontFamily: "'Cinzel', serif", border: "none", cursor: "pointer" }}
+            style={{ background: "linear-gradient(135deg, #22c55e, #16a34a)", color: "#fff", fontSize: 14, fontFamily: 'var(--font-display)', border: "none", cursor: "pointer" }}
           >
             BACK TO LOGIN
           </button>

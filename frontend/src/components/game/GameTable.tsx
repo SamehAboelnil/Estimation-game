@@ -74,14 +74,14 @@ export function GameTableScreen() {
       <div className="relative z-10 flex items-center justify-center gap-4 pt-2 md:pt-3">
         <div className="px-3 py-1 md:px-4 md:py-1.5 rounded-lg flex items-center gap-2" style={{ background: "rgba(26,26,26,0.7)", border: "1px solid #333" }}>
           <Calendar className="w-4 h-4 md:w-5 md:h-5" style={{ color: "#22c55e" }} />
-          <span className="text-xs sm:text-sm md:text-base" style={{ color: "#e4e4e7", fontFamily: "'Cinzel', serif" }}>Round {roundNumber}</span>
+          <span className="text-xs sm:text-sm md:text-base" style={{ color: "#e4e4e7", fontFamily: 'var(--font-display)' }}>Round {roundNumber}</span>
         </div>
       </div>
 
       {/* Last Trick */}
       <div className="absolute top-2 right-2 sm:right-4 z-10">
         <div className="rounded-lg md:rounded-xl p-1.5 sm:p-2 md:p-3" style={{ background: "rgba(26,26,26,0.8)", border: "1px solid #333" }}>
-          <p className="text-[8px] sm:text-[10px] md:text-xs" style={{ color: "#22c55e", textAlign: "center", letterSpacing: 2, fontFamily: "'Cinzel', serif" }}>LAST TRICK</p>
+          <p className="text-xs sm:text-xs md:text-xs" style={{ color: "#22c55e", textAlign: "center", letterSpacing: 2, fontFamily: 'var(--font-display)' }}>LAST TRICK</p>
           <div className="flex -space-x-1 sm:-space-x-2 mt-1">
             {lastTrick.length > 0
               ? lastTrick.map((card, i) => (<div key={card.id} style={{ zIndex: i }} className="relative"><PlayingCard card={card} small /></div>))
@@ -123,7 +123,7 @@ export function GameTableScreen() {
               <div className="flex items-center gap-0 opacity-20 text-5xl sm:text-6xl md:text-7xl lg:text-8xl">
                 <span>♠</span><span style={{ color: "#ef4444" }}>♥</span>
               </div>
-              <p className="text-xl sm:text-2xl md:text-3xl lg:text-4xl" style={{ color: "rgba(255,255,255,0.6)", fontFamily: "'Cinzel', serif", letterSpacing: 6 }}>WAITING...</p>
+              <p className="text-xl sm:text-2xl md:text-3xl lg:text-4xl" style={{ color: "rgba(255,255,255,0.6)", fontFamily: 'var(--font-display)', letterSpacing: 6 }}>WAITING...</p>
               <p className="text-xs sm:text-sm md:text-base" style={{ color: "rgba(255,255,255,0.3)" }}>For Other Players</p>
             </>
           )}
@@ -134,7 +134,7 @@ export function GameTableScreen() {
                 {Array.from({ length: 14 }, (_, n) => (
                   <button key={n} onClick={() => setBidValue(n)} disabled={n < 4}
                     className="w-8 h-8 sm:w-9 sm:h-9 md:w-11 md:h-11 lg:w-12 lg:h-12 rounded-md md:rounded-lg flex items-center justify-center transition-all"
-                    style={{ fontSize: "clamp(12px, 1.2vw, 18px)", fontFamily: "'Cinzel', serif", background: n < 4 ? "#1a1a1a" : bidValue === n ? "#fff" : "#333", color: n < 4 ? "#444" : bidValue === n ? "#000" : "#e4e4e7", border: bidValue === n ? "2px solid #fff" : "1px solid #444", cursor: n < 4 ? "not-allowed" : "pointer" }}>
+                    style={{ fontSize: "clamp(12px, 1.2vw, 18px)", fontFamily: 'var(--font-display)', background: n < 4 ? "#1a1a1a" : bidValue === n ? "#fff" : "#333", color: n < 4 ? "#444" : bidValue === n ? "#000" : "#e4e4e7", border: bidValue === n ? "2px solid #fff" : "1px solid #444", cursor: n < 4 ? "not-allowed" : "pointer" }}>
                     {n}
                   </button>
                 ))}
@@ -147,15 +147,15 @@ export function GameTableScreen() {
                 ))}
               </div>
               <div className="flex gap-2 sm:gap-3">
-                <button onClick={handlePass} className="flex-1 py-2 sm:py-2.5 md:py-3 rounded-lg" style={{ background: "#333", color: "#a1a1aa", fontSize: "clamp(14px, 1.3vw, 20px)", fontFamily: "'Cinzel', serif", border: "1px solid #444" }}>PASS</button>
-                <button onClick={handleCall} className="flex-1 py-2 sm:py-2.5 md:py-3 rounded-lg" style={{ background: "linear-gradient(135deg, #ef4444, #dc2626)", color: "#fff", fontSize: "clamp(14px, 1.3vw, 20px)", fontFamily: "'Cinzel', serif", border: "none" }}>CALL</button>
+                <button onClick={handlePass} className="flex-1 py-2 sm:py-2.5 md:py-3 rounded-lg" style={{ background: "#333", color: "#a1a1aa", fontSize: "clamp(14px, 1.3vw, 20px)", fontFamily: 'var(--font-display)', border: "1px solid #444" }}>PASS</button>
+                <button onClick={handleCall} className="flex-1 py-2 sm:py-2.5 md:py-3 rounded-lg" style={{ background: "linear-gradient(135deg, #ef4444, #dc2626)", color: "#fff", fontSize: "clamp(14px, 1.3vw, 20px)", fontFamily: 'var(--font-display)', border: "none" }}>CALL</button>
               </div>
             </div>
           )}
 
           {uiPhase === 'dash' && (
             <div className="rounded-xl p-5 sm:p-6 md:p-8 text-center" style={{ background: "rgba(26,26,26,0.95)", border: "1px solid #333", boxShadow: "0 20px 60px rgba(0,0,0,0.7)" }}>
-              <p className="text-lg sm:text-xl md:text-2xl lg:text-3xl mb-4" style={{ color: "#fff", fontFamily: "'Cinzel', serif" }}>Dash Call?</p>
+              <p className="text-lg sm:text-xl md:text-2xl lg:text-3xl mb-4" style={{ color: "#fff", fontFamily: 'var(--font-display)' }}>Dash Call?</p>
               <div className="flex gap-3 sm:gap-4 md:gap-5 justify-center">
                 <button onClick={handleDashYes} className="flex items-center gap-2 px-5 sm:px-6 md:px-8 py-2 sm:py-2.5 md:py-3 rounded-lg" style={{ background: "#222", color: "#e4e4e7", fontSize: "clamp(14px, 1.2vw, 20px)", border: "1px solid #333" }}>
                   <span className="w-5 h-5 sm:w-6 sm:h-6 md:w-7 md:h-7 rounded flex items-center justify-center text-xs sm:text-sm" style={{ background: "#22c55e" }}>✓</span> Yes

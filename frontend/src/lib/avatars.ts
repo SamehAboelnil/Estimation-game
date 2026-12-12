@@ -58,12 +58,18 @@ export function isAvatarChoice(v: unknown): v is AvatarChoice {
   )
 }
 
+/** The avatar choice of the person at a seat (a damaged or missing one falls back to the id-based default); null for bots and empty seats. */
+export function avatarChoiceFor(o: SeatOccupant | undefined): AvatarChoice | null {
+  if (o === undefined || typeof o !== 'object') return null
+  const sent: unknown = o.Human.avatar
+  return isAvatarChoice(sent) ? sent : defaultAvatarFor(o.Human.user_id)
+}
+
 /** Picture for one seat: people by their avatar (or the id-based default), bots by seat, empty seats neutral. */
 export function avatarUrlFor(o: SeatOccupant | undefined, seat: number): string {
   if (o === undefined || o === 'Empty') return DEFAULT_AVATAR_URL
   if (o === 'Bot') return botAvatarUrl(seat)
   if (o === 'SamehTheBot') return SAMEH_AVATAR_URL
-  // The server sends the avatar with the seat; a damaged one falls back to the id-based default.
-  const sent: unknown = o.Human.avatar
-  return avatarUrl(isAvatarChoice(sent) ? sent : defaultAvatarFor(o.Human.user_id))
+  const choice = avatarChoiceFor(o)
+  return choice === null ? DEFAULT_AVATAR_URL : avatarUrl(choice)
 }

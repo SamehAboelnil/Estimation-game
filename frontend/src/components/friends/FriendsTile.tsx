@@ -17,8 +17,8 @@ export function FriendsTile({ onOpen }: { onOpen: () => void }) {
     >
       <UserPlus className="w-7 h-7 shrink-0" style={{ color: '#38bdf8' }} />
       <div className="text-left">
-        <p style={{ fontSize: 17, fontFamily: "'Cinzel', serif" }}>{FRIENDS_TEXT.title}</p>
-        {waiting > 0 && <p data-testid="friends-tile-line" style={{ fontSize: 11, color: '#a1a1aa' }}>{FRIENDS_TEXT.tileSubtitle(waiting)}</p>}
+        <p style={{ fontSize: 17, fontFamily: 'var(--font-display)' }}>{FRIENDS_TEXT.title}</p>
+        {waiting > 0 && <p data-testid="friends-tile-line" style={{ fontSize: 12, color: '#a1a1aa' }}>{FRIENDS_TEXT.tileSubtitle(waiting)}</p>}
       </div>
       {waiting > 0 && (
         <span

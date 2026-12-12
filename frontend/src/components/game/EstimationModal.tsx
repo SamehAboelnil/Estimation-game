@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useDeadlineSeconds } from "../../hooks/useDeadline";
+import { PANEL_STYLE } from "./panelStyle";
 import type { Action } from "../../types/generated/Action";
 import type { Trump } from "../../types/generated/Trump";
 
@@ -34,23 +35,22 @@ export function EstimationModal({ trump, callerNum, options, superCalls, deadlin
   return (
     <div
       data-testid="estimation-modal"
-      className="absolute top-0 left-0 w-full flex items-center justify-center max-sm:items-start max-sm:pt-[92px]"
-      style={{ height: "65%", background: "rgba(0,0,0,0.65)", backdropFilter: "blur(2px)", zIndex: 50 }}
+      className="rounded-2xl flex flex-col overflow-hidden"
+      style={PANEL_STYLE}
     >
-      <div className="rounded-2xl flex flex-col overflow-hidden max-sm:!w-[calc(100%-168px)]" style={{ background: "#1a1a1a", maxWidth: 380, width: "92%", boxShadow: "0 20px 60px rgba(0,0,0,0.7)" }}>
-        <div className="pt-3 sm:pt-5 pb-1 px-3 sm:px-5 text-center">
-          <h2 style={{ fontFamily: "'Cinzel', serif", color: "#fff", fontSize: 21, letterSpacing: 1 }}>Your Estimation</h2>
+        <div className="pt-3 sm:pt-5 pb-1 px-3 sm:px-5 text-center land:pt-2 land:pb-0">
+          <h2 style={{ fontFamily: 'var(--font-display)', color: "#fff", fontSize: 21, letterSpacing: 1 }}>Your Estimation</h2>
         </div>
         {trump !== null && (
-          <div className="text-center pb-3">
+          <div className="text-center pb-3 land:pb-1">
             <span style={{ color: "#a1a1aa", fontSize: 13 }}>
               Trump: <span style={{ color: trump === "Hearts" || trump === "Diamonds" ? "#ef4444" : "#ffffff" }}>{SYMBOL[trump]}</span>
             </span>
           </div>
         )}
 
-        <div className="px-3 sm:px-4 pb-3 sm:pb-4">
-          <div className="grid grid-cols-5 sm:grid-cols-7 gap-[6px]">
+        <div className="px-3 sm:px-4 pb-3 sm:pb-4 land:pb-1.5">
+          <div className="grid grid-cols-7 gap-1.5">
             {Array.from({ length: maxNum + 1 }, (_, i) => {
               const action = byNum.get(i);
               const isSel = selected !== null && selected === action;
@@ -62,7 +62,7 @@ export function EstimationModal({ trump, callerNum, options, superCalls, deadlin
                   onClick={() => action && setSelected(action)}
                   className="rounded-lg transition-all duration-150 flex flex-col items-center justify-center"
                   style={{
-                    aspectRatio: "1", fontSize: 16, fontFamily: "'Cinzel', serif",
+                    aspectRatio: "1", minHeight: 44, fontSize: 16, fontFamily: 'var(--font-display)',
                     cursor: action ? "pointer" : "not-allowed",
                     background: isSel ? "#fff" : action ? "#333" : "#222",
                     color: isSel ? "#000" : action ? "#e4e4e7" : "#444",
@@ -71,7 +71,7 @@ export function EstimationModal({ trump, callerNum, options, superCalls, deadlin
                   }}
                 >
                   {i}
-                  {action !== undefined && isWith(action) && <span data-testid="with-label" style={{ fontSize: 8, letterSpacing: 1 }}>With</span>}
+                  {action !== undefined && isWith(action) && <span data-testid="with-label" style={{ fontSize: 12, letterSpacing: 1 }}>With</span>}
                 </button>
               );
             })}
@@ -89,7 +89,7 @@ export function EstimationModal({ trump, callerNum, options, superCalls, deadlin
                   data-testid={`super-${a.payload.num}-${t}`}
                   onClick={() => setSelected(a)}
                   className="px-3 py-1.5 rounded-lg"
-                  style={{ background: isSel ? "#fff" : "#2a2a2a", color: isSel ? "#000" : "#eab308", border: "1px solid #eab308", fontFamily: "'Cinzel', serif", fontSize: 12 }}
+                  style={{ background: isSel ? "#fff" : "#2a2a2a", color: isSel ? "#000" : "#eab308", border: "1px solid #eab308", fontFamily: 'var(--font-display)', fontSize: 12 }}
                 >
                   Super {a.payload.num} {t !== null ? SYMBOL[t] : ""}
                 </button>
@@ -98,24 +98,23 @@ export function EstimationModal({ trump, callerNum, options, superCalls, deadlin
           </div>
         )}
 
-        <div className="px-4 pb-3">
+        <div className="px-4 pb-3 land:pb-1.5">
           <button
             data-testid="est-confirm"
             disabled={selected === null}
             onClick={() => selected && onAct(selected)}
             className="w-full py-3 rounded-xl transition-all duration-200"
-            style={{ background: selected !== null ? "linear-gradient(135deg, #22c55e, #16a34a)" : "#2a2a2a", color: selected !== null ? "#fff" : "#555", fontSize: 15, fontFamily: "'Cinzel', serif", letterSpacing: 1.5, cursor: selected !== null ? "pointer" : "not-allowed", border: "none" }}
+            style={{ background: selected !== null ? "linear-gradient(135deg, #22c55e, #16a34a)" : "#2a2a2a", color: selected !== null ? "#fff" : "#555", fontSize: 15, fontFamily: 'var(--font-display)', letterSpacing: 1.5, cursor: selected !== null ? "pointer" : "not-allowed", border: "none" }}
           >
             CONFIRM
           </button>
         </div>
 
         {seconds !== null && (
-          <div className="px-4 pb-4 text-center">
-            <span data-testid="est-timer" style={{ color: urgent ? "#ef4444" : "#6b7280", fontFamily: "'Cinzel', serif", fontSize: 12 }}>{seconds}s</span>
+          <div className="px-4 pb-4 text-center land:pb-1.5">
+            <span data-testid="est-timer" style={{ color: urgent ? "#ef4444" : "#6b7280", fontFamily: 'var(--font-display)', fontSize: 12 }}>{seconds}s</span>
           </div>
         )}
-      </div>
     </div>
   );
 }

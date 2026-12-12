@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, within } from '@testing-library/react'
+import { render, screen, fireEvent, within, act } from '@testing-library/react'
 import { PlayingTable } from '../components/PlayingTable'
 import { useTableStore } from '../store/tableStore'
 import { makeRoom, makeView, seedTable } from './fixtures/views'
@@ -40,6 +40,33 @@ describe('PlayingTable', () => {
     expect(screen.queryByTestId('avoid-badge')).toBeNull()
     expect(sound).not.toHaveBeenCalled()
     expect(screen.getByTestId('hand-card-Spades-Ace').className).toContain('card-shake')
+  })
+
+  it('the instruction pill carries the turn line, swaps to the warning for 2.4s, and never shows the warning when any card is legal', async () => {
+    vi.useFakeTimers()
+    try {
+      const led = makeView(playing(0), [play(heartTwo)], { trump: 'Spades', current_trick: [{ seat: 3, card: { suit: 'Hearts', rank: 'Nine' } }] })
+      await seedTable(led, makeRoom('InProgress'))
+      render(<PlayingTable />)
+      const pill = () => screen.getByTestId('instruction-slot').querySelector('[data-testid="instruction-line"]')
+      expect(pill()?.getAttribute('data-tone')).toBe('turn')
+      expect(within(screen.getByTestId('instruction-slot')).getByTestId('your-turn')).toBeTruthy()
+      fireEvent.click(screen.getByTestId('hand-card-Spades-Ace').firstElementChild as HTMLElement)
+      expect(pill()?.getAttribute('data-tone')).toBe('warn')
+      act(() => { vi.advanceTimersByTime(2399) })
+      expect(screen.queryByTestId('follow-hint')).not.toBeNull()
+      act(() => { vi.advanceTimersByTime(2) })
+      expect(screen.queryByTestId('follow-hint')).toBeNull()
+      expect(pill()?.getAttribute('data-tone')).toBe('turn')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('no pill while another seat is to play', async () => {
+    await seedTable(makeView(playing(2), [], { trump: 'Hearts' }), makeRoom('InProgress'))
+    render(<PlayingTable />)
+    expect(screen.queryByTestId('instruction-line')).toBeNull()
   })
 
   it('cannot follow: the label says play any card', async () => {

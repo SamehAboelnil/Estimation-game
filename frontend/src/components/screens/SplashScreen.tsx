@@ -45,7 +45,7 @@ export default function SplashScreen({ onDone, durationMs = 2000 }: SplashScreen
       {/* Title */}
       <div style={{
         color: '#fff',
-        fontFamily: "'Cinzel', serif",
+        fontFamily: 'var(--font-display)',
         fontSize: 28, fontWeight: 700, letterSpacing: 4,
         lineHeight: 1.3, textAlign: 'center',
       }}>

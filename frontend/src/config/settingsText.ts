@@ -1,0 +1,21 @@
+/** Words of the device settings sheet (opened from Home, D42). */
+export const SETTINGS_TEXT = {
+  open: 'Settings',
+  title: 'Settings',
+  note: 'These settings stay on this device.',
+  close: 'Close',
+  sound: 'Sound',
+  vibration: 'Vibration',
+  vibrationOff: 'This device cannot vibrate.',
+  cardSize: 'Card size',
+  cardSizes: { normal: 'Normal', large: 'Large', xl: 'Extra large' },
+  leftHanded: 'Left-handed',
+  leftHandedNote: 'Moves the buttons to the left. Seats stay where they are.',
+  reduceMotion: 'Reduce motion',
+  avatars: 'Avatars',
+  avatarModes: { '3d': '3D', '2d': '2D' },
+  avatarsNote: '2D is lighter on older phones.',
+  reset: 'Reset to defaults',
+  on: 'On',
+  off: 'Off',
+} as const

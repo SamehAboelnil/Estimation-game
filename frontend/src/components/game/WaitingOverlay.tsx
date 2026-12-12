@@ -23,7 +23,7 @@ export default function WaitingOverlay({ visible }: WaitingOverlayProps) {
         ♠ ♥
       </div>
       <div style={{
-        fontFamily: "'Cinzel', serif",
+        fontFamily: 'var(--font-display)',
         fontSize: 32, fontWeight: 900, color: '#fff',
         textShadow: '0 2px 12px rgba(0,0,0,0.8)',
         letterSpacing: 3, marginBottom: 4,
@@ -31,7 +31,7 @@ export default function WaitingOverlay({ visible }: WaitingOverlayProps) {
         WAITING...
       </div>
       <div style={{
-        fontFamily: "'Cinzel', serif",
+        fontFamily: 'var(--font-display)',
         fontSize: 14, color: '#fff', fontWeight: 600,
         textShadow: '0 2px 8px rgba(0,0,0,0.8)',
         letterSpacing: 2,

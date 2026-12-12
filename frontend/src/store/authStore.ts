@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { apiBase } from '../config/server';
+import { errorText } from '../config/errorText';
 import type { AvatarChoice } from '../lib/avatarArt';
 
 const API = apiBase();
@@ -238,7 +239,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         body: JSON.stringify({ provider, id_token: idToken, nickname, avatar_url: avatarUrl }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(authCodeText(json.error?.code) ?? json.error?.message ?? 'OAuth login failed');
+      if (!res.ok) throw new Error(authCodeText(json.error?.code) ?? errorText(json.error?.code));
       get()._setTokens(json.data.tokens.access_token, json.data.tokens.refresh_token);
       set({ user: json.data.user, isLoading: false });
     } catch (e) {
@@ -451,7 +452,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
 
     const json = await res.json();
-    if (!res.ok) throw new Error(authCodeText(json.error?.code) ?? json.error?.message ?? `Request failed: ${res.status}`);
+    if (!res.ok) throw new Error(authCodeText(json.error?.code) ?? errorText(json.error?.code));
     return json as T;
   },
 }));

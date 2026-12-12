@@ -7,7 +7,7 @@ import { useTableStore } from "../store/tableStore";
  * Phrase button / picker anchor: the left edge, below the top-left corner (score widget) and the
  * left opponent's seat. The Offline Leave button in App.tsx sits right under it.
  */
-const CHAT_ANCHOR = "left-3 top-[58%]";
+const CHAT_ANCHOR = "left-3 top-[58%] land:top-auto land:bottom-[60px]";
 /**
  * The open picker takes the place of the button: on sm+ it opens downward from the button's spot (the
  * free left column under the left seat, clear of the hand); on a phone it is a wide, short strip in the
@@ -53,13 +53,13 @@ export function ChatPanel({
             <div className="px-3 pt-1 pb-1 flex items-center gap-3 text-xs">
               <div className="flex items-center gap-1.5 px-2 py-1 rounded" style={{ background: "#222" }}>
                 <Users className="w-3.5 h-3.5" style={{ color: "#a1a1aa" }} />
-                <span style={{ color: "#e4e4e7", fontSize: 11 }}>{playerCount}</span>
+                <span style={{ color: "#e4e4e7", fontSize: 12 }}>{playerCount}</span>
               </div>
               <div className="flex items-center gap-1.5 px-2 py-1 rounded" style={{ background: "#222" }}>
                 <Eye className="w-3.5 h-3.5" style={{ color: "#a1a1aa" }} />
-                <span style={{ color: "#e4e4e7", fontSize: 11 }}>{viewerCount}</span>
+                <span style={{ color: "#e4e4e7", fontSize: 12 }}>{viewerCount}</span>
               </div>
-              <span className="ml-auto" style={{ color: "#e4e4e7", fontSize: 11, fontFamily: "monospace" }}>{elapsedTime}</span>
+              <span className="ml-auto" style={{ color: "#e4e4e7", fontSize: 12, fontFamily: "monospace" }}>{elapsedTime}</span>
               <button
                 aria-label="Close phrases"
                 onClick={() => setIsOpen(false)}

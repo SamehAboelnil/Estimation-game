@@ -62,7 +62,7 @@ export default function CountdownRing({
         dominantBaseline="central"
         fill={colour}
         fontSize={11}
-        fontFamily="'Cinzel', serif"
+        fontFamily='var(--font-display)'
         style={{
           transform: 'rotate(90deg)',
           transformOrigin: `${size / 2}px ${size / 2}px`,

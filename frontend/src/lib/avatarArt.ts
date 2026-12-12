@@ -16,17 +16,17 @@ export const COLOR_COUNT = 12
 /** The picker offers the first 8 backgrounds (UX); all 12 stay valid for stored and default avatars. */
 export const PICKER_COLORS = 8
 
-type Skin = 's1' | 's2' | 's3' | 's4' | 's5'
-type Head = 'short' | 'long' | 'curly' | 'bun' | 'scarf' | 'ghutra' | 'cap' | 'bald'
-type Extra = 'none' | 'glasses' | 'mustache' | 'beard'
+export type Skin = 's1' | 's2' | 's3' | 's4' | 's5'
+export type Head = 'short' | 'long' | 'curly' | 'bun' | 'scarf' | 'ghutra' | 'cap' | 'bald'
+export type Extra = 'none' | 'glasses' | 'mustache' | 'beard'
 
-interface FaceSpec { skin: Skin; head: Head; extra: Extra; hair?: string }
+export interface FaceSpec { skin: Skin; head: Head; extra: Extra; hair?: string }
 
-const SKIN: Record<Skin, string> = { s1: '#f1c9a5', s2: '#d9a577', s3: '#b97d50', s4: '#8a5a3a', s5: '#5e3b26' }
-const DARK = '#1b1b1f'
+export const SKIN: Record<Skin, string> = { s1: '#f1c9a5', s2: '#d9a577', s3: '#b97d50', s4: '#8a5a3a', s5: '#5e3b26' }
+export const DARK = '#1b1b1f'
 
 /** The 24 faces: men, women and neutral looks; headscarf, ghutra and cap are plain and respectful. */
-const FACES: readonly FaceSpec[] = [
+export const FACES: readonly FaceSpec[] = [
   { skin: 's2', head: 'short', extra: 'mustache' },
   { skin: 's3', head: 'ghutra', extra: 'beard', hair: '#222' },
   { skin: 's1', head: 'scarf', extra: 'none' },
@@ -70,7 +70,7 @@ export const COLORS: readonly { bg: string; accent: string; name: string }[] = [
 ]
 
 /** Keeps a number in range, so a bad value from storage or the wire still draws something. */
-function clampId(n: number, count: number): number {
+export function clampId(n: number, count: number): number {
   return Number.isInteger(n) && n >= 0 && n < count ? n : 0
 }
 

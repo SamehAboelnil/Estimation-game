@@ -119,7 +119,7 @@ export async function playRoundToScoreboard(page: Page, opts: PlayOptions = {}):
   const obs: RoundObservations = { trumpSeen: false, handFaceUpAtDeal: null }
   const deadline = Date.now() + budgetMs
   while (Date.now() < deadline) {
-    if (await page.getByTestId('round-end-scoreboard').isVisible()) return obs
+    if (await page.getByTestId('round-end-table').isVisible()) return obs
 
     if (obs.handFaceUpAtDeal === null && (await page.getByTestId('my-hand').isVisible())) {
       obs.handFaceUpAtDeal = await page.locator('[data-testid="my-hand"] [data-testid^="hand-card-"]').count()

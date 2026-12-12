@@ -5,4 +5,8 @@ export const BID_TEXT = {
   pass: 'Pass',
   bid: 'Bid',
   dashExplain: 'Win no tricks this round.',
+  dashYes: 'Dash',
+  /** The decline action: it sends the real Continue (D72); nothing else advances the deal. */
+  dashNo: 'Continue',
+  dashNoLabel: 'No Dash',
 } as const

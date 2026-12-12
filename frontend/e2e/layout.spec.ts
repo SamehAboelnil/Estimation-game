@@ -39,6 +39,8 @@ async function checkCorner(page: Page, playing: boolean): Promise<void> {
     }
   }
   if (!playing) return
+  // The score widget is dropped on a short, wide screen (landscape, D68): seat badges carry the numbers there.
+  if (!(await page.getByTestId('score-widget').isVisible())) return
   const widget = await box(page, 'score-widget')
   const vp = page.viewportSize()
   expect(widget.x).toBeGreaterThanOrEqual(0)
@@ -66,8 +68,9 @@ async function checkCorner(page: Page, playing: boolean): Promise<void> {
 async function checkPicker(page: Page): Promise<void> {
   await page.locator('button[title="Open phrases"]').click()
   const picker = await box(page, 'phrase-picker')
-  const widget = await box(page, 'score-widget')
-  expect(intersects(picker, widget), 'phrase picker overlaps the score widget').toBe(false)
+  if (await page.getByTestId('score-widget').isVisible()) {
+    expect(intersects(picker, await box(page, 'score-widget')), 'phrase picker overlaps the score widget').toBe(false)
+  }
   const handIds = await page.locator('[data-testid="my-hand"] > [data-testid^="hand-card-"]').evaluateAll(
     (els) => els.map((e) => (e as HTMLElement).dataset.testid ?? ''),
   )
@@ -102,7 +105,7 @@ async function checkPlayOverlaps(page: Page): Promise<void> {
   expect(trump.x + trump.width, 'trump badge inside the window').toBeLessThanOrEqual(vp?.width ?? 0)
   const last = await boxOf(page, '[data-testid="last-trick-box"]')
   if (last) expect(intersects(trump, last), 'trump badge overlaps LAST TRICK').toBe(false)
-  expect(intersects(trump, await box(page, 'score-widget')), 'trump badge overlaps the score widget').toBe(false)
+  if (await page.getByTestId('score-widget').isVisible()) expect(intersects(trump, await box(page, 'score-widget')), 'trump badge overlaps the score widget').toBe(false)
   for (const [name, b] of seats) expect(intersects(trump, b), `trump badge overlaps ${name}`).toBe(false)
 }
 
@@ -237,7 +240,7 @@ for (const vp of [{ width: 375, height: 667 }, { width: 390, height: 844 }, { wi
     for (let round = 1; round <= MAX_ROUNDS && !done.playing; round++) {
       if (round > 1) {
         await expect(page.getByTestId('round-label')).toHaveText(`Round ${round}`, { timeout: 60_000 })
-        await expect(page.getByTestId('round-end-scoreboard')).toBeHidden({ timeout: 60_000 })
+        await expect(page.getByTestId('round-end-table')).toBeHidden({ timeout: 60_000 })
       }
       await playRoundToScoreboard(page, { pick: 'alternate', onTick })
     }
@@ -291,16 +294,27 @@ for (const vp of [{ width: 375, height: 667 }, { width: 1127, height: 659 }, { w
   })
 }
 
-/** Portrait only on phones (P3): a sideways touch screen shows the notice; desktop windows, even short ones, never do. */
-test('phone held sideways shows "turn your phone"; a short desktop window does not', async ({ browser }) => {
+/** A phone held sideways is playable (D68): no rotate hint, 13 cards in one row, nothing covers the hand. */
+test('phone held sideways plays: no rotate hint, 13 cards in one row, hand reachable', async ({ browser }) => {
   const phone = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true })
   const p = await phone.newPage()
-  await p.goto('/')
-  await expect(p.getByTestId('turn-phone')).toBeVisible()
+  await p.goto('/offline')
+  expect(await p.getByTestId('turn-phone').count()).toBe(0)
+  await p.getByTestId('my-hand').waitFor({ state: 'visible' })
+  const ids = await p.locator('[data-testid="my-hand"] > [data-testid^="hand-card-"]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.testid ?? ''))
+  expect(ids).toHaveLength(13)
+  const tops = new Set<number>()
+  for (const id of ids) {
+    const b = await box(p, id)
+    tops.add(Math.round(b.y / 12))
+    expect(b.x).toBeGreaterThanOrEqual(0)
+    expect(b.x + b.width).toBeLessThanOrEqual(844 + 0.5)
+    expect(b.y + b.height).toBeLessThanOrEqual(390 + 0.5)
+  }
+  expect(tops.size, 'cards sit in one row').toBeLessThanOrEqual(2)
+  for (const id of ids) await assertHittable(p, id)
+  // The viewer's seat strip and the instruction slot never sit on a card.
+  const strip = await box(p, 'table-strip')
+  for (const id of ids) expect(intersects(strip, await box(p, id)), `strip overlaps ${id}`).toBe(false)
   await phone.close()
-  const desk = await browser.newContext({ viewport: { width: 1127, height: 509 } })
-  const d = await desk.newPage()
-  await d.goto('/')
-  await expect(d.getByTestId('turn-phone')).toBeHidden()
-  await desk.close()
 })

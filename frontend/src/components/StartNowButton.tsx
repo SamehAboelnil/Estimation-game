@@ -54,7 +54,7 @@ export function StartNowButton() {
         className="px-6 rounded-lg"
         style={{
           minHeight: 48, background: 'linear-gradient(135deg, #22c55e, #16a34a)', color: '#fff',
-          fontFamily: "'Cinzel', serif", fontWeight: 700, letterSpacing: 1, fontSize: 14, opacity: pressed || wait > 0 ? 0.6 : 1,
+          fontFamily: 'var(--font-display)', fontWeight: 700, letterSpacing: 1, fontSize: 14, opacity: pressed || wait > 0 ? 0.6 : 1,
         }}
       >
         {pressed ? START_TEXT.starting : wait > 0 ? START_TEXT.buttonIn(wait) : START_TEXT.button}

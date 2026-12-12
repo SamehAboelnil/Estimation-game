@@ -54,7 +54,7 @@ export function InviteButton({ message, url, top, preferMenu = false }: InviteBu
       <button
         data-testid="invite-button" aria-expanded={open} onClick={() => void press()}
         className="flex items-center justify-center gap-2 px-5 rounded-lg"
-        style={{ minHeight: 44, background: 'rgba(255,255,255,0.1)', border: '1px solid #666', color: '#fff', fontFamily: "'Cinzel', serif", fontWeight: 600, letterSpacing: 1, fontSize: 14 }}
+        style={{ minHeight: 44, background: 'rgba(255,255,255,0.1)', border: '1px solid #666', color: '#fff', fontFamily: 'var(--font-display)', fontWeight: 600, letterSpacing: 1, fontSize: 14 }}
       >
         <Share2 className="w-4 h-4" /> {INVITE_TEXT.button}
       </button>

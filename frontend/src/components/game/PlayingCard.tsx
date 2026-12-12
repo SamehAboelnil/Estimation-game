@@ -535,9 +535,29 @@ interface PlayingCardProps {
   onClick?: () => void;
   faceDown?: boolean;
   small?: boolean;
+  /** Draw the full-size card scaled to this width in px (AD64b); the face itself is unchanged. Ignored with small. */
+  widthPx?: number;
 }
 
-export function PlayingCard({ card, selected, onClick, faceDown, small }: PlayingCardProps) {
+/** Width of the unscaled full-size face in px. */
+const FACE_PX = 104;
+const FACE_PX_H = 152;
+
+/** One playing card. widthPx scales the standard face (104 x 152) to any width; small is the trick-pot size. */
+export function PlayingCard(props: PlayingCardProps) {
+  const { widthPx, small } = props;
+  if (widthPx === undefined || small) return <CardFace {...props} />;
+  const h = Math.round(widthPx * (FACE_PX_H / FACE_PX));
+  return (
+    <div style={{ width: widthPx, height: h, position: "relative" }}>
+      <div style={{ width: FACE_PX, height: FACE_PX_H, transform: `scale(${widthPx / FACE_PX})`, transformOrigin: "top left" }}>
+        <CardFace {...props} />
+      </div>
+    </div>
+  );
+}
+
+function CardFace({ card, selected, onClick, faceDown, small }: PlayingCardProps) {
   const w = small ? "w-14 h-20" : "w-[6.5rem] h-[9.5rem]";
   const color = suitColors[card.suit];
   const sym = suitSymbols[card.suit];

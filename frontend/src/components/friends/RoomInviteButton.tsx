@@ -32,7 +32,7 @@ export function RoomInviteButton({ roomId, message, url }: { roomId: string; mes
 
   const list = free.length === 0 ? null : (
     <div data-testid="invite-friends" className="flex flex-col gap-1 w-full">
-      <p style={{ fontSize: 11, color: '#a1a1aa', letterSpacing: 1, textTransform: 'uppercase' }}>{FRIENDS_TEXT.inviteFriends}</p>
+      <p style={{ fontSize: 12, color: '#a1a1aa', letterSpacing: 1, textTransform: 'uppercase' }}>{FRIENDS_TEXT.inviteFriends}</p>
       {free.map((f) => {
         const done = invited.has(f.person.user_id)
         return (

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { MotionConfig } from 'motion/react'
+import { useSettingsStore } from './store/settingsStore'
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom'
 import SplashScreen from './components/screens/SplashScreen'
 import { HomeScreen } from './components/screens/HomeScreen'
@@ -37,8 +39,9 @@ import FriendLinkScreen from './components/friends/FriendLinkScreen'
 import { InviteBanner } from './components/friends/InviteBanner'
 import WeeklyScreen from './components/weekly/WeeklyScreen'
 import { OnlineLeave } from './components/OnlineLeave'
-import { LandscapeNotice } from './components/LandscapeNotice'
 import { useAppResume } from './hooks/useAppResume'
+import { UNWIRED_UI } from './config/features'
+import LockerScreen from './components/screens/LockerScreen'
 
 // ── Protected route ───────────────────────────────────────────────────────────
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
@@ -108,7 +111,7 @@ function OfflineGame() {
       <button
         data-testid="offline-leave"
         onClick={() => { useTableStore.getState().leave(); navigate('/') }}
-        className="absolute left-3 top-[calc(58%+52px)] z-30 px-3 py-1 rounded-lg text-xs"
+        className="absolute left-3 top-[calc(58%+52px)] land:top-auto land:bottom-2 z-30 px-3 py-1 rounded-lg text-xs min-h-11"
         style={{ background: 'rgba(26,26,26,0.85)', border: '1px solid #444', color: '#a1a1aa', cursor: 'pointer' }}
       >
         Leave
@@ -117,7 +120,7 @@ function OfflineGame() {
         <button
           data-testid="offline-avatar"
           onClick={() => setSheetOpen(true)}
-          className="absolute right-3 top-[calc(58%+52px)] z-30 px-3 py-1 rounded-lg text-xs"
+          className="absolute right-3 top-[calc(58%+52px)] land:top-auto land:bottom-2 z-30 px-3 py-1 rounded-lg text-xs min-h-11"
           style={{ background: 'rgba(26,26,26,0.85)', border: '1px solid #444', color: '#a1a1aa', cursor: 'pointer' }}
         >
           {AVATAR_TEXT.edit}
@@ -208,6 +211,7 @@ function Entry() {
 
 export default function App() {
   useAppResume()
+  const reduceMotion = useSettingsStore((s) => s.reduceMotion)
   const loadFromStorage = useAuthStore((s) => s.loadFromStorage)
 
   useEffect(() => {
@@ -215,9 +219,9 @@ export default function App() {
   }, [loadFromStorage])
 
   return (
+    <MotionConfig reducedMotion={reduceMotion ? 'always' : 'user'}>
     <BrowserRouter>
       <InviteBanner />
-      <LandscapeNotice />
       <Routes>
         <Route path="/"        element={<Entry />} />
         <Route path="/auth"    element={<SessionGate><AuthScreen /></SessionGate>} />
@@ -238,10 +242,12 @@ export default function App() {
         <Route path="/sameh"   element={<SamehScreen />} />
         <Route path="/leaderboard" element={<Leaderboard />} />
         <Route path="/store"   element={<Store />} />
+        {UNWIRED_UI && <Route path="/locker" element={<ProtectedRoute><LockerScreen /></ProtectedRoute>} />}
         {import.meta.env.DEV && (
           <Route path="/dev/avatars" element={<AvatarShowcase />} />
         )}
       </Routes>
     </BrowserRouter>
+    </MotionConfig>
   )
 }

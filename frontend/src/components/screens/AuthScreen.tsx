@@ -85,7 +85,7 @@ export function AuthScreen() {
         <div className="text-center mb-6">
           <div className="flex items-center justify-center gap-2 mb-2">
             <span style={{ fontSize: 36 }}>♠</span>
-            <h1 style={{ fontFamily: "'Cinzel', serif", color: "#eab308", fontSize: 28, letterSpacing: 1 }}>
+            <h1 style={{ fontFamily: 'var(--font-display)', color: "#eab308", fontSize: 28, letterSpacing: 1 }}>
               {BRAND_NAME}
             </h1>
             <span style={{ fontSize: 36, color: "#ef4444" }}>♥</span>
@@ -106,7 +106,7 @@ export function AuthScreen() {
                   background: mode === m ? "linear-gradient(135deg, #22c55e, #16a34a)" : "#111",
                   color: mode === m ? "#fff" : "#666",
                   fontSize: 14,
-                  fontFamily: "'Cinzel', serif",
+                  fontFamily: 'var(--font-display)',
                   letterSpacing: 1,
                 }}
               >
@@ -153,7 +153,7 @@ export function AuthScreen() {
             <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
               {mode === "signup" && (
                 <div>
-                  <label style={{ color: "#a1a1aa", fontSize: 11, letterSpacing: 1, textTransform: "uppercase" as const }}>Nickname</label>
+                  <label style={{ color: "#a1a1aa", fontSize: 12, letterSpacing: 1, textTransform: "uppercase" as const }}>Nickname</label>
                   <div className="relative mt-1">
                     <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: "#555" }} />
                     <input type="text" value={nickname} onChange={(e) => setNickname(e.target.value)} placeholder="Enter your nickname" required
@@ -163,7 +163,7 @@ export function AuthScreen() {
               )}
 
               <div>
-                <label style={{ color: "#a1a1aa", fontSize: 11, letterSpacing: 1, textTransform: "uppercase" as const }}>Email</label>
+                <label style={{ color: "#a1a1aa", fontSize: 12, letterSpacing: 1, textTransform: "uppercase" as const }}>Email</label>
                 <div className="relative mt-1">
                   <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: "#555" }} />
                   <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="your@email.com" required
@@ -172,7 +172,7 @@ export function AuthScreen() {
               </div>
 
               <div>
-                <label style={{ color: "#a1a1aa", fontSize: 11, letterSpacing: 1, textTransform: "uppercase" as const }}>Password</label>
+                <label style={{ color: "#a1a1aa", fontSize: 12, letterSpacing: 1, textTransform: "uppercase" as const }}>Password</label>
                 <div className="relative mt-1">
                   <input type={showPassword ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" required
                     className="w-full pl-4 pr-10 py-3 rounded-xl outline-none" style={{ background: "#222", border: "1px solid #444", color: "#e4e4e7", fontSize: 14 }} />
@@ -189,7 +189,7 @@ export function AuthScreen() {
                 background: loading ? "#2a2a2a" : "linear-gradient(135deg, #22c55e, #16a34a)",
                 color: loading ? "#666" : "#fff",
                 fontSize: 15,
-                fontFamily: "'Cinzel', serif",
+                fontFamily: 'var(--font-display)',
                 letterSpacing: 1.5,
                 border: "none",
                 cursor: loading ? "not-allowed" : "pointer",
@@ -219,7 +219,7 @@ export function AuthScreen() {
           </button>
         </div>
 
-        <p className="text-center mt-4" style={{ color: "rgba(255,255,255,0.3)", fontSize: 11 }}>
+        <p className="text-center mt-4" style={{ color: "rgba(255,255,255,0.3)", fontSize: 12 }}>
           By continuing, you agree to our Terms of Service and Privacy Policy
         </p>
       </div>

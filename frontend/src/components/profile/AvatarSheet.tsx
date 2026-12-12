@@ -54,7 +54,7 @@ export function AvatarSheet({ current, onSave, onClose }: AvatarSheetProps) {
         className="w-full max-w-md rounded-t-2xl overflow-y-auto"
         style={{ background: '#1a1a1a', border: '1px solid #333', maxHeight: '92vh', padding: '16px 16px 20px', color: '#e4e4e7' }}>
         <div className="flex items-center justify-between mb-3">
-          <h2 style={{ fontFamily: "'Cinzel', serif", fontSize: 20, color: GOLD }}>{AVATAR_TEXT.title}</h2>
+          <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 20, color: GOLD }}>{AVATAR_TEXT.title}</h2>
           <button type="button" aria-label={AVATAR_TEXT.close} data-testid="avatar-close" onClick={onClose}
             className="flex items-center justify-center" style={{ width: 44, height: 44, color: '#a1a1aa' }}>
             <X className="w-5 h-5" />
@@ -70,7 +70,7 @@ export function AvatarSheet({ current, onSave, onClose }: AvatarSheetProps) {
           </button>
         </div>
 
-        <p className="mb-1" style={{ fontSize: 11, letterSpacing: 1, color: '#a1a1aa', textTransform: 'uppercase' }}>{AVATAR_TEXT.faces}</p>
+        <p className="mb-1" style={{ fontSize: 12, letterSpacing: 1, color: '#a1a1aa', textTransform: 'uppercase' }}>{AVATAR_TEXT.faces}</p>
         <div className="grid grid-cols-6 gap-1.5 mb-4">
           {Array.from({ length: FACE_COUNT }, (_, face) => {
             const on = face === choice.face
@@ -84,7 +84,7 @@ export function AvatarSheet({ current, onSave, onClose }: AvatarSheetProps) {
           })}
         </div>
 
-        <p className="mb-1" style={{ fontSize: 11, letterSpacing: 1, color: '#a1a1aa', textTransform: 'uppercase' }}>{AVATAR_TEXT.colours}</p>
+        <p className="mb-1" style={{ fontSize: 12, letterSpacing: 1, color: '#a1a1aa', textTransform: 'uppercase' }}>{AVATAR_TEXT.colours}</p>
         <div className="grid grid-cols-6 gap-2 mb-4 justify-items-center">
           {COLORS.slice(0, PICKER_COLORS).map((c, color) => {
             const on = color === choice.color
@@ -101,7 +101,7 @@ export function AvatarSheet({ current, onSave, onClose }: AvatarSheetProps) {
         )}
         <button type="button" data-testid="avatar-save" disabled={!changed || saving} onClick={() => void save()}
           className="w-full rounded-xl" style={{
-            position: 'sticky', bottom: 0, minHeight: 48, fontFamily: "'Cinzel', serif", fontSize: 16,
+            position: 'sticky', bottom: 0, minHeight: 48, fontFamily: 'var(--font-display)', fontSize: 16,
             background: changed && !saving ? 'linear-gradient(135deg, #22c55e, #16a34a)' : '#2a2a2a',
             color: changed && !saving ? '#fff' : '#71717a', border: 'none',
           }}>

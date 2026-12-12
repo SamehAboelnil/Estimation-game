@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react'
 import { TableShell } from '../components/TableShell'
 import { SAMEH_AVATAR_URL, avatarUrl, botAvatarUrl } from '../lib/avatars'
 import { useTableStore } from '../store/tableStore'
+import { cardMetrics } from '../lib/cardMetrics'
 import { makeRoom, makeView, seatInfo, seedTable } from './fixtures/views'
 import type { Card } from '../types/generated/Card'
 import type { CompletedTrick } from '../types/generated/CompletedTrick'
@@ -50,15 +51,19 @@ describe('TableShell chrome', () => {
     expect(screen.queryByTestId('chat')).toBeNull()
   })
 
-  it('illegal cards are dark and opaque (no see-through art), legal ones sit 8px higher', async () => {
+  it('illegal cards are dark and opaque (no see-through art), legal ones rise 14% of the card height with a gold ring', async () => {
     await seedTable(makeView(playing), makeRoom('InProgress'))
     render(<TableShell testId="t" playable={new Set(['Spades:Ace'])} />)
     const dim = screen.getByTestId('hand-card-Hearts-Two')
     expect(dim.style.opacity).toBe('')
-    expect(dim.style.filter).toContain('brightness')
-    const ty = (id: string) => Number(/translateY\((-?\d+)px\)/.exec(screen.getByTestId(id).style.transform)?.[1])
-    // Same distance from the middle of a 2-card hand, so the lift is exactly 8px.
-    expect(ty('hand-card-Hearts-Two') - ty('hand-card-Spades-Ace')).toBe(8)
+    expect(dim.style.filter).toBe('brightness(0.5) saturate(0.5)')
+    expect(screen.getByTestId('hand-card-Spades-Ace').style.filter).toBe('')
+    expect(screen.getByTestId('hand-card-Spades-Ace').style.boxShadow).toContain('#E8C96A')
+    expect(dim.style.boxShadow).toBe('')
+    const ty = (id: string) => Number(/translateY\((-?[\d.]+)px\)/.exec(screen.getByTestId(id).style.transform)?.[1])
+    // Same distance from the middle of a 2-card hand, so the difference is exactly the lift.
+    const lift = Math.round(0.14 * cardMetrics({ widthPx: window.innerWidth, heightPx: window.innerHeight }, 'normal').ch)
+    expect(ty('hand-card-Hearts-Two') - ty('hand-card-Spades-Ace')).toBe(lift)
   })
 
   it('has no LAST TRICK box before the first trick (it would cover a seat)', async () => {
@@ -124,13 +129,14 @@ describe('TableShell chrome', () => {
 })
 
 describe('TableShell bottom band (#11, #14)', () => {
-  it('with a hand, the local seat is positioned above the cards (sm:relative, sm:z-30) so no card can cover the name', async () => {
+  it('with a hand, the local seat sits in the strip above the cards (never inside the hand row), beside the instruction line', async () => {
     await seedTable(makeView(playing, [], { hand: unsorted }), makeRoom('InProgress'))
-    render(<TableShell testId="t" />)
-    const cls = screen.getByTestId('seat-0').className
-    expect(cls).toContain('sm:relative')
-    expect(cls).toContain('sm:z-30')
-    expect(cls).not.toContain('sm:static')
+    render(<TableShell testId="t" instruction={<i data-testid="line" />} />)
+    const strip = screen.getByTestId('table-strip')
+    expect(strip.contains(screen.getByTestId('seat-0'))).toBe(true)
+    expect(strip.contains(screen.getByTestId('line'))).toBe(true)
+    expect(screen.getByTestId('my-hand').contains(screen.getByTestId('seat-0'))).toBe(false)
+    expect(strip.className).toContain('land:flex-row-reverse')
     expect(screen.queryByTestId('cards-placeholder')).toBeNull()
   })
 
@@ -160,8 +166,32 @@ describe('TableShell top-left corner (#10)', () => {
     render(<TableShell testId="t" />)
     const left = screen.getByTestId('seat-3').className
     const right = screen.getByTestId('seat-1').className
-    const tops = (c: string) => c.split(' ').filter((x) => x.includes('top-[')).sort()
+    const tops = (c: string) => c.split(' ').filter((x) => x.includes('top-[') && !x.startsWith('land:')).sort()
     expect(tops(left)).toEqual(tops(right))
     expect(left).not.toMatch(/top-\[1[0-9]%\]/)
+  })
+})
+
+describe('TableShell landscape (D68)', () => {
+  it('has no rotate hint; the top bar floats and the seat strip sits beside the instruction line in land:', async () => {
+    await seedTable(makeView(playing, [], { hand: unsorted }), makeRoom('InProgress'))
+    const { container } = render(<TableShell testId="t" />)
+    expect(screen.queryByTestId('turn-phone')).toBeNull()
+    expect(container.textContent).not.toContain('Turn your phone')
+    expect(screen.getByTestId('table-topbar').className).toContain('land:absolute')
+    expect(screen.getByTestId('table-strip').className).toContain('land:absolute')
+    expect(screen.getByTestId('seat-1').className).toContain('land:top-[22%]')
+    // The west seat sits lower and further right so it clears your seat card and the top-bar column (D80).
+    expect(screen.getByTestId('seat-3').className).toContain('land:top-[58%]')
+    expect(screen.getByTestId('seat-3').className).toContain('land:left-[146px]')
+  })
+
+  it('draws hand cards from cardMetrics: one scaled card per card, in one row', async () => {
+    await seedTable(makeView(playing, [], { hand: unsorted }), makeRoom('InProgress'))
+    render(<TableShell testId="t" />)
+    const row = screen.getByTestId('my-hand')
+    expect(row.className).toContain('flex')
+    expect(row.className).not.toContain('flex-wrap')
+    expect(row.children).toHaveLength(unsorted.length)
   })
 })

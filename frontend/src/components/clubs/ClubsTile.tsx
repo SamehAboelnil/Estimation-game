@@ -17,9 +17,9 @@ export function ClubsTile({ onOpen }: { onOpen: () => void }) {
     >
       <Users className="w-8 h-8 shrink-0" style={{ color: '#a78bfa' }} />
       <div className="text-left">
-        <p style={{ fontSize: 17, fontFamily: "'Cinzel', serif" }}>{CLUB_TEXT.clubsTitle}</p>
+        <p style={{ fontSize: 17, fontFamily: 'var(--font-display)' }}>{CLUB_TEXT.clubsTitle}</p>
         {count !== undefined && (
-          <p data-testid="clubs-tile-line" style={{ fontSize: 11, color: '#a1a1aa' }}>
+          <p data-testid="clubs-tile-line" style={{ fontSize: 12, color: '#a1a1aa' }}>
             {count === 0 ? CLUB_TEXT.createOne : CLUB_TEXT.clubCount(count)}
           </p>
         )}

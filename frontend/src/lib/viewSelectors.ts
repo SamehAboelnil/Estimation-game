@@ -121,3 +121,14 @@ export function finalRows(result: FinalResult, names: string[], mySeat: Seat): F
     winner: result.winners.includes(r.seat),
   }))
 }
+
+/**
+ * "Trick N of M" while cards are being played, read from the view: N is the tricks finished plus one, M adds the cards
+ * still in the viewer's hand (and the one they have on the table). Null in every other phase. Display only.
+ */
+export function trickCounter(view: PlayerView): { n: number; total: number } | null {
+  if (view.phase.type !== 'Playing') return null
+  const done = view.round_tricks.length
+  const mineOnTable = view.current_trick.some((p) => p.seat === view.seat) ? 1 : 0
+  return { n: done + 1, total: done + view.hand.length + mineOnTable }
+}
